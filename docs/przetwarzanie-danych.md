@@ -33,9 +33,11 @@ Przetwarzanie wykonuje adapter w Rust: [`importer/src/imgw.rs`](../importer/src/
 
 Odpowiedź odrzucamy w całości, gdy przyjdzie z kodem innym niż 200 (także 206, czyli odpowiedź częściowa), nie przyjdzie w ciągu 20 sekund, zawiera uszkodzony JSON, kod spoza formatu TERYT (meteo) albo ostrzeżenie bez numeru, treści lub obszaru (hydro), jest starsza niż ostatnio zapisana wersja lub ma czas publikacji późniejszy niż czas odczytu o więcej niż 15 minut. Tolerancja pokrywa różnicę zegarów między IMGW a Workerem. Wersja opublikowana do 15 minut „w przyszłości” jest pokazywana od odczytu, w którym ją zobaczyliśmy. Odrzucona odpowiedź nie zmienia danych na stronie. Strona pokazuje czas ostatniego poprawnego odczytu, a po 90 minutach bez poprawnego odczytu oznacza dane jako nieaktualne. Poprawna pusta lista oznacza brak ostrzeżeń IMGW. Brak odczytu to inna sytuacja.
 
+Każde źródło ma własny status. Błąd jednego (np. hydro) nie zmienia danych ani statusu drugiego. Adapter zapisuje przyczynę po angielsku, ze stałym kodem na początku (`http`, `timeout`, `network`, `invalid_response`, `stale_response`, `future_publication`, `clock_went_back`; Worker dodaje `no_data_yet`, gdy nie ma jeszcze żadnego pliku). Strona pokazuje wyłącznie polski opis przypisany do kodu ([`web/src/model/errors.ts`](../web/src/model/errors.ts)).
+
 ## Przechowywanie
 
-W Cloudflare KV trzymamy stan adaptera, czyli odczyty i wersje ostrzeżeń z ostatnich 48 godzin, oraz gotowy plik dla strony. Po każdym udanym odczycie zapisujemy też kopię stanu i pliku strony, przechowywaną 48 godzin ([`web/worker/refresh.ts`](../web/worker/refresh.ts)). Nie zbieramy danych o odwiedzających.
+W Cloudflare KV trzymamy stan adaptera, czyli odczyty i wersje ostrzeżeń z ostatnich 48 godzin, oraz gotowy plik dla strony. Po każdym cyklu, w którym udał się odczyt przynajmniej jednego źródła, zapisujemy też kopię stanu i pliku strony, przechowywaną 48 godzin. Opis kopii podaje wynik każdego źródła ([`web/worker/refresh.ts`](../web/worker/refresh.ts)). Nie zbieramy danych o odwiedzających.
 
 ## Wycofanie błędnej wersji
 
