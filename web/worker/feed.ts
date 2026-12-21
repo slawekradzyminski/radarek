@@ -1,0 +1,26 @@
+/** Reading the IMGW list. Kept apart from the wasm so it can be tested in Node. */
+
+export const FEED = 'https://danepubliczne.imgw.pl/api/data/warningsmeteo';
+export const TIMEOUT_MS = 20_000;
+
+export type FetchInput = { body: string } | { failed: string };
+
+/**
+ * One request to the feed. Only HTTP 200 counts as the full list: a 206
+ * (partial content) or 204 with a valid-looking body is still rejected, so the
+ * adapter keeps the last good data instead of treating every warning as gone.
+ */
+export async function readFeed(fetcher: typeof fetch = fetch, url = FEED): Promise<FetchInput> {
+  try {
+    const r = await fetcher(url, {
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      headers: { accept: 'application/json', 'user-agent': 'radarek-importer/0.1' },
+    });
+    if (r.status !== 200) return { failed: `HTTP ${r.status}` };
+    return { body: await r.text() };
+  } catch (e) {
+    const name = (e as Error).name;
+    if (name === 'TimeoutError' || name === 'AbortError') return { failed: `brak odpowiedzi w ${TIMEOUT_MS / 1000} s` };
+    return { failed: `błąd połączenia: ${(e as Error).message}` };
+  }
+}

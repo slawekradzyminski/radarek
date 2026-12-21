@@ -170,7 +170,13 @@ pub fn snapshot(
 
     for ((source, event), revs) in store.events() {
         let Some(seen) = last_success(checks, &source, at) else { continue };
-        let known: Vec<&EventRevision> = revs.into_iter().filter(|r| r.time <= seen).collect();
+        let known: Vec<&EventRevision> = revs
+            .into_iter()
+            .filter(|r| match r.observed_at {
+                Some(observed) => observed <= at,
+                None => r.time <= seen,
+            })
+            .collect();
         let Some(current) = known.last().copied() else { continue };
 
         let mut history = Vec::new();

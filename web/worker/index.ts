@@ -5,18 +5,15 @@
  * are answered from KV; everything else is a static asset.
  */
 import wasm from './radarek_wasm.wasm?module';
+import { readFeed } from './feed';
 
 interface Env {
   ASSETS: Fetcher;
   RADAREK: KVNamespace;
 }
 
-const FEED = 'https://danepubliczne.imgw.pl/api/data/warningsmeteo';
-const TIMEOUT_MS = 20_000;
 const STATE_KEY = 'imgw/state';
 const VIEW_KEY = 'imgw/view';
-
-type FetchInput = { body: string } | { failed: string };
 
 interface Core {
   memory: WebAssembly.Memory;
@@ -44,21 +41,6 @@ async function process(input: unknown): Promise<{ state?: unknown; view?: unknow
   const json = new TextDecoder().decode(new Uint8Array(x.memory.buffer, out + 4, len));
   x.dealloc(out, len + 4);
   return JSON.parse(json);
-}
-
-async function readFeed(): Promise<FetchInput> {
-  try {
-    const r = await fetch(FEED, {
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-      headers: { accept: 'application/json', 'user-agent': 'radarek-importer/0.1' },
-    });
-    if (!r.ok) return { failed: `HTTP ${r.status}` };
-    return { body: await r.text() };
-  } catch (e) {
-    const name = (e as Error).name;
-    if (name === 'TimeoutError' || name === 'AbortError') return { failed: `brak odpowiedzi w ${TIMEOUT_MS / 1000} s` };
-    return { failed: `błąd połączenia: ${(e as Error).message}` };
-  }
 }
 
 export async function refresh(env: Env, at = new Date()): Promise<unknown> {

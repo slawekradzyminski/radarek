@@ -47,6 +47,12 @@ pub struct EventRevision {
     pub issued_by: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub comment: Option<String>,
+    /// The successful check that first read this revision. Set by live
+    /// adapters, so a moment in the past keeps showing what was known then.
+    /// Without it (synthetic files) a revision counts as known from the first
+    /// successful check at or after its publication time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub observed_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

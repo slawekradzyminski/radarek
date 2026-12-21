@@ -1,7 +1,8 @@
 // Pure view logic: search, filtering, wording. Alert state comes from Rust;
-// nothing here decides whether an alert applies.
+// the only rule repeated here is ageing the latest snapshot by the clock
+// (`atNow`), which mirrors importer/src/snapshot.rs.
 
-import type { Alert, AreaInfo, Change, HistoryEntry, Snapshot, Source, SourceStatus } from './types';
+import type { Alert, AlertState, AreaInfo, Change, HistoryEntry, Snapshot, Source, SourceStatus } from './types';
 
 export const CATEGORY_LABEL: Record<string, string> = {
   meteo: 'Meteo',
@@ -125,6 +126,23 @@ export function formatTime(iso: string): string {
   return new Intl.DateTimeFormat('pl-PL', { timeZone: TZ, hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
 }
 
+/** Calendar day in Poland, e.g. "21 grudnia 2026" (long) or "21.12.2026" (numeric). */
+export function formatDay(iso: string, month: 'long' | 'numeric' = 'long'): string {
+  return new Intl.DateTimeFormat('pl-PL', { timeZone: TZ, day: 'numeric', month, year: 'numeric' })
+    .format(new Date(iso))
+    .replace(' r.', '');
+}
+
+/** Short day for clock buttons, e.g. "21.12". */
+export function formatShortDay(iso: string): string {
+  return new Intl.DateTimeFormat('pl-PL', { timeZone: TZ, day: '2-digit', month: '2-digit' }).format(new Date(iso));
+}
+
+/** Whether the moments fall on more than one Polish calendar day. */
+export function spansDays(times: string[]): boolean {
+  return new Set(times.map((t) => formatDay(t, 'numeric'))).size > 1;
+}
+
 export function formatDateTime(iso: string): string {
   return new Intl.DateTimeFormat('pl-PL', {
     timeZone: TZ,
@@ -180,9 +198,11 @@ export function validityText(a: Alert): { from: string; until: string; missingEn
   return { from, until: formatDateTime(a.valid_until), missingEnd: false };
 }
 
-export function sourceHealthText(s: SourceStatus, src: Source): string {
+export function sourceHealthText(s: SourceStatus, src: Source, now: Date = new Date()): string {
   if (s.state === 'never') return `${src.name}: brak danych — źródło jeszcze nie odpowiedziało`;
-  const when = formatTime(s.last_success!);
+  // A time alone would be read as today; after midnight it needs its day.
+  const sameDay = formatDay(s.last_success!) === formatDay(now.toISOString());
+  const when = sameDay ? formatTime(s.last_success!) : formatDateTime(s.last_success!);
   if (s.state === 'stale') {
     const err = s.last_error ? ` (${s.last_error})` : '';
     return `${src.name}: brak aktualnych danych${err}, ostatni poprawny odczyt ${when}`;
@@ -237,4 +257,47 @@ export function hiddenText(gap: FilterGap): string {
 export function filterName(categories: Set<string>): string {
   const names = KNOWN_CATEGORIES.filter((c) => categories.has(c)).map((c) => CATEGORY_LABEL[c]);
   return names.length > 1 ? `${names.slice(0, -1).join(', ')} i ${names.at(-1)}` : (names[0] ?? '');
+}
+
+/** Same rule as `alert_state` in importer/src/snapshot.rs. */
+function stateAt(a: Alert, now: number): AlertState {
+  if (a.state === 'cancelled' || a.state === 'withdrawn') return a.state;
+  if (a.valid_until && Date.parse(a.valid_until) <= now) return 'expired';
+  if (a.valid_from && Date.parse(a.valid_from) > now) return 'upcoming';
+  return 'active';
+}
+
+/**
+ * The latest snapshot as it stands at `now`, for a page left open. The data
+ * file is computed at the last check; later, a warning past its end is no
+ * longer in force, a planned one starts, and a source with no successful
+ * check within `stale_after_minutes` is stale even if the page could not
+ * fetch anything new. Earlier moments picked on the clock are never aged.
+ */
+export function atNow(snap: Snapshot, sources: Source[], now: Date): Snapshot {
+  const t = now.getTime();
+  if (t <= Date.parse(snap.at)) return snap;
+  const alerts = snap.alerts.map((a) => {
+    const state = stateAt(a, t);
+    return state === a.state ? a : { ...a, state };
+  });
+  const byKey = new Map(alerts.map((a) => [a.key, a]));
+  const by_area: Snapshot['by_area'] = {};
+  for (const [code, list] of Object.entries(snap.by_area)) {
+    by_area[code] = list.map((aa) => {
+      const a = byKey.get(aa.key);
+      const covers_now = !!a && a.state === 'active' && a.areas.includes(code);
+      return covers_now === aa.covers_now ? aa : { ...aa, covers_now };
+    });
+  }
+  const statuses = snap.sources.map((st) => {
+    const src = sources.find((x) => x.id === st.id);
+    let state = st.state;
+    if (st.last_success && src) {
+      state = t - Date.parse(st.last_success) > src.stale_after_minutes * 60_000 ? 'stale' : 'current';
+    }
+    const alert_count = alerts.filter((a) => a.source === st.id && a.state === 'active').length;
+    return { ...st, state, alert_count };
+  });
+  return { ...snap, alerts, by_area, sources: statuses };
 }

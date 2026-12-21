@@ -77,9 +77,9 @@
           "issued_by": "Biuro testowe (fikcyjne)",
           "comment": null,
           "areas": [
+            "1201",
             "1216",
-            "1263",
-            "1201"
+            "1263"
           ],
           "unassigned": [],
           "history": [
@@ -88,9 +88,9 @@
               "time": "2026-12-21T09:05:00Z",
               "status": "active",
               "areas": [
+                "1201",
                 "1216",
-                "1263",
-                "1201"
+                "1263"
               ],
               "text": "Fikcyjne ostrzeżenie testowe. Prognozuje się gęste mgły ograniczające widzialność miejscami poniżej 200 m.",
               "change": null

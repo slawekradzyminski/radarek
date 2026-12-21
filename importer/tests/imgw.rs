@@ -8,6 +8,7 @@ use radarek_importer::snapshot::{AlertState, SourceState};
 use radarek_importer::DemoData;
 use std::io::{Read, Write};
 use std::net::TcpListener;
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 const FOG: &str = "Fk20261221090500001";
@@ -344,6 +345,10 @@ fn fetch_reports_http_errors_and_timeouts() {
 
     let url = serve(Some("HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n[]"));
     assert!(matches!(imgw::fetch(&url, 5), Fetch::Body(b) if b == "[]"));
+
+    // Review 2: a partial response is not the full list, even with a valid body.
+    let url = serve(Some("HTTP/1.1 206 Partial Content\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n[]"));
+    assert!(matches!(imgw::fetch(&url, 5), Fetch::Failed(e) if e == "HTTP 206"));
 }
 
 #[test]
@@ -365,4 +370,78 @@ fn prune_keeps_what_the_page_needs() {
     s.apply(t("2026-12-21T15:30:00Z"), fixture("01-dwa-ostrzezenia.json"));
     s.prune(t("2026-12-22T08:00:00Z"));
     assert_eq!(s.revisions.len(), 2);
+}
+
+/// Review 2: the sequence 01 → 02 → 03 → (01 or 02) at 15:00–15:30 UTC.
+fn review_sequence(last: &str) -> (FeedState, Vec<imgw::Applied>) {
+    let mut s = FeedState::default();
+    let mut applied = Vec::new();
+    for (at, file) in [
+        ("2026-12-21T15:00:00Z", "01-dwa-ostrzezenia.json"),
+        ("2026-12-21T15:10:00Z", "02-aktualizacja.json"),
+        ("2026-12-21T15:20:00Z", "03-bez-mgly.json"),
+        ("2026-12-21T15:30:00Z", last),
+    ] {
+        applied.push(s.apply(t(at), fixture(file)));
+    }
+    (s, applied)
+}
+
+/// Fog at every moment of a view: (moment, revision, state, areas).
+fn fog_by_moment(data: &DemoData) -> Vec<(DateTime<Utc>, u32, AlertState, Vec<String>)> {
+    data.snapshots
+        .iter()
+        .map(|snap| {
+            let fog = snap.alerts.iter().find(|a| a.event == FOG).unwrap();
+            (snap.at, fog.revision, fog.state, fog.areas.clone())
+        })
+        .collect()
+}
+
+#[test]
+fn older_copy_cannot_return_after_the_warning_disappeared() {
+    let (s, applied) = review_sequence("01-dwa-ostrzezenia.json");
+    assert!(applied[3].rejected.as_deref().unwrap().starts_with("odpowiedź nieaktualna"), "{:?}", applied[3]);
+    let data = view(&s, "2026-12-21T15:30:00Z");
+    let last = fog_by_moment(&data).pop().unwrap();
+    assert_eq!((last.1, last.2), (3, AlertState::Withdrawn), "still gone, not version 1 again");
+    assert_eq!(data.snapshots.last().unwrap().sources[0].last_success, Some(t("2026-12-21T15:20:00Z")));
+}
+
+#[test]
+fn the_last_published_version_may_return_after_it_disappeared() {
+    let (s, applied) = review_sequence("02-aktualizacja.json");
+    assert_eq!((applied[3].updated.clone(), applied[3].rejected.clone()), (vec![FOG.to_string()], None));
+    let data = view(&s, "2026-12-21T15:30:00Z");
+    let last = fog_by_moment(&data).pop().unwrap();
+    assert_eq!((last.1, last.2, last.3.len()), (4, AlertState::Active, 4));
+}
+
+#[test]
+fn later_checks_do_not_rewrite_earlier_moments() {
+    let mut s = FeedState::default();
+    let mut seen: BTreeMap<DateTime<Utc>, (u32, AlertState, Vec<String>)> = BTreeMap::new();
+    for (at, file) in [
+        ("2026-12-21T15:00:00Z", "01-dwa-ostrzezenia.json"),
+        ("2026-12-21T15:10:00Z", "02-aktualizacja.json"),
+        ("2026-12-21T15:20:00Z", "03-bez-mgly.json"),
+        ("2026-12-21T15:30:00Z", "02-aktualizacja.json"),
+    ] {
+        s.apply(t(at), fixture(file));
+        for (moment, rev, state, areas) in fog_by_moment(&view(&s, at)) {
+            let now = (rev, state, areas);
+            let first = seen.entry(moment).or_insert_with(|| now.clone());
+            assert_eq!(*first, now, "moment {moment} changed after the check at {at}");
+        }
+    }
+    let expected: Vec<(u32, AlertState, usize)> = seen.values().map(|(r, st, a)| (*r, *st, a.len())).collect();
+    assert_eq!(
+        expected,
+        vec![
+            (1, AlertState::Active, 3),
+            (2, AlertState::Active, 4),
+            (3, AlertState::Withdrawn, 4),
+            (4, AlertState::Active, 4),
+        ]
+    );
 }

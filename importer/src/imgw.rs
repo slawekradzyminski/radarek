@@ -180,6 +180,7 @@ pub fn to_revision(w: &Warning, revision: u32, status: IssuerStatus) -> Result<E
         probability: w.prawdopodobienstwo.clone(),
         issued_by: w.biuro.clone(),
         comment: real_comment(&w.komentarz),
+        observed_at: None,
     })
 }
 
@@ -214,6 +215,7 @@ fn same_content(a: &EventRevision, b: &EventRevision) -> bool {
     let strip = |r: &EventRevision| EventRevision {
         revision: 0,
         status: IssuerStatus::Active,
+        observed_at: None,
         ..r.clone()
     };
     strip(a) == strip(b)
@@ -223,6 +225,17 @@ impl FeedState {
     fn latest(&self) -> BTreeMap<&str, &EventRevision> {
         let mut out: BTreeMap<&str, &EventRevision> = BTreeMap::new();
         for r in &self.revisions {
+            if out.get(r.event.as_str()).is_none_or(|p| p.revision < r.revision) {
+                out.insert(&r.event, r);
+            }
+        }
+        out
+    }
+
+    /// Last revision per warning that came from the issuer (not a withdrawal).
+    fn latest_published(&self) -> BTreeMap<&str, &EventRevision> {
+        let mut out: BTreeMap<&str, &EventRevision> = BTreeMap::new();
+        for r in self.revisions.iter().filter(|r| r.status != IssuerStatus::Withdrawn) {
             if out.get(r.event.as_str()).is_none_or(|p| p.revision < r.revision) {
                 out.insert(&r.event, r);
             }
@@ -279,11 +292,15 @@ impl FeedState {
         };
 
         let latest = self.latest();
+        let published = self.latest_published();
         let mut out = Applied::default();
         let mut add = Vec::new();
         let mut listed = BTreeSet::new();
         for w in &warnings {
-            let rev = to_revision(w, 1, IssuerStatus::Active).expect("checked in parse_feed");
+            let rev = EventRevision {
+                observed_at: Some(at),
+                ..to_revision(w, 1, IssuerStatus::Active).expect("checked in parse_feed")
+            };
             if rev.time > at + Duration::minutes(MAX_CLOCK_SKEW_MINUTES) {
                 return self.fail(at, format!("{}: czas publikacji {} jest po czasie sprawdzenia", rev.event, rev.time));
             }
@@ -294,7 +311,19 @@ impl FeedState {
                     add.push(rev);
                 }
                 Some(prev) if prev.status == IssuerStatus::Withdrawn => {
-                    // Listed again after it disappeared.
+                    // Listed again after it disappeared. Compare with the last
+                    // version the issuer published, not with the moment the
+                    // disappearance was noticed: an older copy must not return.
+                    let last = published[rev.event.as_str()];
+                    if rev.time < last.time {
+                        return self.fail(
+                            at,
+                            format!(
+                                "odpowiedź nieaktualna: {} opublikowane {}, a znana wersja {}",
+                                rev.event, rev.time, last.time
+                            ),
+                        );
+                    }
                     out.updated.push(rev.event.clone());
                     add.push(EventRevision { revision: prev.revision + 1, status: IssuerStatus::Updated, ..rev });
                 }
@@ -323,7 +352,9 @@ impl FeedState {
                 add.push(EventRevision {
                     revision: prev.revision + 1,
                     status: IssuerStatus::Withdrawn,
+                    // When the disappearance was noticed; the issuer published nothing.
                     time: at,
+                    observed_at: Some(at),
                     ..(*prev).clone()
                 });
             }
@@ -379,6 +410,8 @@ pub fn fetch(url: &str, timeout_secs: u64) -> Fetch {
         .build()
         .into();
     match agent.get(url).call() {
+        // Only a full 200 answer is the list; 204, 206 and the like are not.
+        Ok(resp) if resp.status() != 200 => Fetch::Failed(format!("HTTP {}", resp.status().as_u16())),
         Ok(mut resp) => match resp.body_mut().read_to_string() {
             Ok(body) => Fetch::Body(body),
             Err(e) => Fetch::Failed(format!("odczyt odpowiedzi: {e}")),

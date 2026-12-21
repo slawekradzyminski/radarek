@@ -11,6 +11,7 @@ import {
   KNOWN_CATEGORIES,
   alertsWord,
   appliesWord,
+  atNow,
   areaKindLabel,
   cardsFor,
   coverage,
@@ -19,9 +20,12 @@ import {
   filterName,
   hiddenText,
   formatDateTime,
+  formatDay,
+  formatShortDay,
   formatTime,
   searchAreas,
   sourceHealthText,
+  spansDays,
   stateLabel,
   validityText,
   type AreaCard,
@@ -71,7 +75,16 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
-const snap = (): Snapshot => data.snapshots.find((s) => s.at === state.time)!;
+/**
+ * Live mode follows the newest check unless the person picked an earlier one
+ * on the clock. Only the followed snapshot is aged by the clock; a picked
+ * moment shows exactly what was known then.
+ */
+const following = () => LIVE && state.time === data.default_time;
+const snap = (): Snapshot => {
+  const raw = data.snapshots.find((s) => s.at === state.time)!;
+  return following() ? atNow(raw, data.sources, new Date()) : raw;
+};
 const sourceOf = (id: string): Source => data.sources.find((s) => s.id === id)!;
 const nameOf = (code: string) => areaByCode.get(code)?.label ?? data.areas[code]?.label ?? code;
 const availableCategories = () => new Set(data.sources.map((s) => s.category));
@@ -113,6 +126,7 @@ async function boot() {
   buildSearch();
   buildSheet();
   render();
+  if (LIVE) keepFresh();
   if (state.selected) ($('search') as HTMLInputElement).value = areaByCode.get(state.selected)!.label;
   // Frame the view once layout has settled (fonts, banner, phone header).
   await document.fonts.ready;
@@ -121,6 +135,59 @@ async function boot() {
     if (state.selected) focusArea(state.selected, false);
     else fitPoland();
     initialFitDone = true;
+  });
+}
+
+// ---------- live refresh ----------
+
+/** The Worker checks IMGW every 10 minutes; the page asks for its file every 5. */
+const REFETCH_MS = 5 * 60_000;
+/** How often the open page re-ages the followed snapshot against the clock. */
+const AGE_MS = 60_000;
+let lastFetch = Date.now();
+let shown = '';
+
+/** What the followed view shows, so ageing re-renders only when it changes. */
+function signature(): string {
+  const s = snap();
+  return [data.default_time, state.time, ...s.sources.map((x) => x.state), ...s.alerts.map((a) => a.state)].join('|');
+}
+
+async function refetch() {
+  lastFetch = Date.now();
+  let next: DemoData;
+  try {
+    next = (await fetch('/data/imgw.json', { cache: 'no-store' }).then(ok)) as DemoData;
+  } catch (err) {
+    // Keep the last data; ageing marks the source stale after stale_after_minutes.
+    console.warn('IMGW refresh failed', err);
+    return;
+  }
+  if (next.default_time === data.default_time) return;
+  const wasFollowing = following();
+  data = next;
+  if (wasFollowing || !data.clock.includes(state.time)) state.time = data.default_time;
+  $('clock').innerHTML = '';
+  writeUrl();
+  render();
+  shown = signature();
+}
+
+/** Fetch when due, then re-render if the followed view has aged. */
+async function tick(fetchAfterMs: number) {
+  if (Date.now() - lastFetch >= fetchAfterMs) await refetch();
+  if (following() && signature() !== shown) {
+    render();
+    shown = signature();
+  }
+}
+
+function keepFresh() {
+  shown = signature();
+  setInterval(() => void tick(REFETCH_MS), AGE_MS);
+  // Back to a tab that slept in the background: catch up at once.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') void tick(30_000);
   });
 }
 
@@ -403,30 +470,25 @@ function buildLegend() {
   legend.open = !phone.matches;
 }
 
-function clockDay(month: 'long' | 'numeric'): string {
-  const fmt = new Intl.DateTimeFormat('pl-PL', {
-    timeZone: 'Europe/Warsaw',
-    day: 'numeric',
-    month,
-    year: 'numeric',
-  });
-  return fmt.format(new Date(data.default_time)).replace(' r.', '');
-}
-
 function buildClock() {
   const el = $('clock');
   el.innerHTML = `
-    <div class="clock__label"><strong>${LIVE ? 'Sprawdzenia IMGW' : 'Zegar demo'}</strong> <span class="long">${clockDay('long')}, czas polski</span><span class="short">${clockDay('numeric')}, czas polski</span><span class="clock__health" id="clock-health"></span></div>
+    <div class="clock__label"><strong>${LIVE ? 'Sprawdzenia IMGW' : 'Zegar demo'}</strong> <span class="long" id="clock-day-long"></span><span class="short" id="clock-day-short"></span><span class="clock__health" id="clock-health"></span></div>
     <div class="clock__steps"></div>
     <div class="clock__note" id="clock-note"></div>`;
   const steps = el.querySelector('.clock__steps')!;
+  // Around midnight the moments fall on two days: each button then names its day.
+  const days = spansDays(data.clock);
   for (const t of data.clock) {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'clock__step';
     b.dataset.time = t;
-    b.textContent = formatTime(t);
-    b.setAttribute('aria-label', `Pokaż stan o ${formatTime(t)} czasu polskiego`);
+    b.textContent = days ? `${formatShortDay(t)} ${formatTime(t)}` : formatTime(t);
+    b.setAttribute(
+      'aria-label',
+      `Pokaż stan o ${formatTime(t)} czasu polskiego${days ? `, ${formatDay(t)}` : ''}`,
+    );
     b.addEventListener('click', () => {
       state.time = t;
       writeUrl();
@@ -452,6 +514,9 @@ function renderClock() {
   for (const b of $('clock').querySelectorAll<HTMLButtonElement>('.clock__step')) {
     b.setAttribute('aria-pressed', String(b.dataset.time === state.time));
   }
+  // The day of the moment shown, not of the newest check.
+  $('clock-day-long').textContent = `${formatDay(state.time)}, czas polski`;
+  $('clock-day-short').textContent = `${formatDay(state.time, 'numeric')}, czas polski`;
   const s = snap();
   const active = s.alerts.filter((a) => a.state === 'active').length;
   const upcoming = s.alerts.filter((a) => a.state === 'upcoming').length;
@@ -461,6 +526,9 @@ function renderClock() {
   if (upcoming) parts.push(`${upcoming} ${upcoming === 1 ? 'zaplanowany' : 'zaplanowane'}`);
   $('clock-note').textContent = parts.join(' · ');
 }
+
+/** The moment health texts are relative to: now when following, else the picked check. */
+const healthNow = () => (following() ? new Date() : new Date(state.time));
 
 function renderHealth() {
   const s = snap();
@@ -474,13 +542,13 @@ function renderHealth() {
   const banner = $('banner');
   if (bad.length) {
     banner.hidden = false;
-    banner.innerHTML = `${ICON.warn}<span>${bad.map((x) => esc(sourceHealthText(x, sourceOf(x.id)))).join('<br>')}. Pokazujemy ostatni poprawny stan — brak danych nie oznacza braku zagrożeń.</span>`;
+    banner.innerHTML = `${ICON.warn}<span>${bad.map((x) => esc(sourceHealthText(x, sourceOf(x.id), healthNow()))).join('<br>')}. Pokazujemy ostatni poprawny stan — brak danych nie oznacza braku zagrożeń.</span>`;
   } else {
     banner.hidden = true;
   }
 
   $('sources').innerHTML = s.sources
-    .map((x) => `<div><span class="dot${x.state === 'current' ? '' : ' dot--warn'}"></span>${esc(sourceHealthText(x, sourceOf(x.id)))}</div>`)
+    .map((x) => `<div><span class="dot${x.state === 'current' ? '' : ' dot--warn'}"></span>${esc(sourceHealthText(x, sourceOf(x.id), healthNow()))}</div>`)
     .join('');
 }
 
@@ -577,7 +645,7 @@ function cardHtml(c: AreaCard, s: Snapshot): string {
     .join('');
   const healthLine = health.state === 'current'
     ? `<p class="card__health"><span class="dot"></span>Źródło sprawdzone ${formatTime(health.last_success!)}</p>`
-    : `<p class="card__health card__health--warn">${esc(sourceHealthText(health, src))}. To ostatni poprawny stan.</p>`;
+    : `<p class="card__health card__health--warn">${esc(sourceHealthText(health, src, healthNow()))}. To ostatni poprawny stan.</p>`;
 
   return `
   <article class="card card--${src.category}${inactive ? ' is-inactive' : ''}" aria-label="${esc(title)}">

@@ -4,7 +4,7 @@
 
 Radarek to niezależny projekt open source. Chcemy, by po wybraniu miejsca na mapie każdy mógł szybko sprawdzić, jakie alerty obowiązują w okolicy, jakiego obszaru dotyczą i do kiedy są ważne.
 
-**Mapa jest w przygotowaniu.** Radarek nie wyświetla jeszcze bieżących ostrzeżeń. Oficjalne komunikaty publikuje m.in. [Rządowe Centrum Bezpieczeństwa](https://www.gov.pl/web/rcb).
+**Mapa działa na [radarek.pl](https://radarek.pl) z jednym źródłem: ostrzeżeniami meteorologicznymi IMGW-PIB.** Alert RCB i ostrzeżenia hydrologiczne są dopiero planowane. Radarek nie zastępuje oficjalnych komunikatów, które publikują m.in. [Rządowe Centrum Bezpieczeństwa](https://www.gov.pl/web/rcb) i [IMGW-PIB](https://meteo.imgw.pl/).
 
 ## Co znajdziesz na mapie
 

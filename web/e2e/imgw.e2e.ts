@@ -4,9 +4,12 @@ import { expect, test } from '@playwright/test';
 // The page in its default mode: IMGW warnings from /data/imgw.json. The data
 // file is the adapter's output for the fictional response
 // examples/imgw/01-dwa-ostrzezenia.json, read at 16:30 Polish time.
-const view = readFileSync(new URL('./fixtures/imgw-view.json', import.meta.url), 'utf8');
+const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), 'utf8');
+const view = fixture('imgw-view');
 
 test.beforeEach(async ({ page }) => {
+  // Just after the check in the data file, so the page sees it as current.
+  await page.clock.install({ time: new Date('2026-12-21T15:30:30Z') });
   await page.route('**/data/imgw.json', (route) => route.fulfill({ contentType: 'application/json', body: view }));
 });
 
@@ -48,4 +51,91 @@ test('a missing data file says so instead of showing an empty map', async ({ pag
   await page.route('**/data/imgw.json', (route) => route.fulfill({ status: 503, body: '{}' }));
   await page.goto('/');
   await expect(page.locator('#load-error')).toContainText('Nie udało się wczytać ostrzeżeń IMGW');
+});
+
+test.describe('review 2: a page left open', () => {
+  test('ages the frozen data by the clock: stale source, then an expired warning', async ({ page }) => {
+    await page.goto('/?powiat=1263');
+    const card = page.locator('#cards article').first();
+    await expect(card.locator('.state')).toHaveText('Obowiązuje');
+    await expect(page.locator('#banner')).toBeHidden();
+
+    // 96 minutes on, the Worker gives the same file: no check for over 90 minutes.
+    await page.clock.fastForward('01:36:00');
+    await expect(page.locator('#banner')).toContainText('brak aktualnych danych');
+    await expect(page.locator('#banner')).toContainText('ostatni poprawny odczyt 16:30');
+
+    // 22.12, 10:16 Polish time: the fog warning ended at 10:00.
+    await page.clock.setSystemTime(new Date('2026-12-22T09:16:00Z'));
+    await page.clock.fastForward('01:00');
+    await expect(card.locator('.state')).toHaveText('Termin minął');
+    await expect(page.locator('#banner')).toContainText(/ostatni poprawny odczyt 21 grudnia(,| o)? 16:30/);
+  });
+
+  test('fetches new data every few minutes and follows the newest check', async ({ page }) => {
+    let calls = 0;
+    await page.unroute('**/data/imgw.json');
+    await page.route('**/data/imgw.json', (route) => {
+      calls += 1;
+      route.fulfill({ contentType: 'application/json', body: calls === 1 ? view : fixture('imgw-view-next') });
+    });
+    await page.goto('/?powiat=1206');
+    // Rendered, so the refresh timer is running before the clock moves.
+    await expect(page.locator('.clock__step')).toHaveCount(1);
+    await expect(page.locator('#cards article')).toHaveCount(0);
+
+    await page.clock.fastForward('05:00');
+    await expect(page.locator('#cards article').first()).toContainText('Gęsta mgła');
+    await expect(page.getByRole('button', { name: 'Pokaż stan o 16:40 czasu polskiego' })).toHaveAttribute('aria-pressed', 'true');
+    expect(calls).toBeGreaterThanOrEqual(2);
+
+    // A moment picked by hand stays put while the page keeps refreshing.
+    await page.getByRole('button', { name: 'Pokaż stan o 16:30 czasu polskiego' }).click();
+    await page.clock.fastForward('05:00');
+    await expect(page.getByRole('button', { name: 'Pokaż stan o 16:30 czasu polskiego' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#cards article')).toHaveCount(0);
+  });
+
+  test('catches up when the tab becomes visible again', async ({ page }) => {
+    let calls = 0;
+    await page.unroute('**/data/imgw.json');
+    await page.route('**/data/imgw.json', (route) => {
+      calls += 1;
+      route.fulfill({ contentType: 'application/json', body: view });
+    });
+    await page.goto('/');
+    await expect(page.locator('.clock__step')).toHaveCount(1);
+    await page.clock.setSystemTime(new Date('2026-12-21T15:32:00Z'));
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await expect.poll(() => calls).toBe(2);
+  });
+
+  test('a failed refresh keeps the last data', async ({ page }) => {
+    await page.goto('/?powiat=1263');
+    await expect(page.locator('#cards article').first().locator('.state')).toHaveText('Obowiązuje');
+    await page.unroute('**/data/imgw.json');
+    await page.route('**/data/imgw.json', (route) => route.abort());
+    await page.clock.fastForward('05:00');
+    await expect(page.locator('#cards article').first().locator('.state')).toHaveText('Obowiązuje');
+    await expect(page.locator('#banner')).toBeHidden();
+  });
+});
+
+test('review 2: a check before midnight shows its own day', async ({ page }) => {
+  await page.unroute('**/data/imgw.json');
+  await page.route('**/data/imgw.json', (route) =>
+    route.fulfill({ contentType: 'application/json', body: fixture('imgw-midnight') }),
+  );
+  await page.clock.setSystemTime(new Date('2026-12-21T23:00:30Z'));
+  await page.goto('/');
+  const label = page.locator('.clock__label');
+  await expect(label).toContainText('22');
+  const before = page.getByRole('button', { name: 'Pokaż stan o 23:50 czasu polskiego, 21 grudnia 2026' });
+  await expect(before).toHaveText('21.12 23:50');
+  await expect(page.getByRole('button', { name: 'Pokaż stan o 00:00 czasu polskiego, 22 grudnia 2026' })).toHaveText(
+    '22.12 00:00',
+  );
+  await before.click();
+  await expect(label).toContainText(/21(\.12\.2026| grudnia 2026)/);
+  await expect(label).not.toContainText('22');
 });
