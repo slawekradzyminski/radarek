@@ -85,6 +85,12 @@ Demo działa jako Worker Cloudflare z samymi plikami statycznymi, pod adresem `*
 cd web && npm run build && npx cf deploy ./dist
 ```
 
+Adres: https://radarek-demo.slawomir-radzyminski.workers.dev. Te same testy E2E można uruchomić na wdrożonej wersji:
+
+```bash
+E2E_BASE_URL=https://radarek-demo.slawomir-radzyminski.workers.dev npm --prefix web run test:e2e
+```
+
 ## Źródła do sprawdzenia
 
 - [Ostrzeżenia IMGW](https://api.dane.gov.pl/1.4/datasets/919) i [archiwum](https://api.dane.gov.pl/1.4/datasets/922)

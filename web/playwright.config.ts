@@ -8,7 +8,8 @@ export default defineConfig({
   fullyParallel: true,
   reporter: [['list']],
   use: {
-    baseURL: 'http://127.0.0.1:4173',
+    // E2E_BASE_URL runs the same tests against a deployed demo.
+    baseURL: process.env.E2E_BASE_URL ?? 'http://127.0.0.1:4173',
     locale: 'pl-PL',
     timezoneId: 'Europe/Warsaw',
     trace: 'retain-on-failure',
@@ -29,7 +30,7 @@ export default defineConfig({
       },
     },
   ],
-  webServer: {
+  webServer: process.env.E2E_BASE_URL ? undefined : {
     command: 'npm run build && npx vite preview --port 4173 --strictPort',
     url: 'http://127.0.0.1:4173',
     reuseExistingServer: !process.env.CI,
