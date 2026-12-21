@@ -1,0 +1,97 @@
+//! Reads the IMGW meteo feed once (or a saved response), updates the adapter
+//! state and writes a data file for the local page.
+
+use chrono::{DateTime, Utc};
+use radarek_importer::areas::Boundaries;
+use radarek_importer::imgw::{self, Fetch, FeedState};
+use radarek_importer::write_atomic;
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+const USAGE: &str = "imgw-meteo --state FILE --boundaries FILE --out FILE (--fetch | --file FILE | --fail TEXT) [--at TIME]
+
+  --state FILE       adapter state (created if missing; a broken file stops the run)
+  --boundaries FILE  county GeoJSON (web/public/geo/powiaty.geojson)
+  --out FILE         data file for the page
+  --fetch            read the live feed once (local check only, do not publish)
+  --file FILE        use a saved response instead of the network
+  --fail TEXT        record a failed check, e.g. \"HTTP 500\"
+  --at TIME          time of the check (RFC 3339); default now";
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("imgw-meteo: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run() -> Result<(), String> {
+    let (mut state_path, mut boundaries, mut out, mut at) = (None, None, None, None);
+    let mut fetch: Option<Box<dyn FnOnce() -> Result<Fetch, String>>> = None;
+    let mut args = std::env::args().skip(1);
+    while let Some(a) = args.next() {
+        let mut value = || args.next().ok_or(format!("{a} needs a value"));
+        match a.as_str() {
+            "--state" => state_path = Some(PathBuf::from(value()?)),
+            "--boundaries" => boundaries = Some(PathBuf::from(value()?)),
+            "--out" => out = Some(PathBuf::from(value()?)),
+            "--at" => {
+                let v = value()?;
+                at = Some(v.parse::<DateTime<Utc>>().map_err(|e| format!("--at {v}: {e}"))?)
+            }
+            "--fetch" => fetch = Some(Box::new(|| Ok(imgw::fetch(imgw::FEED_URL, 20)))),
+            "--file" => {
+                let p = PathBuf::from(value()?);
+                fetch = Some(Box::new(move || {
+                    std::fs::read_to_string(&p).map(Fetch::Body).map_err(|e| format!("{}: {e}", p.display()))
+                }))
+            }
+            "--fail" => {
+                let e = value()?;
+                fetch = Some(Box::new(move || Ok(Fetch::Failed(e))))
+            }
+            "-h" | "--help" => {
+                println!("{USAGE}");
+                return Ok(());
+            }
+            other => return Err(format!("unknown argument {other}\n\n{USAGE}")),
+        }
+    }
+    let (Some(state_path), Some(boundaries), Some(out), Some(fetch)) = (state_path, boundaries, out, fetch)
+    else {
+        return Err(USAGE.into());
+    };
+    let geo = std::fs::read_to_string(&boundaries).map_err(|e| format!("{}: {e}", boundaries.display()))?;
+    let boundaries = Boundaries::from_geojson(&geo)?;
+
+    let mut state: FeedState = match std::fs::read_to_string(&state_path) {
+        Ok(text) => serde_json::from_str(&text).map_err(|e| format!("{}: {e}", state_path.display()))?,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => FeedState::default(),
+        Err(e) => return Err(format!("{}: {e}", state_path.display())),
+    };
+
+    let at = at.unwrap_or_else(Utc::now);
+    let applied = state.apply(at, fetch()?);
+    match &applied.rejected {
+        Some(why) => eprintln!("odpowiedź odrzucona, poprzedni widok bez zmian: {why}"),
+        None => eprintln!(
+            "nowe {}, zmienione {}, bez zmian {}, zniknęły z listy {}",
+            applied.new.len(),
+            applied.updated.len(),
+            applied.unchanged,
+            applied.withdrawn.len()
+        ),
+    }
+    write_atomic(&state_path, &state)?;
+
+    let data = imgw::view(&state, boundaries, at)?;
+    for u in &data.unassigned {
+        eprintln!("  bez przypisania: {} rev {} obszar „{}”", u.event, u.revision, u.area);
+    }
+    write_atomic(&out, &data)?;
+    eprintln!("wrote {} and {}", state_path.display(), out.display());
+    Ok(())
+}

@@ -119,3 +119,19 @@ describe('upcoming alerts', () => {
     expect(stateLabel(a)).toBe('Zacznie obowiązywać 1 stycznia 13:00');
   });
 });
+
+// Stage 2: a warning the IMGW feed stops listing before its end.
+describe('withdrawn alerts', () => {
+  const name = (c: string) => c;
+  it('read as gone from the list, not as cancelled or expired', () => {
+    const a = { ...at('10:30').alerts[0], state: 'withdrawn' } as Alert;
+    expect(stateLabel(a)).toBe('Zniknęło z listy wydawcy przed końcem terminu');
+  });
+  it('describe disappearing and coming back in the history', () => {
+    const h = at('10:30').alerts[0].history[0];
+    const gone = { ...h, status: 'withdrawn', change: { added: [], removed: [], status_from: 'active', text_changed: false } } as typeof h;
+    expect(describeRevision(gone, name, false)).toBe('Zniknęło z listy wydawcy (bez odwołania)');
+    const back = { ...h, status: 'updated', change: { added: [], removed: [], status_from: 'withdrawn', text_changed: false } } as typeof h;
+    expect(describeRevision(back, name, false)).toBe('Ponownie na liście wydawcy');
+  });
+});

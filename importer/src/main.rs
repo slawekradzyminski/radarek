@@ -73,6 +73,7 @@ fn run() -> Result<(), String> {
                 AlertState::Cancelled => "odwołane",
                 AlertState::Expired => "wygasło",
                 AlertState::Upcoming => "zaplanowane",
+                AlertState::Withdrawn => "zniknęło z listy źródła",
             };
             println!("  {} rev {} — {state} — {}", a.key, a.revision, names.join(", "));
         }

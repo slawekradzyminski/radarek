@@ -2,6 +2,7 @@
 //! to PRG counties and writes one JSON file with the state at each clock time.
 
 pub mod areas;
+pub mod imgw;
 pub mod model;
 pub mod snapshot;
 pub mod store;
@@ -78,7 +79,16 @@ pub fn load(scenario_path: &Path) -> Result<Loaded, String> {
         all.extend(parse_events(&read(&p)?, &p.display().to_string())?);
     }
     all.extend(scenario.events.iter().cloned());
+    from_parts(scenario, boundaries, all)
+}
 
+/// Builds the store from a scenario and revisions already read, e.g. by a
+/// live source adapter that keeps its own state.
+pub fn from_parts(
+    scenario: Scenario,
+    boundaries: Boundaries,
+    all: Vec<EventRevision>,
+) -> Result<Loaded, String> {
     let mut store = Store::new(scenario.sources.iter().map(|s| s.id.clone()));
     let mut report = ImportReport { added: 0, duplicates: 0, conflicts: vec![] };
     for rev in all {
@@ -136,7 +146,7 @@ pub fn build(loaded: Loaded) -> DemoData {
 }
 
 /// Writes next to the target and renames, so readers never see a half-written file.
-pub fn write_atomic(path: &Path, data: &DemoData) -> Result<(), String> {
+pub fn write_atomic<T: Serialize>(path: &Path, data: &T) -> Result<(), String> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }

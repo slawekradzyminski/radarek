@@ -155,7 +155,12 @@ export function appliesWord(n: number): string {
 
 export function stateLabel(a: Alert): string {
   if (a.state === 'upcoming') return `Zacznie obowiązywać ${a.valid_from ? formatDateTime(a.valid_from) : ''}`.trim();
-  return { active: 'Obowiązuje', cancelled: 'Odwołane przez wydawcę', expired: 'Termin minął' }[a.state];
+  return {
+    active: 'Obowiązuje',
+    cancelled: 'Odwołane przez wydawcę',
+    expired: 'Termin minął',
+    withdrawn: 'Zniknęło z listy wydawcy przed końcem terminu',
+  }[a.state];
 }
 
 /** One line per revision, in words. `names` turns TERYT codes into names. */
@@ -163,7 +168,9 @@ export function describeRevision(h: HistoryEntry, names: (code: string) => strin
   if (first || !h.change) return `Wydano dla: ${h.areas.map(names).join(', ')}`;
   const c: Change = h.change;
   if (h.status === 'cancelled') return 'Odwołano';
+  if (h.status === 'withdrawn') return 'Zniknęło z listy wydawcy (bez odwołania)';
   const parts: string[] = [];
+  if (c.status_from === 'withdrawn') parts.push('ponownie na liście wydawcy');
   if (c.added.length) parts.push(`dodano ${c.added.map(names).join(', ')}`);
   if (c.removed.length) parts.push(`usunięto ${c.removed.map(names).join(', ')}`);
   if (c.text_changed) parts.push('zmieniono treść');

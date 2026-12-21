@@ -3,7 +3,8 @@ name = "radarek-importer"
 version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
-description = "Builds the Radarek demo data file from synthetic alert events."
+default-run = "radarek-importer"
+description = "Builds Radarek data files from synthetic events and the IMGW meteo feed."
 
 [[bin]]
 name = "radarek-importer"
@@ -13,3 +14,8 @@ path = "src/main.rs"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 chrono = { version = "0.4", default-features = false, features = ["serde", "std", "clock"] }
+ureq = "3.6"
+
+[[bin]]
+name = "imgw-meteo"
+path = "src/bin/imgw_meteo.rs"

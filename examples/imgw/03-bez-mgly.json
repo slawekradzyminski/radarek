@@ -1,0 +1,19 @@
+[
+ {
+  "id": "Fk20261221091000002",
+  "nazwa_zdarzenia": "Silny mróz",
+  "stopien": "2",
+  "prawdopodobienstwo": "90",
+  "obowiazuje_do": "2026-12-23 08:00:00",
+  "obowiazuje_od": "2026-12-21 20:00:00",
+  "opublikowano": "2026-12-21 10:10:00",
+  "tresc": "Fikcyjne ostrzeżenie testowe. Prognozuje się temperaturę minimalną od -22°C do -18°C.",
+  "komentarz": "Fikcyjny komentarz: najniższa temperatura w dolinach.",
+  "biuro": "Biuro testowe (fikcyjne)",
+  "teryt": [
+   "0201",
+   "0261",
+   "3064"
+  ]
+ }
+]

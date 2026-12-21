@@ -11,6 +11,9 @@ pub enum IssuerStatus {
     Active,
     Updated,
     Cancelled,
+    /// The source stopped listing the alert before its end. The issuer did
+    /// not say why, so this is neither a cancellation nor an expiry.
+    Withdrawn,
 }
 
 /// One published revision of an alert, in the format of `examples/history.json`.
@@ -36,6 +39,14 @@ pub struct EventRevision {
     pub valid_from: Option<DateTime<Utc>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub valid_until: Option<DateTime<Utc>>,
+    /// Issuer's probability in percent, as written by the issuer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub probability: Option<String>,
+    /// Office that issued the alert, when more specific than the publisher.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issued_by: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub comment: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -52,7 +63,7 @@ pub struct Source {
 }
 
 /// One attempt to read a source, successful or not.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Check {
     pub source: String,

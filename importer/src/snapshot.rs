@@ -18,6 +18,8 @@ pub enum AlertState {
     Expired,
     /// Published, but valid_from is still ahead: not counted as in force.
     Upcoming,
+    /// The source stopped listing it before its end, without a cancellation.
+    Withdrawn,
 }
 
 /// Health of a source, independent of the alerts it published.
@@ -77,6 +79,9 @@ pub struct Alert {
     pub text: String,
     pub valid_from: Option<DateTime<Utc>>,
     pub valid_until: Option<DateTime<Utc>>,
+    pub probability: Option<String>,
+    pub issued_by: Option<String>,
+    pub comment: Option<String>,
     /// TERYT codes of the current revision.
     pub areas: Vec<String>,
     /// Source identifiers that could not be matched to a county.
@@ -141,6 +146,7 @@ fn resolve_all(resolver: &Resolver, rev: &EventRevision) -> (Vec<String>, Vec<St
 pub fn alert_state(rev: &EventRevision, at: DateTime<Utc>) -> AlertState {
     match rev.status {
         IssuerStatus::Cancelled => AlertState::Cancelled,
+        IssuerStatus::Withdrawn => AlertState::Withdrawn,
         _ if rev.valid_until.is_some_and(|u| u <= at) => AlertState::Expired,
         _ if rev.valid_from.is_some_and(|f| f > at) => AlertState::Upcoming,
         _ => AlertState::Active,
@@ -229,6 +235,9 @@ pub fn snapshot(
             text: current.text.clone(),
             valid_from: current.valid_from,
             valid_until: current.valid_until,
+            probability: current.probability.clone(),
+            issued_by: current.issued_by.clone(),
+            comment: current.comment.clone(),
             areas,
             unassigned,
             history,

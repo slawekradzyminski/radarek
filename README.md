@@ -91,6 +91,26 @@ Adres: https://radarek-demo.slawomir-radzyminski.workers.dev. Te same testy E2E 
 E2E_BASE_URL=https://radarek-demo.slawomir-radzyminski.workers.dev npm --prefix web run test:e2e
 ```
 
+## Adapter IMGW meteo (etap 2)
+
+Program `imgw-meteo` czyta [listę ostrzeżeń meteorologicznych IMGW-PIB](https://danepubliczne.imgw.pl/api/data/warningsmeteo), zapisuje własny stan w `data/imgw/state.json` i buduje plik dla strony w `data/imgw/view.json`. Katalog `data/` jest poza repozytorium. Dane IMGW nie trafiają do buildu ani do wdrożenia, dopóki IMGW nie potwierdzi warunków ich wykorzystania.
+
+```bash
+cargo run -q -p radarek-importer --bin imgw-meteo -- --state data/imgw/state.json --boundaries web/public/geo/powiaty.geojson --out data/imgw/view.json --fetch
+```
+
+Podgląd: `npm --prefix web run dev`, potem http://127.0.0.1:5173/?dane=imgw. Zamiast `--fetch` można podać zapisaną odpowiedź (`--file examples/imgw/02-aktualizacja.json`) albo nieudane sprawdzenie (`--fail "HTTP 500"`), a `--at` ustala czas sprawdzenia.
+
+Zasady adaptera:
+
+- **Czas.** IMGW podaje czasy polskie bez strefy. Wskazuje na to odczyt z 21.12.2026: identyfikator zawiera 10:38 UTC, a pole `opublikowano` ma wartość 11:38. Adapter przelicza czas według reguły zmiany czasu w UE.
+- **Wersje.** IMGW nie numeruje wersji. Nowa wersja powstaje tylko wtedy, gdy zmieni się treść, stopień, termin lub lista kodów TERYT danego `id`. Ta sama odpowiedź pobrana ponownie nic nie dodaje.
+- **Obszary.** Kody TERYT są sprawdzane z granicami PRG. Kod spoza PRG jest raportowany jako nieprzypisany, nigdy zgadywany.
+- **Odrzucanie odpowiedzi.** Odpowiedź jest odrzucana w całości i zapisywana jako nieudane sprawdzenie, gdy: zwróci HTTP 500, minie limit czasu (20 s), JSON jest uszkodzony, kod nie jest czterocyfrowym TERYT, odpowiedź jest starsza niż znana wersja albo czas publikacji wypada po czasie sprawdzenia. Strona pokazuje wtedy ostatni poprawny zestaw, a po 90 minutach bez udanego odczytu oznacza go jako nieaktualny.
+- **Znikające ostrzeżenia.** Ostrzeżenie, które znika z listy przed końcem terminu, dostaje stan „zniknęło z listy wydawcy”. To nie jest ani odwołanie, ani upływ terminu. Ostrzeżenie, które znika po terminie, po prostu wygasa. Poprawna pusta lista to inny przypadek niż brak danych.
+
+Testy na fikcyjnych odpowiedziach w kształcie API są w [`importer/tests/imgw.rs`](importer/tests/imgw.rs), a same odpowiedzi w [`examples/imgw/`](examples/imgw/).
+
 ## Źródła do sprawdzenia
 
 - [Ostrzeżenia IMGW](https://api.dane.gov.pl/1.4/datasets/919) i [archiwum](https://api.dane.gov.pl/1.4/datasets/922)

@@ -1,0 +1,364 @@
+//! Adapter for IMGW-PIB meteorological warnings
+//! (`https://danepubliczne.imgw.pl/api/data/warningsmeteo`).
+//!
+//! The feed lists the warnings in force with an `id`, TERYT county codes and
+//! Polish local times, but no revision number. The adapter keeps its own state:
+//! every check and every distinct version of each warning. A new revision is
+//! recorded only when the content changes. A response that fails, does not
+//! parse, or goes back in time is recorded as a failed check and changes
+//! nothing else, so the last valid view stays.
+
+use crate::areas::Boundaries;
+use crate::model::{Check, EventRevision, IssuerStatus, Scenario, Source};
+use crate::{build, from_parts, DemoData};
+use chrono::{DateTime, Datelike, Duration, NaiveDate, NaiveDateTime, TimeZone, Utc, Weekday};
+use serde::{Deserialize, Deserializer, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+
+pub const SOURCE_ID: &str = "imgw-meteo";
+pub const FEED_URL: &str = "https://danepubliczne.imgw.pl/api/data/warningsmeteo";
+
+/// A publication time this far after the moment of the check means a broken
+/// clock on one side; such a response is rejected.
+const MAX_CLOCK_SKEW_MINUTES: i64 = 15;
+
+pub fn source() -> Source {
+    Source {
+        id: SOURCE_ID.into(),
+        name: "IMGW-PIB · ostrzeżenia meteorologiczne".into(),
+        publisher: "Instytut Meteorologii i Gospodarki Wodnej – PIB".into(),
+        category: "meteo".into(),
+        url: "https://meteo.imgw.pl/".into(),
+        stale_after_minutes: 90,
+    }
+}
+
+/// One warning as the feed writes it. Unknown fields are ignored, so an
+/// added field does not stop the import; missing required fields do.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Warning {
+    pub id: String,
+    #[serde(default, deserialize_with = "text_or_number")]
+    pub nazwa_zdarzenia: Option<String>,
+    #[serde(default, deserialize_with = "text_or_number")]
+    pub stopien: Option<String>,
+    #[serde(default, deserialize_with = "text_or_number")]
+    pub prawdopodobienstwo: Option<String>,
+    #[serde(default, deserialize_with = "text_or_number")]
+    pub obowiazuje_od: Option<String>,
+    #[serde(default, deserialize_with = "text_or_number")]
+    pub obowiazuje_do: Option<String>,
+    pub opublikowano: String,
+    pub tresc: String,
+    #[serde(default, deserialize_with = "text_or_number")]
+    pub komentarz: Option<String>,
+    #[serde(default, deserialize_with = "text_or_number")]
+    pub biuro: Option<String>,
+    pub teryt: Vec<String>,
+}
+
+/// Strings, numbers or null; blank text counts as missing.
+fn text_or_number<'de, D: Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    let v = Option::<serde_json::Value>::deserialize(d)?;
+    Ok(match v {
+        Some(serde_json::Value::String(s)) if !s.trim().is_empty() => Some(s.trim().to_string()),
+        Some(serde_json::Value::Number(n)) => Some(n.to_string()),
+        _ => None,
+    })
+}
+
+fn last_sunday(year: i32, month: u32) -> NaiveDate {
+    let first_next = if month == 12 {
+        NaiveDate::from_ymd_opt(year + 1, 1, 1)
+    } else {
+        NaiveDate::from_ymd_opt(year, month + 1, 1)
+    }
+    .expect("valid date");
+    let mut d = first_next - Duration::days(1);
+    while d.weekday() != Weekday::Sun {
+        d -= Duration::days(1);
+    }
+    d
+}
+
+/// Summer time in Poland (EU rule): from the last Sunday of March to the last
+/// Sunday of October, switching at 01:00 UTC.
+fn summer_time(t: DateTime<Utc>) -> bool {
+    let y = t.year();
+    let at_one = |d: NaiveDate| Utc.from_utc_datetime(&d.and_hms_opt(1, 0, 0).expect("valid time"));
+    at_one(last_sunday(y, 3)) <= t && t < at_one(last_sunday(y, 10))
+}
+
+/// Converts a Polish local time to UTC. In the repeated October hour the
+/// earlier (summer time) reading is taken; a time skipped in March is an error.
+pub fn warsaw_to_utc(local: NaiveDateTime) -> Result<DateTime<Utc>, String> {
+    let summer = Utc.from_utc_datetime(&(local - Duration::hours(2)));
+    let winter = Utc.from_utc_datetime(&(local - Duration::hours(1)));
+    if summer_time(summer) {
+        Ok(summer)
+    } else if !summer_time(winter) {
+        Ok(winter)
+    } else {
+        Err(format!("{local} nie istnieje w czasie polskim (zmiana czasu)"))
+    }
+}
+
+pub fn parse_local(text: &str) -> Result<DateTime<Utc>, String> {
+    let local = NaiveDateTime::parse_from_str(text.trim(), "%Y-%m-%d %H:%M:%S")
+        .or_else(|_| NaiveDateTime::parse_from_str(text.trim(), "%Y-%m-%d %H:%M"))
+        .map_err(|_| format!("nieczytelny czas „{text}”"))?;
+    warsaw_to_utc(local)
+}
+
+fn is_county_code(code: &str) -> bool {
+    code.len() == 4 && code.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// Parses and checks a whole response. Any problem rejects the response.
+pub fn parse_feed(body: &str) -> Result<Vec<Warning>, String> {
+    let warnings: Vec<Warning> =
+        serde_json::from_str(body).map_err(|e| format!("uszkodzony JSON: {e}"))?;
+    let mut ids = BTreeSet::new();
+    for w in &warnings {
+        let id = w.id.trim();
+        if id.is_empty() {
+            return Err("ostrzeżenie bez id".into());
+        }
+        if !ids.insert(id.to_string()) {
+            return Err(format!("{id}: id powtórzone w jednej odpowiedzi"));
+        }
+        if w.tresc.trim().is_empty() {
+            return Err(format!("{id}: pusta treść"));
+        }
+        if w.teryt.is_empty() {
+            return Err(format!("{id}: brak kodów TERYT"));
+        }
+        if let Some(bad) = w.teryt.iter().find(|c| !is_county_code(c)) {
+            return Err(format!("{id}: „{bad}” nie jest kodem TERYT powiatu"));
+        }
+        to_revision(w, 1, IssuerStatus::Active).map_err(|e| format!("{id}: {e}"))?;
+    }
+    Ok(warnings)
+}
+
+/// IMGW writes "Brak." when there is no comment.
+fn real_comment(c: &Option<String>) -> Option<String> {
+    c.as_ref()
+        .filter(|c| !matches!(c.trim_end_matches('.').to_lowercase().as_str(), "brak" | "-"))
+        .cloned()
+}
+
+pub fn to_revision(w: &Warning, revision: u32, status: IssuerStatus) -> Result<EventRevision, String> {
+    let time = parse_local(&w.opublikowano)?;
+    let valid_from = w.obowiazuje_od.as_deref().map(parse_local).transpose()?;
+    let valid_until = w.obowiazuje_do.as_deref().map(parse_local).transpose()?;
+    if let (Some(f), Some(u)) = (valid_from, valid_until) {
+        if u <= f {
+            return Err("koniec obowiązywania przed początkiem".into());
+        }
+    }
+    let mut areas: Vec<String> = Vec::new();
+    for code in &w.teryt {
+        if !areas.contains(code) {
+            areas.push(code.clone());
+        }
+    }
+    Ok(EventRevision {
+        source: SOURCE_ID.into(),
+        event: w.id.trim().into(),
+        revision,
+        time,
+        status,
+        areas,
+        text: w.tresc.trim().into(),
+        title: w.nazwa_zdarzenia.clone(),
+        level: w.stopien.clone(),
+        valid_from,
+        valid_until,
+        probability: w.prawdopodobienstwo.clone(),
+        issued_by: w.biuro.clone(),
+        comment: real_comment(&w.komentarz),
+    })
+}
+
+/// Everything the adapter knows, kept between runs.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FeedState {
+    pub checks: Vec<Check>,
+    pub revisions: Vec<EventRevision>,
+}
+
+/// Result of one attempt to read the feed.
+#[derive(Debug, Clone)]
+pub enum Fetch {
+    Body(String),
+    /// HTTP error, timeout or network failure, as a short description.
+    Failed(String),
+}
+
+#[derive(Debug, Default, PartialEq)]
+pub struct Applied {
+    pub new: Vec<String>,
+    pub updated: Vec<String>,
+    pub unchanged: usize,
+    pub withdrawn: Vec<String>,
+    /// Why the response was not used, if it was not.
+    pub rejected: Option<String>,
+}
+
+/// Same content apart from the adapter's revision number and status.
+fn same_content(a: &EventRevision, b: &EventRevision) -> bool {
+    let strip = |r: &EventRevision| EventRevision {
+        revision: 0,
+        status: IssuerStatus::Active,
+        ..r.clone()
+    };
+    strip(a) == strip(b)
+}
+
+impl FeedState {
+    fn latest(&self) -> BTreeMap<&str, &EventRevision> {
+        let mut out: BTreeMap<&str, &EventRevision> = BTreeMap::new();
+        for r in &self.revisions {
+            if out.get(r.event.as_str()).is_none_or(|p| p.revision < r.revision) {
+                out.insert(&r.event, r);
+            }
+        }
+        out
+    }
+
+    fn fail(&mut self, at: DateTime<Utc>, error: String) -> Applied {
+        self.checks.push(Check { source: SOURCE_ID.into(), at, ok: false, error: Some(error.clone()) });
+        Applied { rejected: Some(error), ..Default::default() }
+    }
+
+    /// Records one check made at `at`. Nothing but the check changes unless
+    /// the whole response is valid and not older than what is already known.
+    pub fn apply(&mut self, at: DateTime<Utc>, fetch: Fetch) -> Applied {
+        if let Some(last) = self.checks.last() {
+            if at < last.at {
+                return Applied {
+                    rejected: Some(format!("czas sprawdzenia {at} wcześniejszy niż poprzedni {}", last.at)),
+                    ..Default::default()
+                };
+            }
+        }
+        let body = match fetch {
+            Fetch::Failed(e) => return self.fail(at, e),
+            Fetch::Body(b) => b,
+        };
+        let warnings = match parse_feed(&body) {
+            Ok(w) => w,
+            Err(e) => return self.fail(at, e),
+        };
+
+        let latest = self.latest();
+        let mut out = Applied::default();
+        let mut add = Vec::new();
+        let mut listed = BTreeSet::new();
+        for w in &warnings {
+            let rev = to_revision(w, 1, IssuerStatus::Active).expect("checked in parse_feed");
+            if rev.time > at + Duration::minutes(MAX_CLOCK_SKEW_MINUTES) {
+                return self.fail(at, format!("{}: czas publikacji {} jest po czasie sprawdzenia", rev.event, rev.time));
+            }
+            listed.insert(rev.event.clone());
+            match latest.get(rev.event.as_str()) {
+                None => {
+                    out.new.push(rev.event.clone());
+                    add.push(rev);
+                }
+                Some(prev) if prev.status == IssuerStatus::Withdrawn => {
+                    // Listed again after it disappeared.
+                    out.updated.push(rev.event.clone());
+                    add.push(EventRevision { revision: prev.revision + 1, status: IssuerStatus::Updated, ..rev });
+                }
+                Some(prev) if same_content(prev, &rev) => out.unchanged += 1,
+                Some(prev) if rev.time < prev.time => {
+                    // A cached or delayed copy: using it would undo a newer version.
+                    return self.fail(
+                        at,
+                        format!(
+                            "odpowiedź nieaktualna: {} opublikowane {}, a znana wersja {}",
+                            rev.event, rev.time, prev.time
+                        ),
+                    );
+                }
+                Some(prev) => {
+                    out.updated.push(rev.event.clone());
+                    add.push(EventRevision { revision: prev.revision + 1, status: IssuerStatus::Updated, ..rev });
+                }
+            }
+        }
+        for (id, prev) in &latest {
+            let open = !matches!(prev.status, IssuerStatus::Withdrawn | IssuerStatus::Cancelled);
+            let before_end = prev.valid_until.is_none_or(|u| u > at);
+            if open && before_end && !listed.contains(*id) {
+                out.withdrawn.push(id.to_string());
+                add.push(EventRevision {
+                    revision: prev.revision + 1,
+                    status: IssuerStatus::Withdrawn,
+                    time: at,
+                    ..(*prev).clone()
+                });
+            }
+        }
+        self.revisions.extend(add);
+        self.checks.push(Check { source: SOURCE_ID.into(), at, ok: true, error: None });
+        out
+    }
+}
+
+/// How many recent checks become moments on the page's clock.
+const CLOCK_LENGTH: usize = 8;
+
+/// The page's clock: the most recent checks (at most one per minute).
+pub fn view_scenario(state: &FeedState, at: DateTime<Utc>) -> Scenario {
+    let mut clock: Vec<DateTime<Utc>> = Vec::new();
+    for c in state.checks.iter().rev() {
+        if clock.last().is_none_or(|l| *l - c.at >= Duration::minutes(1)) {
+            clock.push(c.at);
+        }
+        if clock.len() == CLOCK_LENGTH {
+            break;
+        }
+    }
+    clock.reverse();
+    if clock.is_empty() {
+        clock.push(at);
+    }
+    Scenario {
+        label: "IMGW meteo · lokalny podgląd, nie do publikacji".into(),
+        boundaries: String::new(),
+        default_time: *clock.last().expect("non-empty"),
+        clock,
+        sources: vec![source()],
+        areas: Default::default(),
+        event_files: vec![],
+        events: vec![],
+        checks: state.checks.clone(),
+    }
+}
+
+/// Data file for the page: the state at each of the recent checks.
+pub fn view(state: &FeedState, boundaries: Boundaries, at: DateTime<Utc>) -> Result<DemoData, String> {
+    Ok(build(from_parts(view_scenario(state, at), boundaries, state.revisions.clone())?))
+}
+
+/// One GET with a time limit. Any status other than 200 is a failure.
+pub fn fetch(url: &str, timeout_secs: u64) -> Fetch {
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(std::time::Duration::from_secs(timeout_secs)))
+        .user_agent(concat!("radarek-importer/", env!("CARGO_PKG_VERSION")))
+        .build()
+        .into();
+    match agent.get(url).call() {
+        Ok(mut resp) => match resp.body_mut().read_to_string() {
+            Ok(body) => Fetch::Body(body),
+            Err(e) => Fetch::Failed(format!("odczyt odpowiedzi: {e}")),
+        },
+        Err(ureq::Error::StatusCode(code)) => Fetch::Failed(format!("HTTP {code}")),
+        Err(ureq::Error::Timeout(_)) => Fetch::Failed(format!("brak odpowiedzi w {timeout_secs} s")),
+        Err(e) => Fetch::Failed(format!("błąd połączenia: {e}")),
+    }
+}

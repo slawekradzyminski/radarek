@@ -79,13 +79,25 @@ const availableCategories = () => new Set(data.sources.map((s) => s.category));
 
 // ---------- boot ----------
 
+/**
+ * Local preview of the live IMGW feed (`?dane=imgw`), served only by the dev
+ * server from data/imgw/view.json. A production build never loads it.
+ */
+const LIVE = import.meta.env.DEV && new URLSearchParams(location.search).get('dane') === 'imgw';
+
 async function boot() {
   const [demo, counties, voivodeships] = await Promise.all([
-    fetch('/data/demo.json').then(ok),
+    fetch(LIVE ? '/local/imgw.json' : '/data/demo.json').then(ok),
     fetch('/geo/powiaty.geojson').then(ok),
     fetch('/geo/wojewodztwa.geojson').then(ok),
   ]);
   data = demo as DemoData;
+  if (LIVE) {
+    const badge = document.querySelector('.demo-badge') as HTMLElement;
+    badge.textContent = 'IMGW · podgląd lokalny';
+    badge.title = data.label;
+    badge.classList.add('demo-badge--live');
+  }
   const fc = counties as GeoJSON.FeatureCollection<GeoJSON.Geometry, AreaInfo>;
   areas = fc.features.map((f) => f.properties);
   areas.forEach((a) => areaByCode.set(a.teryt, a));
@@ -127,6 +139,7 @@ function readUrl(): State {
 
 function writeUrl() {
   const p = new URLSearchParams();
+  if (LIVE) p.set('dane', 'imgw');
   if (state.selected) p.set('powiat', state.selected);
   if (state.time !== data.default_time) p.set('czas', state.time);
   const q = p.toString();
@@ -382,10 +395,20 @@ function buildLegend() {
   legend.open = !phone.matches;
 }
 
+function clockDay(month: 'long' | 'numeric'): string {
+  const fmt = new Intl.DateTimeFormat('pl-PL', {
+    timeZone: 'Europe/Warsaw',
+    day: 'numeric',
+    month,
+    year: 'numeric',
+  });
+  return fmt.format(new Date(data.default_time)).replace(' r.', '');
+}
+
 function buildClock() {
   const el = $('clock');
   el.innerHTML = `
-    <div class="clock__label"><strong>Zegar demo</strong> <span class="long">1 stycznia 2026, czas polski</span><span class="short">1.01.2026, czas polski</span><span class="clock__health" id="clock-health"></span></div>
+    <div class="clock__label"><strong>${LIVE ? 'Sprawdzenia IMGW' : 'Zegar demo'}</strong> <span class="long">${clockDay('long')}, czas polski</span><span class="short">${clockDay('numeric')}, czas polski</span><span class="clock__health" id="clock-health"></span></div>
     <div class="clock__steps"></div>
     <div class="clock__note" id="clock-note"></div>`;
   const steps = el.querySelector('.clock__steps')!;
@@ -562,8 +585,9 @@ function cardHtml(c: AreaCard, s: Snapshot): string {
         <dt>Obszar</dt><dd>${a.areas.map((x) => esc(nameOf(x))).join(', ')}${a.unassigned.length ? ` · bez przypisania: ${esc(a.unassigned.join(', '))}` : ''}</dd>
         <dt>Od</dt><dd>${v.from}</dd>
         <dt>Do</dt><dd class="${v.missingEnd ? 'missing' : ''}">${v.until}</dd>
-        <dt>Stopień</dt><dd>${a.level ? `${esc(a.level)} w skali wydawcy` : 'Wydawca nie podał stopnia'}</dd>
-        <dt>Wydawca</dt><dd>${esc(src.publisher)}</dd>
+        <dt>Stopień</dt><dd>${a.level ? `${esc(a.level)} w skali wydawcy` : 'Wydawca nie podał stopnia'}${a.probability ? ` · prawdopodobieństwo ${esc(a.probability)}%` : ''}</dd>
+        <dt>Wydawca</dt><dd>${esc(src.publisher)}${a.issued_by ? ` · ${esc(a.issued_by)}` : ''}</dd>${a.comment ? `
+        <dt>Komentarz</dt><dd>${esc(a.comment)}</dd>` : ''}
         <dt>Opublikowano</dt><dd>${formatDateTime(a.issued_at)}</dd>
       </dl>
       <div class="history">

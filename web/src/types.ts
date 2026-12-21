@@ -1,7 +1,7 @@
 // Shape of public/data/demo.json, written by the Rust importer (importer/src).
 
-export type IssuerStatus = 'active' | 'updated' | 'cancelled';
-export type AlertState = 'active' | 'cancelled' | 'expired' | 'upcoming';
+export type IssuerStatus = 'active' | 'updated' | 'cancelled' | 'withdrawn';
+export type AlertState = 'active' | 'cancelled' | 'expired' | 'upcoming' | 'withdrawn';
 export type SourceState = 'never' | 'current' | 'stale';
 
 export interface Source {
@@ -50,6 +50,9 @@ export interface Alert {
   text: string;
   valid_from: string | null;
   valid_until: string | null;
+  probability?: string | null;
+  issued_by?: string | null;
+  comment?: string | null;
   areas: string[];
   unassigned: string[];
   history: HistoryEntry[];
