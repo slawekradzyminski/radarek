@@ -651,7 +651,7 @@ fn follow(episodes: &mut Vec<Episode>, article: &Article, blocks: Vec<(DateTime<
             if kind == Air::Threat { "Zagrożenie atakiem z powietrza" } else { "Atak powietrzny na Ukrainę" }.into(),
         );
         rev.text = b.text;
-        rev.valid_from = Some(time).filter(|_| !date_only);
+        rev.valid_from = (!date_only).then_some(time);
         rev.valid_until = until;
         rev.end_assumed = true;
         episodes.push(Episode { kind, rev, areas: b.areas, open: true });
