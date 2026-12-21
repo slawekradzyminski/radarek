@@ -1,10 +1,22 @@
 # Radarek
 
-Radarek to projekt otwartej aplikacji do śledzenia ostrzeżeń publicznych w Polsce. Pierwszy cel to odpowiedź na pytanie „Co zmieniło się w komunikacie dla mojego powiatu?”.
+**Jedna mapa Polski z ostrzeżeniami z różnych źródeł.**
 
-Projekt jest w przygotowaniu. Nie dostarcza bieżących ostrzeżeń. Oficjalne informacje publikuje m.in. [Rządowe Centrum Bezpieczeństwa](https://www.gov.pl/web/rcb).
+Radarek to niezależny projekt open source. Chcemy, by po wybraniu miejsca na mapie każdy mógł szybko sprawdzić, jakie alerty obowiązują w okolicy, jakiego obszaru dotyczą i do kiedy są ważne.
 
-## Pierwszy scenariusz
+**Mapa jest w przygotowaniu.** Radarek nie wyświetla jeszcze bieżących ostrzeżeń. Oficjalne komunikaty publikuje m.in. [Rządowe Centrum Bezpieczeństwa](https://www.gov.pl/web/rcb).
+
+## Co znajdziesz na mapie
+
+Na początek planujemy połączyć komunikaty Alert RCB z ostrzeżeniami meteorologicznymi i hydrologicznymi IMGW-PIB. Docelowo chcemy pokazywać również ostrzeżenia o pożarach, zagrożeniach z powietrza i inne publiczne komunikaty służb.
+
+Jeśli dla wybranego miejsca obowiązują jednocześnie ostrzeżenie przed burzą i alert o zagrożeniu powodziowym, zobaczysz oba. Przy każdym sprawdzisz:
+
+- obszar objęty ostrzeżeniem i czas jego obowiązywania,
+- treść komunikatu, nazwę instytucji i link do źródła,
+- co się zmieniło od poprzedniej wersji i czy wydawca odwołał alert.
+
+## Jak pokażemy zmiany
 
 W [fikcyjnym przykładzie](examples/history.json) komunikat obejmuje jeden obszar. Aktualizacja dodaje drugi, a odwołanie zamyka zdarzenie. Odbiorca z drugiego obszaru powinien zobaczyć tylko aktualizację i odwołanie. Powtórne wczytanie pliku nie powinno dublować zdarzeń.
 
