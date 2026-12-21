@@ -1,0 +1,22 @@
+// Fails when radarek.pl does not serve fresh data: the cron stopped, the file
+// is missing, or a source has had no successful check for longer than its own
+// limit. Read only; run hourly by .github/workflows/production.yml.
+//   node web/scripts/check-production.mjs [url]
+const url = process.argv[2] ?? 'https://radarek.pl/data/imgw.json';
+const minutes = (iso) => (iso ? Math.round((Date.now() - Date.parse(iso)) / 60_000) : Infinity);
+
+const res = await fetch(url, { signal: AbortSignal.timeout(20_000) });
+if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
+const view = await res.json();
+const problems = [];
+const age = minutes(view.default_time);
+if (age > 40) problems.push(`the newest check is ${age} min old, the cron runs every 10`);
+const latest = view.snapshots.at(-1);
+for (const source of view.sources) {
+  const status = latest.sources.find((s) => s.id === source.id);
+  const silent = minutes(status?.last_success);
+  console.log(`${source.id}: last success ${silent} min ago${status?.last_error ? `, last error ${status.last_error}` : ''}`);
+  if (silent > source.stale_after_minutes) problems.push(`${source.id}: no successful check for ${silent} min`);
+}
+for (const p of problems) console.error(`::error::${p}`);
+process.exitCode = problems.length ? 1 : 0;

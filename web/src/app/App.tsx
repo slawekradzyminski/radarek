@@ -9,6 +9,7 @@ import { Panel } from '../components/Panel';
 import { Patterns } from '../components/Patterns';
 import { Search } from '../components/Search';
 import { useToast } from '../components/Toast';
+import { readHome, useHomeCounty } from '../hooks/useHomeCounty';
 import { useLiveData } from '../hooks/useLiveData';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { atNow } from '../model/ageing';
@@ -37,7 +38,12 @@ export function App({ initial, geo }: { initial: DemoData; geo: Geo }) {
 
   // What the person picked. `pickedTime` null follows the newest check;
   // `pickedCategories` null shows every kind the file offers.
-  const [selected, setSelected] = useState<string | null>(() => readUrl(initial.clock, initial.default_time, (c) => areaByCode.has(c)).selected);
+  const [selected, setSelected] = useState<string | null>(() => {
+    const hasArea = (c: string) => areaByCode.has(c);
+    // A link to a county wins over the remembered one; the demo has its own story.
+    return readUrl(initial.clock, initial.default_time, hasArea).selected ?? (LIVE ? readHome(hasArea) : null);
+  });
+  const [home, saveHome] = useHomeCounty((c) => areaByCode.has(c));
   const [pickedTime, setPickedTime] = useState<string | null>(() => {
     const t = readUrl(initial.clock, initial.default_time, () => false).time;
     return t === initial.default_time ? null : t;
@@ -134,6 +140,12 @@ export function App({ initial, geo }: { initial: DemoData; geo: Geo }) {
     }
   };
 
+  const toggleHome = () => {
+    const next = home === selected ? null : selected;
+    if (!saveHome(next)) showToast('Przeglądarka nie pozwala zapamiętać powiatu');
+    else showToast(next ? 'Zapamiętano. Radarek otworzy się na tym powiecie' : 'Radarek otworzy się na całej Polsce');
+  };
+
   const health = <HealthLine snap={snap} sourceOf={sourceOf} following={following} now={now} />;
   const ctx = { snap, sourceOf, nameOf, healthNow, countySelected: !!selected };
 
@@ -200,6 +212,8 @@ export function App({ initial, geo }: { initial: DemoData; geo: Geo }) {
           phone={phone}
           open={sheetOpen}
           setOpen={setSheetOpen}
+          home={LIVE && home ? { code: home, label: nameOf(home) } : null}
+          onToggleHome={LIVE ? toggleHome : null}
           onClear={() => select(null, false)}
           onCopyLink={copyLink}
           onShowAll={() => setPickedCategories(null)}

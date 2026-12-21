@@ -5,6 +5,12 @@ export const LinkIcon = () => (
   </svg>
 );
 
+export const StarIcon = ({ filled }: { filled: boolean }) => (
+  <svg viewBox="0 0 24 24" aria-hidden="true" style={filled ? { fill: 'currentColor' } : undefined}>
+    <path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8Z" />
+  </svg>
+);
+
 export const CloseIcon = () => (
   <svg viewBox="0 0 24 24" aria-hidden="true">
     <path d="M6 6l12 12M18 6 6 18" />

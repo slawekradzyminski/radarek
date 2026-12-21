@@ -8,7 +8,7 @@ import type { PanelModel } from '../model/panel';
 import type { AreaInfo, DemoData, Snapshot } from '../types';
 import { AlertCard, type CardContext } from './AlertCard';
 import { Attribution } from './Attribution';
-import { CloseIcon, LinkIcon } from './Icons';
+import { CloseIcon, LinkIcon, StarIcon } from './Icons';
 import { RegionalSection } from './RegionalSection';
 import { StationSection } from './StationSection';
 
@@ -22,6 +22,10 @@ interface Props {
   phone: boolean;
   open: boolean;
   setOpen: (open: boolean) => void;
+  /** The county this browser opens with. */
+  home: { code: string; label: string } | null;
+  /** Null in the demo. */
+  onToggleHome: (() => void) | null;
   onClear: () => void;
   onCopyLink: () => void;
   onShowAll: () => void;
@@ -78,13 +82,22 @@ function useSheetDrag(panel: React.RefObject<HTMLElement | null>, open: boolean,
   };
 }
 
-function PanelHead({ model, area, onClear, onCopyLink }: Pick<Props, 'model' | 'area' | 'onClear' | 'onCopyLink'>) {
+type HeadProps = Pick<Props, 'model' | 'area' | 'home' | 'onToggleHome' | 'onSelect' | 'onClear' | 'onCopyLink'>;
+
+function PanelHead({ model, area, home, onToggleHome, onSelect, onClear, onCopyLink }: HeadProps) {
+  const isHome = !!area && home?.code === area.teryt;
   if (!area) {
     return (
       <>
         <span className="kicker">Cała Polska</span>
         <div className="panel__title-row">
           <h1>Wybierz powiat</h1>
+          {home && (
+            <button className="btn btn--home" id="go-home" type="button" onClick={(e) => (e.stopPropagation(), onSelect(home.code))}>
+              <StarIcon filled />
+              {home.label}
+            </button>
+          )}
         </div>
         <p className="panel__summary">{model.summary}</p>
       </>
@@ -97,6 +110,19 @@ function PanelHead({ model, area, onClear, onCopyLink }: Pick<Props, 'model' | '
       </span>
       <div className="panel__title-row">
         <h1>{area.label}</h1>
+        {onToggleHome && (
+          <button
+            className="btn btn--icon"
+            id="toggle-home"
+            type="button"
+            aria-pressed={isHome}
+            aria-label="Otwieraj Radarek na tym powiecie"
+            title={isHome ? 'Radarek otwiera się na tym powiecie' : 'Zapamiętaj ten powiat w tej przeglądarce'}
+            onClick={(e) => (e.stopPropagation(), onToggleHome())}
+          >
+            <StarIcon filled={isHome} />
+          </button>
+        )}
         <button className="btn" id="copy-link" type="button" aria-label={`Kopiuj link do: ${area.label}`} onClick={(e) => (e.stopPropagation(), onCopyLink())}>
           <LinkIcon />
           <span className="label">Kopiuj link</span>

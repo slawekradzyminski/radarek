@@ -31,6 +31,8 @@ Stan sprawdzony 21 grudnia 2026. Nowa warstwa trafia na mapę dopiero wtedy, gdy
 
 RCB publikuje komunikaty jako artykuły na gov.pl, np. [Alert RCB o zagrożeniu z powietrza](https://www.gov.pl/web/rcb/alert-rcb---zagrozenie-z-powietrza2). Teksty serwisu mają licencję CC BY-SA 4.0, więc przeszkodą nie jest licencja. Nie znaleźliśmy API ani kanału z obszarem, początkiem, końcem i odwołaniem. Odczytywanie ich z tekstu mogłoby pokazać nieaktualne zagrożenie albo zły powiat, a przy zagrożeniu z powietrza to błąd nie do przyjęcia. alerts.in.ua wymaga tokena, a warunki dalszego udostępniania danych dla Polski są nieznane. Warstwa wymaga odpowiedzi RCB.
 
+Sprawdzone ponownie 21 grudnia 2026: RCB ma w dane.gov.pl [dwa zbiory](https://dane.gov.pl/pl/institution/91,rzadowe-centrum-bezpieczenstwa), oba z dokumentami z 2017 roku i bez alertów. Dawny serwis `alert.rcb.gov.pl` przekierowuje na gov.pl. Pełne treści alertów są na [liście komunikatów RCB](https://www.gov.pl/web/rcb/komunikaty), ale to strona HTML bez RSS. Alert o wietrze z 19/20.12 i alerty o zagrożeniu z powietrza z 19.12 nie podają na niej obszaru, więc nie da się ich przypisać do powiatów.
+
 ## Pozostałe
 
 - **RSO.** Adres `komunikaty.tvp.pl` z plikami XML zwraca 404. [Strona MSWiA](https://www.gov.pl/web/mswia/regionalny-system-ostrzegania) nie podaje zamiennika.

@@ -35,6 +35,8 @@ Strona to React 19 z Vite i Leaflet (`web/src`):
 - `hooks/` — odświeżanie danych i dopasowanie do telefonu,
 - `model/` — czysta logika z testami Vitest: wybór alertów (`alerts`), teksty (`wording`, `format`, `errors`), wyszukiwarka, postarzanie danych według zegara (`ageing`) i porównanie wersji (`wordDiff`).
 
+Gwiazdka przy nazwie powiatu zapamiętuje go w `localStorage` tej przeglądarki, a Radarek otwiera się potem na nim. Wybór nie jest wysyłany na serwer.
+
 Backend (adapter w Rust, Worker, skrypt `dane`) zapisuje błędy po angielsku ze stałym kodem, np. `http: HTTP 500` albo `stale_response: …`. Strona pokazuje wyłącznie polskie komunikaty przypisane do kodów ([`web/src/model/errors.ts`](web/src/model/errors.ts)).
 
 ```bash
@@ -119,6 +121,11 @@ Testy E2E na wdrożonej wersji:
 ```bash
 E2E_BASE_URL=https://radarek.pl npm --prefix web run test:e2e
 ```
+
+### Kontrola
+
+- [`check.yml`](.github/workflows/check.yml) uruchamia te same testy co `npm --prefix web run check` po każdym wypchnięciu zmian. Niczego nie wdraża.
+- [`production.yml`](.github/workflows/production.yml) co godzinę sprawdza, czy radarek.pl ma świeże dane z każdego źródła. Lokalnie: `node web/scripts/check-production.mjs`.
 
 ### Wycofanie błędnej wersji danych
 

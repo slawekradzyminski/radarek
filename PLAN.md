@@ -26,6 +26,7 @@ Na komputerze mapa zajmuje większość ekranu. Obok jest lista alertów widoczn
 | 3. Wersja publiczna | Po potwierdzeniu zasad wykorzystania danych i decyzji właściciela uruchomić read-only na radarek.pl. Zacząć z jednym źródłem i jawnie pokazać zakres pokrycia. | Automatyczne odświeżanie działa bez otwartej przeglądarki. Użytkownik widzi opóźnienie źródła. Można wycofać błędną wersję danych. |
 | 4. Kolejne źródła i AI | RCB po uzyskaniu dostępu, hydrologia po ustaleniu geometrii zlewni. Dodać porównanie kolejnych wersji komunikatu. | Każdy dostawca ma własny status. Ta sama wiadomość z pośrednika nie podwaja liczby alertów. Wyniki AI można sprawdzić w oryginale. |
 | 5. Rozszerzenie pokrycia | Ocenić źródła o pożarach, zagrożeniach z powietrza i pozostałych zdarzeniach. | Każda nowa warstwa ma potwierdzone pochodzenie, warunki publikacji, zakres, zasady aktualizacji i odwołań. Wynik: [ocena źródeł](docs/zrodla-etap-5.md), podłączona jakość powietrza GIOŚ. |
+| 6. Niezawodność i codzienne użycie | Testy na GitHubie po każdej zmianie, cogodzinna kontrola świeżości danych, powiat zapamiętany w przeglądarce. | Zatrzymany cron albo źródło bez odczytu dłużej niż jego limit kończy kontrolę błędem. Strona otwiera się na zapamiętanym powiecie bez konta i bez wysyłania go na serwer. |
 
 Etapy 3–5 można zmienić kolejnością zależnie od dostępu do źródeł. Pierwsza wersja nie obejmuje szkoleń, kont użytkowników, powiadomień push ani śledzenia lotów. Radarek pokazuje opublikowane ostrzeżenia. Nie zastępuje komunikatów służb.
 

@@ -202,6 +202,7 @@ a { color: var(--focus); }
 }
 .btn:hover { background: #f8fafc; }
 .btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; }
+.btn--icon[aria-pressed='true'] { color: #b45309; }
 .btn--ghost { border-color: transparent; color: var(--ink-3); }
 .panel__title-row .btn:first-of-type { margin-left: auto; }
 
@@ -329,7 +330,7 @@ a { color: var(--focus); }
   .kicker { font-size: 11px; }
   .panel__summary { font-size: 13px; }
   .panel__title-row .btn .label { display: none; }
-  .panel__title-row .btn { width: 44px; height: 44px; padding: 0; justify-content: center; }
+  .panel__title-row .btn:not(.btn--home) { width: 44px; height: 44px; padding: 0; justify-content: center; }
   .panel__scroll { padding: 12px 16px 16px; }
   .panel__foot { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
   .facts { grid-template-columns: 84px minmax(0, 1fr); }

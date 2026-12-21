@@ -1,0 +1,19 @@
+# Once an hour: does radarek.pl still serve fresh data? A failed run is the
+# alarm (GitHub notifies the owner). It only reads the public data file.
+name: production
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  freshness:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: node web/scripts/check-production.mjs
