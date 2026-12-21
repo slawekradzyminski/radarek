@@ -92,9 +92,9 @@ fn run() -> Result<(), String> {
     let at = at.unwrap_or_else(Utc::now);
     let applied = state.apply(at, fetch()?);
     match &applied.rejected {
-        Some(why) => eprintln!("odpowiedź odrzucona, poprzedni widok bez zmian: {why}"),
+        Some(why) => eprintln!("meteo: response rejected, previous view unchanged: {why}"),
         None => eprintln!(
-            "nowe {}, zmienione {}, bez zmian {}, zniknęły z listy {}",
+            "meteo: new {}, updated {}, unchanged {}, withdrawn {}",
             applied.new.len(),
             applied.updated.len(),
             applied.unchanged,
@@ -104,8 +104,8 @@ fn run() -> Result<(), String> {
     if let Some(hydro) = hydro {
         let h = imgw_hydro::apply(&mut state, at, hydro()?);
         match &h.rejected {
-            Some(why) => eprintln!("hydro: odpowiedź odrzucona: {why}"),
-            None => eprintln!("hydro: nowe {}, zmienione {}, bez zmian {}", h.new.len(), h.updated.len(), h.unchanged),
+            Some(why) => eprintln!("hydro: response rejected: {why}"),
+            None => eprintln!("hydro: new {}, updated {}, unchanged {}, withdrawn {}", h.new.len(), h.updated.len(), h.unchanged, h.withdrawn.len()),
         }
     }
     state.prune(at);
@@ -116,7 +116,7 @@ fn run() -> Result<(), String> {
         std::fs::read_to_string(&out).ok().and_then(|t| serde_json::from_str(&t).ok());
     let data = imgw::view_keeping(&state, boundaries, at, previous.as_ref())?;
     for u in data["unassigned"].as_array().into_iter().flatten() {
-        eprintln!("  bez przypisania: {} rev {} obszar „{}”", u["event"], u["revision"], u["area"]);
+        eprintln!("  unassigned: {} rev {} area {}", u["event"], u["revision"], u["area"]);
     }
     write_atomic(&out, &data)?;
     eprintln!("wrote {} and {}", state_path.display(), out.display());

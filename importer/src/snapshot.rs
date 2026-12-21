@@ -52,6 +52,9 @@ pub struct Change {
     pub removed: Vec<String>,
     pub status_from: Option<IssuerStatus>,
     pub text_changed: bool,
+    /// The issuer's description or sub-areas of an area changed (hydro basins).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub notes_changed: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -61,6 +64,9 @@ pub struct HistoryEntry {
     pub status: IssuerStatus,
     pub areas: Vec<String>,
     pub text: String,
+    /// Issuer's description per area in this revision, as in [`Alert::area_notes`].
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub area_notes: BTreeMap<String, String>,
     /// None for the first revision.
     pub change: Option<Change>,
 }
@@ -132,6 +138,15 @@ pub fn source_status(src: &Source, checks: &[Check], at: DateTime<Utc>) -> Sourc
     }
 }
 
+/// Area notes keyed by TERYT code, or by the source's own name when it could
+/// not be resolved, so the note of an unassigned area is not lost.
+fn notes_by_code(resolver: &Resolver, rev: &EventRevision) -> BTreeMap<String, String> {
+    rev.area_notes
+        .iter()
+        .map(|(raw, note)| (resolver.resolve(&rev.source, raw).unwrap_or_else(|| raw.clone()), note.clone()))
+        .collect()
+}
+
 fn resolve_all(resolver: &Resolver, rev: &EventRevision) -> (Vec<String>, Vec<String>) {
     let (mut ok, mut missing) = (Vec::new(), Vec::new());
     for raw in &rev.areas {
@@ -191,6 +206,7 @@ pub fn snapshot(
                 removed: pa.iter().filter(|a| !areas.contains(a)).cloned().collect(),
                 status_from: (p.status != rev.status).then_some(p.status),
                 text_changed: p.text != rev.text,
+                notes_changed: p.area_notes != rev.area_notes || p.area_parts != rev.area_parts,
             });
             history.push(HistoryEntry {
                 revision: rev.revision,
@@ -198,6 +214,7 @@ pub fn snapshot(
                 status: rev.status,
                 areas: areas.clone(),
                 text: rev.text.clone(),
+                area_notes: notes_by_code(resolver, rev),
                 change,
             });
             prev = Some((rev, areas));
@@ -247,11 +264,7 @@ pub fn snapshot(
             probability: current.probability.clone(),
             issued_by: current.issued_by.clone(),
             comment: current.comment.clone(),
-            area_notes: current
-                .area_notes
-                .iter()
-                .filter_map(|(raw, note)| Some((resolver.resolve(&current.source, raw)?, note.clone())))
-                .collect(),
+            area_notes: notes_by_code(resolver, current),
             areas,
             unassigned,
             history,

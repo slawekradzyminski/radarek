@@ -55,7 +55,7 @@ export default {
       const view = await env.RADAREK.get(VIEW_KEY);
       if (!view) {
         return Response.json(
-          { error: 'Pierwsze sprawdzenie IMGW jeszcze się nie odbyło.' },
+          { error: 'no_data_yet: the first IMGW check has not run yet' },
           { status: 503, headers: { 'cache-control': 'no-store', 'retry-after': '600' } },
         );
       }

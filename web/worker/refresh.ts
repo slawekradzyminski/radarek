@@ -53,6 +53,8 @@ export interface ArchiveMeta {
   new: number;
   updated: number;
   withdrawn: number;
+  /** Per source read in this cycle: "ok" or its error ("http: HTTP 500"). */
+  sources: Record<string, string>;
 }
 
 export type Outcome = { held: unknown } | { applied: Applied; applied_hydro?: Applied; archived: boolean };
@@ -96,17 +98,24 @@ export async function refresh(
   await kv.put(STATE_KEY, JSON.stringify(out.state));
   await kv.put(VIEW_KEY, JSON.stringify(out.view));
   const a = out.applied;
-  // Only a successful check is a version worth restoring; a failed one only
-  // repeats the previous data and would hide how old it is.
   const hydroPart = out.applied_hydro ? { applied_hydro: out.applied_hydro } : {};
-  if (a.rejected !== null) return { applied: a, ...hydroPart, archived: false };
+  // A cycle where at least one source was read is a version worth restoring;
+  // one where every source failed only repeats the previous data and would
+  // hide how old it is. Changes are counted from the sources that were read.
+  const read = [a, out.applied_hydro].filter((x): x is Applied => !!x && x.rejected === null);
+  if (!read.length) return { applied: a, ...hydroPart, archived: false };
+  const sum = (f: (x: Applied) => number) => read.reduce((n, x) => n + f(x), 0);
   const meta: ArchiveMeta = {
     at: at.toISOString(),
     last_success: at.toISOString(),
     active: out.view.snapshots?.at(-1)?.alerts?.filter((x) => x.state === 'active').length ?? 0,
-    new: a.new.length,
-    updated: a.updated.length,
-    withdrawn: a.withdrawn.length,
+    new: sum((x) => x.new.length),
+    updated: sum((x) => x.updated.length),
+    withdrawn: sum((x) => x.withdrawn.length),
+    sources: {
+      'imgw-meteo': a.rejected === null ? 'ok' : a.rejected,
+      ...(out.applied_hydro ? { 'imgw-hydro': out.applied_hydro.rejected === null ? 'ok' : out.applied_hydro.rejected } : {}),
+    },
   };
   await kv.put(`${ARCHIVE_PREFIX}${meta.at}`, JSON.stringify({ state: out.state, view: out.view }), {
     expirationTtl: ARCHIVE_TTL_S,

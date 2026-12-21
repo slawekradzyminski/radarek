@@ -193,7 +193,7 @@ fn assert_last_view_kept(fetch: Fetch, why: &str) {
     assert_eq!(src.alert_count, 1, "fog in force, frost starts at 20:00");
 
     // Still failing past the threshold: the same alerts, marked as not current.
-    s.apply(t("2026-12-21T17:15:00Z"), Fetch::Failed("HTTP 500".into()));
+    s.apply(t("2026-12-21T17:15:00Z"), Fetch::Failed("http: HTTP 500".into()));
     let data = view(&s, "2026-12-21T17:15:00Z");
     assert_eq!(alerts(&data), before);
     assert_eq!(data.snapshots.last().unwrap().sources[0].state, SourceState::Stale);
@@ -201,22 +201,22 @@ fn assert_last_view_kept(fetch: Fetch, why: &str) {
 
 #[test]
 fn http_500_keeps_the_last_valid_view() {
-    assert_last_view_kept(Fetch::Failed("HTTP 500".into()), "HTTP 500");
+    assert_last_view_kept(Fetch::Failed("http: HTTP 500".into()), "http: HTTP 500");
 }
 
 #[test]
 fn broken_json_keeps_the_last_valid_view() {
-    assert_last_view_kept(fixture("uszkodzony.json"), "uszkodzony JSON");
+    assert_last_view_kept(fixture("uszkodzony.json"), "invalid_response: invalid JSON");
 }
 
 #[test]
 fn invalid_teryt_rejects_the_whole_response() {
-    assert_last_view_kept(fixture("zly-teryt.json"), "nie jest kodem TERYT");
+    assert_last_view_kept(fixture("zly-teryt.json"), "is not a county TERYT code");
 }
 
 #[test]
 fn timeout_keeps_the_last_valid_view() {
-    assert_last_view_kept(Fetch::Failed("brak odpowiedzi w 20 s".into()), "brak odpowiedzi");
+    assert_last_view_kept(Fetch::Failed("timeout: no answer within 20 s".into()), "timeout:");
 }
 
 #[test]
@@ -227,7 +227,7 @@ fn delayed_older_copy_does_not_undo_a_newer_version() {
     let revisions = s.revisions.clone();
     // A cached response from before the update arrives late.
     let r = s.apply(t("2026-12-21T10:45:00Z"), fixture("01-dwa-ostrzezenia.json"));
-    assert!(r.rejected.as_deref().unwrap().starts_with("odpowiedź nieaktualna"));
+    assert!(r.rejected.as_deref().unwrap().starts_with("stale_response:"));
     assert_eq!(s.revisions, revisions);
     let data = view(&s, "2026-12-21T10:45:00Z");
     assert!(alerts(&data).contains(&(FOG.into(), 2, AlertState::Upcoming)));
@@ -239,11 +239,11 @@ fn check_times_cannot_go_backwards_and_publication_cannot_be_ahead() {
     let mut s = FeedState::default();
     // Published 09:05 UTC, read at 08:00 UTC: a clock is wrong somewhere.
     let r = s.apply(t("2026-12-21T08:00:00Z"), fixture("01-dwa-ostrzezenia.json"));
-    assert!(r.rejected.unwrap().contains("po czasie sprawdzenia"));
+    assert!(r.rejected.unwrap().starts_with("future_publication:"));
     assert!(s.revisions.is_empty());
     let checks = s.checks.len();
     let r = s.apply(t("2026-12-21T07:00:00Z"), fixture("01-dwa-ostrzezenia.json"));
-    assert!(r.rejected.unwrap().contains("wcześniejszy"));
+    assert!(r.rejected.unwrap().starts_with("clock_went_back:"));
     assert_eq!(s.checks.len(), checks, "not recorded");
 }
 
@@ -304,7 +304,7 @@ fn empty_list_is_a_valid_answer() {
 fn state_survives_a_restart() {
     let mut s = FeedState::default();
     s.apply(t("2026-12-21T09:30:00Z"), fixture("01-dwa-ostrzezenia.json"));
-    s.apply(t("2026-12-21T10:00:00Z"), Fetch::Failed("HTTP 500".into()));
+    s.apply(t("2026-12-21T10:00:00Z"), Fetch::Failed("http: HTTP 500".into()));
     s.apply(t("2026-12-21T10:30:00Z"), fixture("02-aktualizacja.json"));
     let text = serde_json::to_string(&s).unwrap();
     let mut back: FeedState = serde_json::from_str(&text).unwrap();
@@ -336,11 +336,11 @@ fn serve(reply: Option<&'static str>) -> String {
 #[test]
 fn fetch_reports_http_errors_and_timeouts() {
     let url = serve(Some("HTTP/1.1 500 Internal Server Error\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"));
-    assert!(matches!(imgw::fetch(&url, 5), Fetch::Failed(e) if e == "HTTP 500"));
+    assert!(matches!(imgw::fetch(&url, 5), Fetch::Failed(e) if e == "http: HTTP 500"));
 
     let url = serve(None);
     let started = std::time::Instant::now();
-    assert!(matches!(imgw::fetch(&url, 1), Fetch::Failed(e) if e.starts_with("brak odpowiedzi")));
+    assert!(matches!(imgw::fetch(&url, 1), Fetch::Failed(e) if e.starts_with("timeout:")));
     assert!(started.elapsed() < std::time::Duration::from_secs(4));
 
     let url = serve(Some("HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n[]"));
@@ -348,7 +348,7 @@ fn fetch_reports_http_errors_and_timeouts() {
 
     // Review 2: a partial response is not the full list, even with a valid body.
     let url = serve(Some("HTTP/1.1 206 Partial Content\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n[]"));
-    assert!(matches!(imgw::fetch(&url, 5), Fetch::Failed(e) if e == "HTTP 206"));
+    assert!(matches!(imgw::fetch(&url, 5), Fetch::Failed(e) if e == "http: HTTP 206"));
 }
 
 #[test]
@@ -356,7 +356,7 @@ fn prune_keeps_what_the_page_needs() {
     let mut s = FeedState::default();
     s.apply(t("2026-12-21T15:30:00Z"), fixture("01-dwa-ostrzezenia.json"));
     for h in 0..4 {
-        s.apply(t(&format!("2026-12-24T1{h}:00:00Z")), Fetch::Failed("HTTP 500".into()));
+        s.apply(t(&format!("2026-12-24T1{h}:00:00Z")), Fetch::Failed("http: HTTP 500".into()));
     }
     // Fog ended 22.12 09:00 UTC, frost 23.12 07:00 UTC: both more than 48 h before 25.12 08:00.
     s.prune(t("2026-12-25T08:00:00Z"));
@@ -401,7 +401,7 @@ fn fog_by_moment(data: &DemoData) -> Vec<(DateTime<Utc>, u32, AlertState, Vec<St
 #[test]
 fn older_copy_cannot_return_after_the_warning_disappeared() {
     let (s, applied) = review_sequence("01-dwa-ostrzezenia.json");
-    assert!(applied[3].rejected.as_deref().unwrap().starts_with("odpowiedź nieaktualna"), "{:?}", applied[3]);
+    assert!(applied[3].rejected.as_deref().unwrap().starts_with("stale_response:"), "{:?}", applied[3]);
     let data = view(&s, "2026-12-21T15:30:00Z");
     let last = fog_by_moment(&data).pop().unwrap();
     assert_eq!((last.1, last.2), (3, AlertState::Withdrawn), "still gone, not version 1 again");
@@ -463,7 +463,7 @@ fn moment<'a>(view: &'a serde_json::Value, at: &str) -> &'a serde_json::Value {
 fn review_3_pruning_does_not_rewrite_an_earlier_moment() {
     let (mut s, mut v) = (FeedState::default(), None);
     cycle(&mut s, &mut v, "2026-12-21T15:00:00Z", fixture("01-dwa-ostrzezenia.json"));
-    cycle(&mut s, &mut v, "2026-12-23T14:50:00Z", Fetch::Failed("HTTP 500".into()));
+    cycle(&mut s, &mut v, "2026-12-23T14:50:00Z", Fetch::Failed("http: HTTP 500".into()));
     let before = moment(v.as_ref().unwrap(), "2026-12-23T14:50:00Z").clone();
     assert_eq!(before["sources"][0]["state"], "stale");
     assert_eq!(before["alerts"].as_array().unwrap().len(), 2);
@@ -505,5 +505,5 @@ fn review_3_publication_up_to_15_minutes_ahead_is_tolerated_not_more() {
         s.apply(t("2026-12-21T15:00:00Z"), Fetch::Body(body))
     };
     assert_eq!(ahead("2026-12-21 16:15:00").rejected, None);
-    assert!(ahead("2026-12-21 16:15:01").rejected.unwrap().contains("po czasie sprawdzenia"));
+    assert!(ahead("2026-12-21 16:15:01").rejected.unwrap().starts_with("future_publication:"));
 }

@@ -96,7 +96,8 @@ fn a_warning_without_number_rejects_the_whole_response() {
     let mut s = FeedState::default();
     imgw_hydro::apply(&mut s, t("2026-12-21T12:00:00Z"), hydro("01-dwa-ostrzezenia.json"));
     let a = imgw_hydro::apply(&mut s, t("2026-12-21T12:10:00Z"), hydro("bez-numeru.json"));
-    assert!(a.rejected.unwrap().contains("bez numeru"));
+    let r = a.rejected.unwrap();
+    assert!(r.starts_with("invalid_response:") && r.contains("without number"), "{r}");
     assert_eq!(by_title(&view(&s, "2026-12-21T12:10:00Z"), FLOOD).revision, 1);
 }
 
@@ -110,14 +111,143 @@ fn each_source_keeps_its_own_warnings_and_status() {
     let later = t("2026-12-21T15:40:00Z");
     let m = s.apply(later, meteo("01-dwa-ostrzezenia.json"));
     assert!(m.withdrawn.is_empty(), "a meteo check never withdraws hydro warnings");
-    imgw_hydro::apply(&mut s, later, Fetch::Failed("HTTP 500".into()));
+    imgw_hydro::apply(&mut s, later, Fetch::Failed("http: HTTP 500".into()));
     let d = view(&s, "2026-12-21T15:40:00Z");
     let snap = d.snapshots.last().unwrap();
     let status = |id: &str| snap.sources.iter().find(|x| x.id == id).unwrap().clone();
     assert_eq!(status("imgw-meteo").last_error, None);
-    assert_eq!(status("imgw-hydro").last_error.as_deref(), Some("HTTP 500"));
+    assert_eq!(status("imgw-hydro").last_error.as_deref(), Some("http: HTTP 500"));
     assert_eq!(status("imgw-hydro").state, SourceState::Current, "still within 90 minutes");
     assert_eq!(status("imgw-hydro").alert_count, 2);
     assert_eq!(snap.alerts.len(), 4);
     assert_eq!(d.clock.len(), 2, "one moment per cycle, not one per source");
+}
+
+// ---------- review 4 ----------
+
+fn json(name: &str) -> serde_json::Value {
+    serde_json::from_str(&std::fs::read_to_string(root().join("examples/imgw-hydro").join(name)).unwrap()).unwrap()
+}
+fn body(v: &serde_json::Value) -> Fetch {
+    Fetch::Body(v.to_string())
+}
+
+#[test]
+fn review4_p1_a_county_name_or_code_in_the_voivodeship_field_stays_unassigned() {
+    for odd in ["Tarnów", "1263", "powiat tarnowski"] {
+        let mut v = json("01-dwa-ostrzezenia.json");
+        v[0]["obszary"] = serde_json::json!([{ "wojewodztwo": odd, "opis": "x", "kod_zlewni": ["Z"] }]);
+        let mut s = FeedState::default();
+        imgw_hydro::apply(&mut s, t("2026-12-21T12:00:00Z"), body(&v));
+        let d = view(&s, "2026-12-21T12:00:00Z");
+        let drought = by_title(&d, DROUGHT);
+        assert!(drought.areas.is_empty(), "{odd} must not resolve");
+        assert_eq!(drought.unassigned, [odd.to_lowercase()]);
+        assert!(d.snapshots.last().unwrap().by_area.keys().all(|k| k.len() == 2), "{odd} coloured a county");
+        assert_eq!(drought.area_notes[&odd.to_lowercase()], "x", "the note of an unassigned area is kept");
+    }
+}
+
+#[test]
+fn review4_p2_retention_is_per_source() {
+    // A meteo warning and a hydro warning with the same id; meteo's ends.
+    let mut s = FeedState::default();
+    let at = t("2026-12-21T15:00:00Z");
+    let meteo = r#"[{"id":"H301-0e978002","nazwa_zdarzenia":"Mgła","stopien":"1","obowiazuje_od":"2026-12-21 16:00","obowiazuje_do":"2026-12-21 18:00","opublikowano":"2026-12-21 15:50","tresc":"t","teryt":["1263"]}]"#.to_string();
+    s.apply(at, Fetch::Body(meteo));
+    imgw_hydro::apply(&mut s, at, hydro("01-dwa-ostrzezenia.json"));
+    let later = t("2026-12-25T15:00:00Z");
+    s.apply(later, Fetch::Body("[]".into()));
+    imgw_hydro::apply(&mut s, later, hydro("01-dwa-ostrzezenia.json"));
+    s.prune(later);
+    let d = view(&s, "2026-12-25T15:00:00Z");
+    assert_eq!(by_title(&d, DROUGHT).state, AlertState::Active, "hydro kept when meteo's twin ended");
+    assert!(d.snapshots.last().unwrap().alerts.iter().all(|a| a.source != "imgw-meteo"));
+}
+
+#[test]
+fn review4_p2_a_late_cycle_never_moves_the_clock_back() {
+    let mut s = FeedState::default();
+    s.apply(t("2026-12-21T15:00:00Z"), meteo("01-dwa-ostrzezenia.json"));
+    // A cycle that started earlier but is recorded later.
+    let late = t("2026-12-21T14:00:00Z");
+    assert!(s.apply(late, meteo("01-dwa-ostrzezenia.json")).rejected.is_some());
+    assert!(imgw_hydro::apply(&mut s, late, hydro("01-dwa-ostrzezenia.json")).rejected.is_some());
+    let d = view(&s, "2026-12-21T15:00:00Z");
+    assert_eq!(d.default_time, t("2026-12-21T15:00:00Z"));
+}
+
+#[test]
+fn review4_p2_clock_is_ordered_by_time_not_by_recording() {
+    let mut s = FeedState::default();
+    s.apply(t("2026-12-21T15:00:00Z"), meteo("01-dwa-ostrzezenia.json"));
+    // Recorded out of order (as an old state could hold it).
+    s.checks.push(radarek_importer::model::Check { source: "imgw-hydro".into(), at: t("2026-12-21T14:00:00Z"), ok: true, error: None });
+    let d = view(&s, "2026-12-21T15:00:00Z");
+    assert_eq!(d.default_time, t("2026-12-21T15:00:00Z"));
+    assert_eq!(d.clock, [t("2026-12-21T14:00:00Z"), t("2026-12-21T15:00:00Z")]);
+}
+
+#[test]
+fn review4_p2_office_is_required_and_spacing_does_not_change_the_id() {
+    let mut v = json("01-dwa-ostrzezenia.json");
+    let mut s = FeedState::default();
+    imgw_hydro::apply(&mut s, t("2026-12-21T12:00:00Z"), body(&v));
+    v[0]["biuro"] = serde_json::json!("  Biuro   testowe A  (fikcyjne) ");
+    let a = imgw_hydro::apply(&mut s, t("2026-12-21T12:10:00Z"), body(&v));
+    assert_eq!((a.unchanged, a.new.len(), a.withdrawn.len()), (2, 0, 0));
+    v[0]["biuro"] = serde_json::Value::Null;
+    let a = imgw_hydro::apply(&mut s, t("2026-12-21T12:20:00Z"), body(&v));
+    let r = a.rejected.unwrap();
+    assert!(r.starts_with("invalid_response:") && r.contains("without forecasting office"), "{r}");
+}
+
+#[test]
+fn review4_p2_every_basin_of_a_voivodeship_is_kept_and_compared() {
+    let mut v = json("01-dwa-ostrzezenia.json");
+    v[0]["obszary"] = serde_json::json!([
+        { "wojewodztwo": "łódzkie", "opis": "A", "kod_zlewni": ["Z1"] },
+        { "wojewodztwo": "łódzkie", "opis": "B", "kod_zlewni": ["Z2"] }
+    ]);
+    let mut s = FeedState::default();
+    imgw_hydro::apply(&mut s, t("2026-12-21T12:00:00Z"), body(&v));
+    assert_eq!(by_title(&view(&s, "2026-12-21T12:00:00Z"), DROUGHT).area_notes["10"], "A; B");
+    // Same entries in another order: no version.
+    v[0]["obszary"] = serde_json::json!([
+        { "wojewodztwo": "łódzkie", "opis": "B", "kod_zlewni": ["Z2"] },
+        { "wojewodztwo": "łódzkie", "opis": "A", "kod_zlewni": ["Z1"] }
+    ]);
+    assert_eq!(imgw_hydro::apply(&mut s, t("2026-12-21T12:10:00Z"), body(&v)).unchanged, 2);
+    // Only a basin code changes: a version, and the history says the basins changed.
+    v[0]["obszary"][0]["kod_zlewni"] = serde_json::json!(["Z3"]);
+    assert_eq!(imgw_hydro::apply(&mut s, t("2026-12-21T12:20:00Z"), body(&v)).updated.len(), 1);
+    let d = view(&s, "2026-12-21T12:20:00Z");
+    let change = by_title(&d, DROUGHT).history[1].change.clone().unwrap();
+    assert!(change.notes_changed && !change.text_changed && change.added.is_empty());
+}
+
+#[test]
+fn review4_p2_a_missing_or_wrong_end_rejects_the_response() {
+    for bad in [serde_json::Value::Null, serde_json::json!(["2026-12-23 12:00:00"])] {
+        let mut v = json("01-dwa-ostrzezenia.json");
+        v[1]["data_do"] = bad.clone();
+        let mut s = FeedState::default();
+        let a = imgw_hydro::apply(&mut s, t("2026-12-21T12:00:00Z"), body(&v));
+        assert!(a.rejected.is_some(), "data_do = {bad} accepted");
+    }
+    let mut v = json("01-dwa-ostrzezenia.json");
+    v[1].as_object_mut().unwrap().remove("data_do");
+    assert!(imgw_hydro::apply(&mut FeedState::default(), t("2026-12-21T12:00:00Z"), body(&v)).rejected.is_some());
+}
+
+#[test]
+fn review4_state_from_phase_4_0_gets_its_basins_without_a_new_version() {
+    let mut s = FeedState::default();
+    imgw_hydro::apply(&mut s, t("2026-12-21T12:00:00Z"), hydro("01-dwa-ostrzezenia.json"));
+    for r in &mut s.revisions {
+        r.area_parts.clear();
+    }
+    let a = imgw_hydro::apply(&mut s, t("2026-12-21T12:10:00Z"), hydro("01-dwa-ostrzezenia.json"));
+    assert_eq!((a.unchanged, a.updated.len()), (2, 0));
+    assert!(s.revisions.iter().all(|r| !r.area_parts.is_empty()));
 }

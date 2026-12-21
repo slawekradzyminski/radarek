@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ARCHIVE_PREFIX, ARCHIVE_TTL_S, HOLD_KEY, MAX_CYCLE_MS, STATE_KEY, VIEW_KEY, refresh, type Deps, type ProcessOut, type Store } from './refresh';
+import { ARCHIVE_PREFIX, ARCHIVE_TTL_S, HOLD_KEY, MAX_CYCLE_MS, STATE_KEY, VIEW_KEY, refresh, type Applied, type ArchiveMeta, type Deps, type ProcessOut, type Store } from './refresh';
 
 /** KV in memory, keeping the options of each write. */
 function memory(): Store & { data: Map<string, { value: string; opts?: unknown }> } {
@@ -15,7 +15,7 @@ function memory(): Store & { data: Map<string, { value: string; opts?: unknown }
   };
 }
 
-const applied = { new: ['a'], updated: [], unchanged: 0, withdrawn: [], rejected: null };
+const applied: Applied = { new: ['a'], updated: [], unchanged: 0, withdrawn: [], rejected: null };
 const ok = (n: number): ProcessOut => ({
   state: { n },
   view: { snapshots: [{ alerts: [{ state: 'active' }, { state: 'upcoming' }] }] },
@@ -47,6 +47,7 @@ describe('phase 3: each refresh keeps a version that can be restored', () => {
         new: 1,
         updated: 0,
         withdrawn: 0,
+        sources: { 'imgw-meteo': 'ok' },
       },
     });
   });
@@ -119,5 +120,33 @@ describe('phase 4: the hydro feed in the same cycle', () => {
     const hydroFailed = { ...applied, rejected: 'HTTP 500' };
     const out = await refresh(kv, deps({ ...ok(1), applied_hydro: hydroFailed }), at);
     expect(out).toMatchObject({ archived: true, applied_hydro: hydroFailed });
+  });
+});
+
+describe('review 4: the archive follows every source', () => {
+  const failed = (why: string) => ({ ...applied, rejected: why });
+  const withChanges = { ...applied, new: ['H1'], updated: ['M1'] };
+  const cases: [string, Applied, Applied | undefined, boolean][] = [
+    ['both read', applied, withChanges, true],
+    ['meteo failed, hydro read', failed('http: HTTP 500'), withChanges, true],
+    ['meteo read, hydro failed', withChanges, failed('timeout: no answer within 20 s'), true],
+    ['both failed', failed('http: HTTP 500'), failed('http: HTTP 503'), false],
+    ['meteo only, failed', failed('http: HTTP 500'), undefined, false],
+    ['meteo only, read', applied, undefined, true],
+  ];
+  for (const [name, meteo, hydro, archived] of cases) {
+    it(name, async () => {
+      const kv = memory();
+      const out = await refresh(kv, deps({ ...ok(1), applied: meteo, ...(hydro ? { applied_hydro: hydro } : {}) }), at);
+      expect(out).toMatchObject({ archived });
+      expect([...kv.data.keys()].some((k) => k.startsWith(ARCHIVE_PREFIX))).toBe(archived);
+    });
+  }
+  it('counts the changes of the sources that were read, and records each source', async () => {
+    const kv = memory();
+    await refresh(kv, deps({ ...ok(1), applied: failed('http: HTTP 500'), applied_hydro: withChanges }), at);
+    const entry = [...kv.data].find(([k]) => k.startsWith(ARCHIVE_PREFIX))![1];
+    const meta = (entry.opts as { metadata: ArchiveMeta }).metadata;
+    expect(meta).toMatchObject({ new: 1, updated: 1, sources: { 'imgw-meteo': 'http: HTTP 500', 'imgw-hydro': 'ok' } });
   });
 });

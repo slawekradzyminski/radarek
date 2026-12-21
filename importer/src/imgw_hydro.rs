@@ -68,19 +68,30 @@ fn fnv(text: &str) -> u64 {
     text.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ b as u64).wrapping_mul(0x0100_0000_01b3))
 }
 
-/// The feed has no id. A warning's number is given by its forecasting
-/// office, so the pair (office, number) identifies it.
-pub fn event_id(w: &HydroWarning) -> Result<String, String> {
-    let numer = w.numer.as_deref().map(str::trim).filter(|n| !n.is_empty()).ok_or("ostrzeżenie bez numeru")?;
-    let biuro = w.biuro.as_deref().map(str::trim).unwrap_or_default();
-    Ok(format!("H{numer}-{:08x}", fnv(biuro) as u32))
+/// Runs of whitespace as one space, so spacing alone never changes an id.
+fn squash(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// IMGW writes 9999-12-31 for "until further notice".
+/// The feed has no id. A warning's number is given by its forecasting
+/// office, so the pair (office, number) identifies it. Both are required: a
+/// warning without its office would otherwise get a second identity.
+///
+/// Whether an office restarts its numbering (e.g. each year) is not
+/// documented; a drought in force across such a restart would then share an
+/// id with a new warning. Not guessed here: see docs/przetwarzanie-danych.md.
+pub fn event_id(w: &HydroWarning) -> Result<String, String> {
+    let numer = w.numer.as_deref().map(squash).filter(|n| !n.is_empty()).ok_or("warning without number")?;
+    let biuro = w.biuro.as_deref().map(squash).filter(|b| !b.is_empty()).ok_or("warning without forecasting office")?;
+    Ok(format!("H{numer}-{:08x}", fnv(&biuro) as u32))
+}
+
+/// IMGW writes 9999-12-31 for "until further notice"; that is the only way
+/// to say so. A missing end is an incomplete response, never "until withdrawn".
 fn end_time(text: Option<&str>) -> Result<Option<DateTime<Utc>>, String> {
-    match text.map(parse_local).transpose()? {
-        Some(t) if t.year() >= 9999 => Ok(None),
-        other => Ok(other),
+    match parse_local(text.ok_or("no data_do (end of validity)")?)? {
+        t if t.year() >= 9999 => Ok(None),
+        t => Ok(Some(t)),
     }
 }
 
@@ -91,28 +102,39 @@ pub fn to_revision(w: &HydroWarning) -> Result<EventRevision, String> {
     let valid_until = end_time(w.data_do.as_deref())?;
     if let (Some(f), Some(u)) = (valid_from, valid_until) {
         if u <= f {
-            return Err("koniec obowiązywania przed początkiem".into());
+            return Err("validity ends before it starts".into());
         }
     }
+    // A voivodeship may be listed more than once (several basins): every
+    // description and basin code is kept, sorted, so order makes no version.
+    let mut notes: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let mut parts: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     let mut areas = Vec::new();
-    let mut area_notes = BTreeMap::new();
     for r in &w.obszary {
-        let name = r.wojewodztwo.trim().to_lowercase();
+        let name = squash(&r.wojewodztwo).to_lowercase();
         if name.is_empty() {
-            return Err("obszar bez województwa".into());
+            return Err("area without voivodeship".into());
         }
-        let mut basins = r.kod_zlewni.clone();
-        basins.sort();
-        let note = match (r.opis.as_deref().map(str::trim).filter(|o| !o.is_empty()), basins.is_empty()) {
-            (Some(o), _) => o.to_string(),
-            (None, false) => format!("zlewnie: {}", basins.join(", ")),
-            (None, true) => String::new(),
-        };
-        if !note.is_empty() {
-            area_notes.insert(name.clone(), note);
+        let entry = notes.entry(name.clone()).or_default();
+        if let Some(o) = r.opis.as_deref().map(squash).filter(|o| !o.is_empty()) {
+            entry.insert(o);
         }
+        parts.entry(name.clone()).or_default().extend(r.kod_zlewni.iter().map(|c| squash(c)).filter(|c| !c.is_empty()));
         areas.push(name);
     }
+    let area_parts: BTreeMap<String, Vec<String>> =
+        parts.into_iter().filter(|(_, p)| !p.is_empty()).map(|(k, p)| (k, p.into_iter().collect())).collect();
+    let area_notes: BTreeMap<String, String> = notes
+        .into_iter()
+        .filter_map(|(k, n)| {
+            let text = if n.is_empty() {
+                format!("zlewnie: {}", area_parts.get(&k)?.join(", "))
+            } else {
+                n.into_iter().collect::<Vec<_>>().join("; ")
+            };
+            Some((k, text))
+        })
+        .collect();
     // Order carries no meaning (see the meteo adapter); it must not make a version.
     areas.sort();
     areas.dedup();
@@ -129,28 +151,29 @@ pub fn to_revision(w: &HydroWarning) -> Result<EventRevision, String> {
         valid_from,
         valid_until,
         probability: w.prawdopodobienstwo.clone(),
-        issued_by: w.biuro.clone(),
+        issued_by: w.biuro.as_deref().map(squash),
         comment: real_comment(&w.komentarz),
         observed_at: None,
         area_notes,
+        area_parts,
     })
 }
 
 /// Parses and checks a whole response. Any problem rejects the response.
 pub fn parse_feed(body: &str) -> Result<Vec<EventRevision>, String> {
-    let warnings: Vec<HydroWarning> = serde_json::from_str(body).map_err(|e| format!("uszkodzony JSON: {e}"))?;
+    let warnings: Vec<HydroWarning> = serde_json::from_str(body).map_err(|e| format!("invalid JSON: {e}"))?;
     let mut ids = BTreeSet::new();
     let mut out = Vec::new();
     for w in &warnings {
         let rev = to_revision(w).map_err(|e| format!("{}: {e}", w.numer.as_deref().unwrap_or("?")))?;
         if rev.text.is_empty() {
-            return Err(format!("{}: pusty opis przebiegu", rev.event));
+            return Err(format!("{}: empty text", rev.event));
         }
         if rev.areas.is_empty() {
-            return Err(format!("{}: brak obszarów", rev.event));
+            return Err(format!("{}: no areas", rev.event));
         }
         if !ids.insert(rev.event.clone()) {
-            return Err(format!("{}: ostrzeżenie powtórzone w jednej odpowiedzi", rev.event));
+            return Err(format!("{}: warning repeated in one response", rev.event));
         }
         out.push(rev);
     }

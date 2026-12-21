@@ -83,36 +83,40 @@ const pl = (iso) =>
     new Date(iso),
   );
 
+/** Newest successful check in a page file, over every source. */
+const lastSuccess = (view) =>
+  (view?.snapshots?.at(-1)?.sources ?? []).map((x) => x.last_success).filter(Boolean).sort().at(-1);
+
 function status() {
   const hold = get(HOLD_KEY);
   const state = JSON.parse(get(STATE_KEY) ?? 'null');
   const view = JSON.parse(get(VIEW_KEY) ?? 'null');
   const last = state?.checks?.at(-1);
-  console.log(`ostatnie sprawdzenie: ${last ? `${pl(last.at)} (${last.ok ? 'udane' : `nieudane: ${last.error}`})` : 'brak'}`);
-  const success = view?.snapshots?.at(-1)?.sources?.[0]?.last_success;
-  console.log(`strona pokazuje: stan z ${view ? pl(view.default_time) : '—'}, ostatni udany odczyt ${success ? `${pl(success)} (${minutesAgo(success)} min temu)` : '—'}`);
-  if (!hold) return console.log('cron aktualizuje dane');
+  console.log(`last check: ${last ? `${pl(last.at)} (${last.ok ? 'ok' : `failed: ${last.error}`})` : 'none'}`);
+  const success = lastSuccess(view);
+  console.log(`page shows: state of ${view ? pl(view.default_time) : '—'}, last successful check ${success ? `${pl(success)} (${minutesAgo(success)} min ago)` : '—'}`);
+  if (!hold) return console.log('the cron is updating the data');
   const h = JSON.parse(hold);
   if (h.phase !== 'restored') {
-    console.log(`WYCOFANIE NIEDOKOŃCZONE (rozpoczęte ${pl(h.since)}, wersja ${h.restored}). Cron jest wstrzymany.`);
-    console.log(`Powtórz: node scripts/imgw-data.mjs rollback ${h.restored} --reason "${h.reason}"`);
+    console.log(`ROLLBACK NOT FINISHED (started ${pl(h.since)}, version ${h.restored}). The cron is on hold.`);
+    console.log(`Repeat: node scripts/imgw-data.mjs rollback ${h.restored} --reason "${h.reason}"`);
     return;
   }
   const match = view?.default_time === h.view_time;
-  console.log(`WSTRZYMANE: przywrócono wersję z ${pl(h.restored)} o ${pl(h.restored_at)}. Powód: ${h.reason}`);
-  console.log(match ? 'Plik strony zgadza się z przywróconą wersją.' : 'UWAGA: plik strony różni się od przywróconej wersji. Powtórz rollback.');
-  console.log('Wznowienie: node scripts/imgw-data.mjs resume');
+  console.log(`ON HOLD: restored the version of ${pl(h.restored)} at ${pl(h.restored_at)}. Reason: ${h.reason}`);
+  console.log(match ? 'The page file matches the restored version.' : 'WARNING: the page file differs from the restored version. Repeat the rollback.');
+  console.log('Resume: node scripts/imgw-data.mjs resume');
 }
 
 function list() {
   const keys = JSON.parse(cf('list', '--prefix', ARCHIVE_PREFIX)).filter((k) => !k.metadata?.rejected);
-  if (!keys.length) return console.log('brak zapisanych wersji');
-  console.log('Wersje po udanych odczytach z ostatnich 48 h.');
-  console.log('czas UTC (do polecenia rollback)   czas polski          obowiązuje  nowe  zmienione  zniknęły');
+  if (!keys.length) return console.log('no stored versions');
+  console.log('Versions after successful checks in the last 48 h.');
+  console.log('UTC time (for rollback)            Polish time          in force    new    updated  withdrawn');
   for (const k of keys) {
     const m = k.metadata ?? {};
     const at = k.name.slice(ARCHIVE_PREFIX.length);
-    const flagged = m.new || m.updated || m.withdrawn ? ' ← zmiana' : '';
+    const flagged = m.new || m.updated || m.withdrawn ? ' ← change' : '';
     console.log(
       `${at.padEnd(34)} ${pl(at).padEnd(20)} ${String(m.active ?? '?').padStart(10)} ${String(m.new ?? '?').padStart(5)} ${String(m.updated ?? '?').padStart(10)} ${String(m.withdrawn ?? '?').padStart(9)}${flagged}`,
     );
@@ -122,54 +126,57 @@ function list() {
 const sleep = (s) => (local ? Promise.resolve() : new Promise((r) => setTimeout(r, s * 1000)));
 
 async function rollback() {
-  if (!at) throw new Error('Podaj czas wersji z polecenia list.');
-  if (!reason) throw new Error('Podaj powód: --reason "…"');
+  if (!at) throw new Error('Give the version time from the list command.');
+  if (!reason) throw new Error('Give a reason: --reason "…"');
   const archived = get(`${ARCHIVE_PREFIX}${at}`);
-  if (!archived) throw new Error(`Nie ma wersji ${at} (wersje są przechowywane 48 h).`);
+  if (!archived) throw new Error(`No version ${at} (versions are kept for 48 h).`);
   const { state, view } = JSON.parse(archived);
-  if (!state || !view) throw new Error('Zapisana wersja jest niekompletna.');
-  const success = view.snapshots?.at(-1)?.sources?.[0]?.last_success;
-  if (!success || state.checks?.at(-1)?.ok !== true) {
-    throw new Error('Ta wersja nie pochodzi z udanego odczytu. Wybierz inną z polecenia list.');
+  if (!state || !view) throw new Error('The stored version is incomplete.');
+  // Newest successful check of any source; the version must come from a cycle
+  // in which at least one source was read.
+  const success = lastSuccess(view);
+  const newest = Math.max(...(state.checks ?? []).map((c) => Date.parse(c.at)));
+  if (!success || !(state.checks ?? []).some((c) => c.ok && Date.parse(c.at) === newest)) {
+    throw new Error('This version is not from a successful check. Pick another one from list.');
   }
   const hold = { since: new Date().toISOString(), restored: at, reason, phase: 'restoring' };
   put(HOLD_KEY, JSON.stringify(hold));
-  console.log('Cron wstrzymany.');
-  console.log(`Czekam ${HOLD_WAIT_S} s: ${KV_PROPAGATION_S} s, aż wstrzymanie dotrze do wszystkich lokalizacji, i ${MAX_CYCLE_S} s na zakończenie cyklu, który mógł go nie widzieć…`);
+  console.log('Cron on hold.');
+  console.log(`Waiting ${HOLD_WAIT_S} s: ${KV_PROPAGATION_S} s for the hold to reach every location and ${MAX_CYCLE_S} s for a cycle that may not have seen it…`);
   await sleep(HOLD_WAIT_S);
   put(STATE_KEY, JSON.stringify(state));
   put(VIEW_KEY, JSON.stringify(view));
   // The hold doubles as the record of a finished restore; status checks it against the page file.
   put(HOLD_KEY, JSON.stringify({ ...hold, phase: 'restored', restored_at: new Date().toISOString(), view_time: view.default_time }));
-  console.log(`Przywrócono wersję z ${pl(at)}. Strona pokaże ją w ciągu ok. minuty.`);
+  console.log(`Restored the version of ${pl(at)}. The page shows it within about a minute.`);
   const age = minutesAgo(success);
   console.log(
     age > 90
-      ? `Ostatni udany odczyt w tej wersji był ${age} min temu, więc strona od razu oznaczy dane jako nieaktualne.`
-      : `Ostatni udany odczyt w tej wersji był ${age} min temu. Po ${90 - age} min strona oznaczy dane jako nieaktualne.`,
+      ? `The last successful check in this version was ${age} min ago, so the page marks the data stale at once.`
+      : `The last successful check in this version was ${age} min ago. The page marks the data stale in ${90 - age} min.`,
   );
-  console.log(`Wznowienie (najwcześniej za ${RESUME_AFTER_S} s): node scripts/imgw-data.mjs resume`);
+  console.log(`Resume (in ${RESUME_AFTER_S} s at the earliest): node scripts/imgw-data.mjs resume`);
 }
 
 function resume() {
   const raw = get(HOLD_KEY);
-  if (!raw) return console.log('Cron nie był wstrzymany.');
+  if (!raw) return console.log('The cron was not on hold.');
   const h = JSON.parse(raw);
   if (h.phase !== 'restored' && !force) {
-    throw new Error('Wycofanie nie zostało dokończone. Powtórz rollback albo wznów z --force (cron nadpisze dane bieżącym odczytem).');
+    throw new Error('The rollback did not finish. Repeat rollback, or resume with --force (the cron will overwrite the data with a fresh check).');
   }
   const waited = h.restored_at ? (Date.now() - Date.parse(h.restored_at)) / 1000 : Infinity;
   if (!local && waited < RESUME_AFTER_S && !force) {
     // Otherwise a location could see the hold gone but still the old state.
-    throw new Error(`Przywrócony stan potrzebuje jeszcze ${Math.ceil(RESUME_AFTER_S - waited)} s, by dotrzeć do wszystkich lokalizacji. Spróbuj za chwilę.`);
+    throw new Error(`The restored state needs ${Math.ceil(RESUME_AFTER_S - waited)} s more to reach every location. Try again shortly.`);
   }
   cf('delete', HOLD_KEY, '--force');
-  console.log('Wznowiono. Następne uruchomienie crona (co 10 minut) zaktualizuje dane.');
+  console.log('Resumed. The next cron run (every 10 minutes) updates the data.');
 }
 
 const commands = { status, list, rollback, resume };
 if (!commands[command]) {
-  console.error('Użycie: node scripts/imgw-data.mjs status | list | rollback <czas> --reason "…" | resume [--force] [--local]');
+  console.error('Usage: node scripts/imgw-data.mjs status | list | rollback <time> --reason "…" | resume [--force] [--local]');
   process.exit(2);
 }
 try {

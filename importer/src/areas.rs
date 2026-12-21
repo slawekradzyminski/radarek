@@ -123,10 +123,24 @@ pub struct Resolver<'a> {
     pub mapping: &'a BTreeMap<String, BTreeMap<String, String>>,
 }
 
+/// Sources whose areas are voivodeships only. Their names never resolve to a
+/// county, even one with the same name or code: a county would be coloured.
+pub const VOIVODESHIP_SOURCES: [&str; 1] = [crate::imgw_hydro::SOURCE_ID];
+
+/// A voivodeship name as PRG writes it ("łódzkie"), case ignored → its code.
+pub fn voivodeship_code(name: &str) -> Option<&'static str> {
+    let name = name.trim().to_lowercase();
+    VOIVODESHIPS.iter().find(|(_, n)| *n == name).map(|(code, _)| *code)
+}
+
 impl Resolver<'_> {
     /// Order: explicit mapping for the source, a TERYT code present in PRG,
-    /// an exact unambiguous PRG name. Anything else stays unassigned.
+    /// an exact unambiguous PRG name. Anything else stays unassigned. For a
+    /// voivodeship source, only the name of one of the 16 voivodeships.
     pub fn resolve(&self, source: &str, raw: &str) -> Option<String> {
+        if VOIVODESHIP_SOURCES.contains(&source) {
+            return voivodeship_code(raw).map(str::to_owned);
+        }
         if let Some(code) = self.mapping.get(source).and_then(|m| m.get(raw)) {
             return self.boundaries.get(code).map(|_| code.clone());
         }

@@ -57,6 +57,10 @@ pub struct EventRevision {
     /// IMGW hydro the river basin within a voivodeship.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub area_notes: BTreeMap<String, String>,
+    /// Issuer's own sub-area codes per area (IMGW hydro: `kod_zlewni`),
+    /// sorted. Part of the content, so a changed basin makes a new version.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub area_parts: BTreeMap<String, Vec<String>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
