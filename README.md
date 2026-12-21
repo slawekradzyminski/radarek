@@ -24,7 +24,7 @@ Planowany moduł w Rust zachowa oryginał, źródło, identyfikator i chronologi
 
 ## Lokalne demo
 
-Demo pokazuje mapę powiatów, wyszukiwarkę, listę i szczegóły alertów na **danych fikcyjnych**. Nie łączy się z żadną usługą: granice powiatów są w repozytorium, a dane buduje lokalny program w Rust.
+Demo pokazuje mapę powiatów, wyszukiwarkę, listę i szczegóły alertów na **danych fikcyjnych** pod adresem `?dane=demo`. Bez tego parametru strona pokazuje ostrzeżenia IMGW (opis niżej). Nie łączy się z żadną usługą: granice powiatów są w repozytorium, a dane buduje lokalny program w Rust.
 
 Potrzebne: Rust (cargo) i Node.js 20+.
 
@@ -36,18 +36,18 @@ cd web && npm install
 npm --prefix web run dev
 ```
 
-Strona działa pod adresem http://127.0.0.1:5173. Polecenie najpierw uruchamia importer, który z [`examples/history.json`](examples/history.json) i scenariusza [`examples/demo/scenario.json`](examples/demo/scenario.json) zapisuje `web/public/data/demo.json`.
+Demo działa pod adresem http://127.0.0.1:5173/?dane=demo. Polecenie najpierw uruchamia importer, który z [`examples/history.json`](examples/history.json) i scenariusza [`examples/demo/scenario.json`](examples/demo/scenario.json) zapisuje `web/public/data/demo.json`.
 
-Zegar demo na dole mapy przełącza stan z 1 stycznia 2026 (czas polski, w nawiasie UTC):
+Zegar demo na dole mapy przełącza stan z 1 stycznia 2026. Strona pokazuje wyłącznie czas polski. Scenariusz i testy Rust zapisują czas w UTC:
 
-| UTC | Co widać |
-|---|---|
-| 10:00 | test-1 obejmuje tylko obszar A (powiat tarnowski). Niezależne test-2 (RCB) obejmuje powiaty tarnowski i bocheński. |
-| 10:30 | test-1 rozszerzone o obszar B (powiat krakowski). W powiecie tarnowskim dwie karty. |
-| 11:00 | test-1 odwołane. test-2 nadal obowiązuje. |
-| 11:30 | Źródło RCB zwróciło HTTP 500. Mapa i karty pokazują ostatni poprawny stan z oznaczeniem, że dane są nieaktualne. |
+| Czas polski | UTC | Co widać |
+|---|---|---|
+| 11:00 | 10:00 | test-1 obejmuje tylko obszar A (powiat tarnowski). Niezależne test-2 (RCB) obejmuje powiaty tarnowski i bocheński. |
+| 11:30 | 10:30 | test-1 rozszerzone o obszar B (powiat krakowski). W powiecie tarnowskim dwie karty. |
+| 12:00 | 11:00 | test-1 odwołane. test-2 nadal obowiązuje. |
+| 12:30 | 11:30 | Źródło RCB zwróciło HTTP 500. Mapa i karty pokazują ostatni poprawny stan z oznaczeniem, że dane są nieaktualne. |
 
-Link do powiatu ma postać `?powiat=1216&czas=2026-01-01T10:30:00Z`. Stan w wybranej chwili można też wypisać w terminalu:
+Link do powiatu w demo ma postać `?dane=demo&powiat=1216&czas=2026-01-01T10:30:00Z`. Stan w wybranej chwili można też wypisać w terminalu:
 
 ```bash
 cargo run -q -p radarek-importer -- --scenario examples/demo/scenario.json --at 2026-01-01T10:30:00Z
@@ -77,34 +77,50 @@ Testy Rust sprawdzają przebieg zegara, historię widoczną z obszaru B, ponowny
 
 Uproszczone granice PRG (GUGiK) leżą w `web/public/geo/`. Pochodzenie, datę i sposób przetworzenia opisuje [`ZRODLO.md`](web/public/geo/ZRODLO.md). Odświeżenie: `scripts/prg/fetch.sh` (pobiera ok. 60 MB z usługi WFS).
 
-### Publiczne demo
+## Ostrzeżenia IMGW meteo
 
-Demo działa jako Worker Cloudflare z samymi plikami statycznymi, pod adresami radarek.pl, www.radarek.pl i `*.workers.dev`. Strefa radarek.pl jest w Cloudflare (serwery nazw `adele.ns.cloudflare.com` i `damian.ns.cloudflare.com`). Poczta zostaje w OVH: rekordy MX i SPF są przepisane do strefy ręcznie. Konfiguracja: [`web/cloudflare.config.ts`](web/cloudflare.config.ts). Wdrożenie (wymaga `cf auth login`):
+https://radarek.pl pokazuje [ostrzeżenia meteorologiczne IMGW-PIB](https://danepubliczne.imgw.pl/api/data/warningsmeteo). Źródłem pochodzenia danych jest Instytut Meteorologii i Gospodarki Wodnej – Państwowy Instytut Badawczy. Dane Instytutu Meteorologii i Gospodarki Wodnej – Państwowego Instytutu Badawczego zostały przetworzone. Sposób przetwarzania opisuje [`docs/przetwarzanie-danych.md`](docs/przetwarzanie-danych.md).
+
+### Wdrożenie
+
+Strona to Worker Cloudflare: pliki statyczne z buildu Vite oraz kod z [`web/worker/index.ts`](web/worker/index.ts). Co 10 minut cron wysyła jedno zapytanie do IMGW. Adapter w Rust, skompilowany do WebAssembly ([`wasm/`](wasm/)), przetwarza odpowiedź, a Worker zapisuje stan i plik dla strony w KV. Strona czyta ten plik pod `/data/imgw.json`. Konfiguracja: [`web/cloudflare.config.ts`](web/cloudflare.config.ts). Adresy: radarek.pl, www.radarek.pl i https://radarek-demo.slawomir-radzyminski.workers.dev. Strefa radarek.pl jest w Cloudflare (serwery nazw `adele.ns.cloudflare.com` i `damian.ns.cloudflare.com`). Poczta zostaje w OVH: rekordy MX i SPF są przepisane do strefy ręcznie.
+
+Wdrożenie wymaga `cf auth login` oraz rustup z celem `wasm32-unknown-unknown`:
 
 ```bash
-cd web && npm run build && npx cf deploy ./dist
+rustup target add wasm32-unknown-unknown
 ```
-
-Adres: https://radarek-demo.slawomir-radzyminski.workers.dev. Te same testy E2E można uruchomić na wdrożonej wersji:
 
 ```bash
-E2E_BASE_URL=https://radarek-demo.slawomir-radzyminski.workers.dev npm --prefix web run test:e2e
+npm --prefix web run deploy
 ```
 
-## Adapter IMGW meteo (etap 2)
+`npm --prefix web run preview` uruchamia build w lokalnym środowisku Workers. Jedno wywołanie crona:
 
-Program `imgw-meteo` czyta [listę ostrzeżeń meteorologicznych IMGW-PIB](https://danepubliczne.imgw.pl/api/data/warningsmeteo), zapisuje własny stan w `data/imgw/state.json` i buduje plik dla strony w `data/imgw/view.json`. Katalog `data/` jest poza repozytorium. Dane IMGW nie trafiają do buildu ani do wdrożenia, dopóki IMGW nie potwierdzi warunków ich wykorzystania.
+```bash
+curl -X POST -H 'content-type: application/json' -d '{"cron":"*/10 * * * *"}' 'http://127.0.0.1:4173/cdn-cgi/local/explorer/api/local/scheduled?worker=radarek-demo'
+```
+
+Testy E2E na wdrożonej wersji:
+
+```bash
+E2E_BASE_URL=https://radarek.pl npm --prefix web run test:e2e
+```
+
+### Adapter lokalnie
+
+Program `imgw-meteo` robi to samo z linii poleceń. Zapisuje stan w `data/imgw/state.json`, a plik dla strony w `data/imgw/view.json`. Katalog `data/` jest poza repozytorium.
 
 ```bash
 cargo run -q -p radarek-importer --bin imgw-meteo -- --state data/imgw/state.json --boundaries web/public/geo/powiaty.geojson --out data/imgw/view.json --fetch
 ```
 
-Podgląd: `npm --prefix web run dev`, potem http://127.0.0.1:5173/?dane=imgw. Zamiast `--fetch` można podać zapisaną odpowiedź (`--file examples/imgw/02-aktualizacja.json`) albo nieudane sprawdzenie (`--fail "HTTP 500"`), a `--at` ustala czas sprawdzenia.
+Serwer deweloperski (`npm --prefix web run dev`) podaje ten plik pod `/data/imgw.json`, więc http://127.0.0.1:5173 pokazuje lokalny odczyt. Zamiast `--fetch` można podać zapisaną odpowiedź (`--file examples/imgw/02-aktualizacja.json`) albo nieudane sprawdzenie (`--fail "HTTP 500"`), a `--at` ustala czas sprawdzenia.
 
 Zasady adaptera:
 
 - **Czas.** IMGW podaje czasy polskie bez strefy. Wskazuje na to odczyt z 21.12.2026: identyfikator zawiera 10:38 UTC, a pole `opublikowano` ma wartość 11:38. Adapter przelicza czas według reguły zmiany czasu w UE.
-- **Wersje.** IMGW nie numeruje wersji. Nowa wersja powstaje tylko wtedy, gdy zmieni się treść, stopień, termin lub lista kodów TERYT danego `id`. Ta sama odpowiedź pobrana ponownie nic nie dodaje.
+- **Wersje.** IMGW nie numeruje wersji. Nowa wersja powstaje tylko wtedy, gdy zmieni się treść, stopień, termin lub zbiór kodów TERYT danego `id`. Ta sama odpowiedź pobrana ponownie nic nie dodaje, także wtedy, gdy IMGW poda te same kody w innej kolejności.
 - **Obszary.** Kody TERYT są sprawdzane z granicami PRG. Kod spoza PRG jest raportowany jako nieprzypisany, nigdy zgadywany.
 - **Odrzucanie odpowiedzi.** Odpowiedź jest odrzucana w całości i zapisywana jako nieudane sprawdzenie, gdy: zwróci HTTP 500, minie limit czasu (20 s), JSON jest uszkodzony, kod nie jest czterocyfrowym TERYT, odpowiedź jest starsza niż znana wersja albo czas publikacji wypada po czasie sprawdzenia. Strona pokazuje wtedy ostatni poprawny zestaw, a po 90 minutach bez udanego odczytu oznacza go jako nieaktualny.
 - **Znikające ostrzeżenia.** Ostrzeżenie, które znika z listy przed końcem terminu, dostaje stan „zniknęło z listy wydawcy”. To nie jest ani odwołanie, ani upływ terminu. Ostrzeżenie, które znika po terminie, po prostu wygasa. Poprawna pusta lista to inny przypadek niż brak danych.
@@ -117,7 +133,7 @@ Testy na fikcyjnych odpowiedziach w kształcie API są w [`importer/tests/imgw.r
 - [Alert RCB](https://www.gov.pl/web/rcb/alert-rcb---najwazniejsze-pytania-i-odpowiedzi)
 - [Dokumentacja alerts.in.ua](https://devs.alerts.in.ua/)
 
-Przed integracją trzeba ustalić warunki wykorzystania każdego źródła. Repozytorium zawiera wyłącznie przykłady syntetyczne. Tokeny i dane lokalne przechowuj poza repozytorium.
+Przed integracją trzeba ustalić warunki wykorzystania każdego źródła. Repozytorium zawiera wyłącznie przykłady syntetyczne. Dane IMGW są pobierane tylko przez Worker i nie trafiają do repozytorium. Tokeny i dane lokalne przechowuj poza repozytorium.
 
 ## Licencja
 

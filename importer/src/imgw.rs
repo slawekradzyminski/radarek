@@ -22,6 +22,9 @@ pub const FEED_URL: &str = "https://danepubliczne.imgw.pl/api/data/warningsmeteo
 /// clock on one side; such a response is rejected.
 const MAX_CLOCK_SKEW_MINUTES: i64 = 15;
 
+/// How long checks and finished warnings stay in the state.
+pub const RETENTION_HOURS: i64 = 48;
+
 pub fn source() -> Source {
     Source {
         id: SOURCE_ID.into(),
@@ -157,12 +160,11 @@ pub fn to_revision(w: &Warning, revision: u32, status: IssuerStatus) -> Result<E
             return Err("koniec obowiązywania przed początkiem".into());
         }
     }
-    let mut areas: Vec<String> = Vec::new();
-    for code in &w.teryt {
-        if !areas.contains(code) {
-            areas.push(code.clone());
-        }
-    }
+    // IMGW lists the same codes in a different order from one response to the
+    // next; the order carries no meaning, so it must not create a revision.
+    let mut areas: Vec<String> = w.teryt.clone();
+    areas.sort();
+    areas.dedup();
     Ok(EventRevision {
         source: SOURCE_ID.into(),
         event: w.id.trim().into(),
@@ -197,7 +199,7 @@ pub enum Fetch {
     Failed(String),
 }
 
-#[derive(Debug, Default, PartialEq)]
+#[derive(Debug, Default, PartialEq, Serialize)]
 pub struct Applied {
     pub new: Vec<String>,
     pub updated: Vec<String>,
@@ -231,6 +233,29 @@ impl FeedState {
     fn fail(&mut self, at: DateTime<Utc>, error: String) -> Applied {
         self.checks.push(Check { source: SOURCE_ID.into(), at, ok: false, error: Some(error.clone()) });
         Applied { rejected: Some(error), ..Default::default() }
+    }
+
+    /// Drops checks older than the retention window (keeping the last
+    /// successful one, which the page needs) and warnings that ended before it.
+    pub fn prune(&mut self, at: DateTime<Utc>) {
+        let cutoff = at - Duration::hours(RETENTION_HOURS);
+        let last_ok = self.checks.iter().rposition(|c| c.ok);
+        let mut i = 0;
+        self.checks.retain(|c| {
+            let keep = c.at >= cutoff || Some(i) == last_ok;
+            i += 1;
+            keep
+        });
+        let ended: BTreeSet<String> = self
+            .latest()
+            .into_iter()
+            .filter(|(_, r)| {
+                let closed = matches!(r.status, IssuerStatus::Withdrawn | IssuerStatus::Cancelled) && r.time < cutoff;
+                closed || r.valid_until.is_some_and(|u| u < cutoff)
+            })
+            .map(|(id, _)| id.to_string())
+            .collect();
+        self.revisions.retain(|r| !ended.contains(&r.event));
     }
 
     /// Records one check made at `at`. Nothing but the check changes unless
@@ -310,7 +335,7 @@ impl FeedState {
 }
 
 /// How many recent checks become moments on the page's clock.
-const CLOCK_LENGTH: usize = 8;
+const CLOCK_LENGTH: usize = 4;
 
 /// The page's clock: the most recent checks (at most one per minute).
 pub fn view_scenario(state: &FeedState, at: DateTime<Utc>) -> Scenario {
@@ -328,7 +353,7 @@ pub fn view_scenario(state: &FeedState, at: DateTime<Utc>) -> Scenario {
         clock.push(at);
     }
     Scenario {
-        label: "IMGW meteo · lokalny podgląd, nie do publikacji".into(),
+        label: "IMGW-PIB · ostrzeżenia meteorologiczne (dane przetworzone)".into(),
         boundaries: String::new(),
         default_time: *clock.last().expect("non-empty"),
         clock,
@@ -346,6 +371,7 @@ pub fn view(state: &FeedState, boundaries: Boundaries, at: DateTime<Utc>) -> Res
 }
 
 /// One GET with a time limit. Any status other than 200 is a failure.
+#[cfg(feature = "net")]
 pub fn fetch(url: &str, timeout_secs: u64) -> Fetch {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(std::time::Duration::from_secs(timeout_secs)))

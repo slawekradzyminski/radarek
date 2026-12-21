@@ -3,8 +3,10 @@ import { expect, test, type Page } from '@playwright/test';
 const T = (hhmm: string) => `2026-01-01T${hhmm}:00Z`;
 const isMobile = (page: Page) => (page.viewportSize()?.width ?? 1000) <= 760;
 
+/** The fictional demo (`?dane=demo`); `query` is the rest of the query string. */
 async function open(page: Page, query = '') {
-  await page.goto(`/${query}`);
+  const rest = query.replace(/^\?/, '');
+  await page.goto(`/?dane=demo${rest ? `&${rest}` : ''}`);
   await expect(page.locator('path.area-1216')).toHaveCount(1);
 }
 
@@ -31,13 +33,13 @@ test.describe('acceptance from PLAN.md', () => {
     // A shared link fills the search field with the county it opens.
     await expect(page.getByRole('combobox', { name: /Szukaj/ })).toHaveValue('powiat tarnowski');
 
-    await page.getByRole('button', { name: /11:00 UTC/ }).click();
+    await page.getByRole('button', { name: 'Pokaż stan o 12:00 czasu polskiego' }).click();
     await expect(cards).toHaveCount(2);
     await expect(page.locator('#panel-head')).toContainText('1 obowiązujący alert · 1 odwołany');
     await expect(cards.filter({ hasText: 'Odwołane przez wydawcę' })).toHaveCount(1);
     await expect(cards.filter({ hasText: 'Demo · komunikat RCB' })).toContainText('Obowiązuje');
 
-    await page.getByRole('button', { name: /11:30 UTC/ }).click();
+    await page.getByRole('button', { name: 'Pokaż stan o 12:30 czasu polskiego' }).click();
     await expect(page.locator('#banner')).toContainText('HTTP 500');
     await expect(page.locator('#banner')).toContainText('brak danych nie oznacza braku zagrożeń');
   });
@@ -103,7 +105,7 @@ test.describe('review 1, bug 4: search field follows the selection', () => {
 
     await page.getByRole('button', { name: 'Wróć do całej Polski' }).click();
     await expect(search).toHaveValue('');
-    await expect(page).toHaveURL(/\/$/);
+    await expect(page).toHaveURL(/\/\?dane=demo$/);
     await expect(page.locator('#panel-head h1')).toHaveText('Wybierz powiat');
 
     await closeSheet(page);

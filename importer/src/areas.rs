@@ -49,6 +49,17 @@ impl Boundaries {
         Ok(b)
     }
 
+    /// Codes and labels only (`[{"teryt","name","label","kind"}]`): the same
+    /// data as the GeoJSON properties, small enough for the Worker.
+    pub fn from_index(text: &str) -> Result<Self, String> {
+        let features: Vec<serde_json::Value> =
+            serde_json::from_str(text).map_err(|e| format!("boundaries index: {e}"))?;
+        let wrapped = serde_json::json!({
+            "features": features.into_iter().map(|p| serde_json::json!({ "properties": p })).collect::<Vec<_>>()
+        });
+        Self::from_geojson(&wrapped.to_string())
+    }
+
     pub fn get(&self, code: &str) -> Option<&Area> {
         self.by_code.get(code)
     }

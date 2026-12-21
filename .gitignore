@@ -11,3 +11,4 @@ node_modules/
 /web/test-results/
 /web/playwright-report/
 /web/.cloudflare/
+/web/worker/radarek_wasm.wasm

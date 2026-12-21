@@ -79,7 +79,7 @@ fn teryt_codes_point_to_the_right_counties() {
 
     let snap = data.snapshots.last().unwrap();
     let fog = snap.alerts.iter().find(|a| a.event == FOG).unwrap();
-    assert_eq!(fog.areas, vec!["1216", "1263", "1201"]);
+    assert_eq!(fog.areas, vec!["1201", "1216", "1263"]);
     assert_eq!(fog.title.as_deref(), Some("Gęsta mgła"));
     assert_eq!(fog.level.as_deref(), Some("1"));
     assert_eq!(fog.probability.as_deref(), Some("80"));
@@ -136,6 +136,21 @@ fn repeated_response_adds_nothing() {
     };
     assert_eq!(data.snapshots.len(), 2);
     assert_eq!(at(0), at(1));
+}
+
+#[test]
+fn reordered_teryt_list_is_not_a_new_revision() {
+    // Seen in the live feed on 21.12.2026: the same 80 codes in another order.
+    let mut s = FeedState::default();
+    s.apply(t("2026-12-21T09:30:00Z"), fixture("01-dwa-ostrzezenia.json"));
+    let Fetch::Body(b) = fixture("01-dwa-ostrzezenia.json") else { unreachable!() };
+    let mut feed: serde_json::Value = serde_json::from_str(&b).unwrap();
+    for w in feed.as_array_mut().unwrap() {
+        w["teryt"].as_array_mut().unwrap().reverse();
+    }
+    let body = feed.to_string();
+    let r = s.apply(t("2026-12-21T09:45:00Z"), Fetch::Body(body));
+    assert_eq!((r.updated.len(), r.unchanged), (0, 2));
 }
 
 #[test]
@@ -243,7 +258,7 @@ fn warning_missing_before_its_end_is_withdrawn_not_cancelled() {
     let fog = snap.alerts.iter().find(|a| a.event == FOG).unwrap();
     assert_eq!((fog.revision, fog.state), (2, AlertState::Withdrawn));
     assert_eq!(fog.issued_at, t("2026-12-21T16:30:00Z"), "time it was found missing");
-    assert_eq!(fog.areas, vec!["1216", "1263", "1201"], "areas kept for the history");
+    assert_eq!(fog.areas, vec!["1201", "1216", "1263"], "areas kept for the history");
     assert!(snap.by_area["1263"].iter().all(|a| !a.covers_now));
     assert_eq!(snap.sources[0].alert_count, 0, "frost starts at 20:00");
 
@@ -329,4 +344,25 @@ fn fetch_reports_http_errors_and_timeouts() {
 
     let url = serve(Some("HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n[]"));
     assert!(matches!(imgw::fetch(&url, 5), Fetch::Body(b) if b == "[]"));
+}
+
+#[test]
+fn prune_keeps_what_the_page_needs() {
+    let mut s = FeedState::default();
+    s.apply(t("2026-12-21T15:30:00Z"), fixture("01-dwa-ostrzezenia.json"));
+    for h in 0..4 {
+        s.apply(t(&format!("2026-12-24T1{h}:00:00Z")), Fetch::Failed("HTTP 500".into()));
+    }
+    // Fog ended 22.12 09:00 UTC, frost 23.12 07:00 UTC: both more than 48 h before 25.12 08:00.
+    s.prune(t("2026-12-25T08:00:00Z"));
+    assert!(s.revisions.is_empty());
+    let kept: Vec<_> = s.checks.iter().map(|c| (c.at, c.ok)).collect();
+    assert_eq!(kept[0], (t("2026-12-21T15:30:00Z"), true), "last success kept");
+    assert_eq!(kept.len(), 5);
+
+    // A warning still in force is never dropped.
+    let mut s = FeedState::default();
+    s.apply(t("2026-12-21T15:30:00Z"), fixture("01-dwa-ostrzezenia.json"));
+    s.prune(t("2026-12-22T08:00:00Z"));
+    assert_eq!(s.revisions.len(), 2);
 }

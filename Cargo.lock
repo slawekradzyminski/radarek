@@ -349,6 +349,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "radarek-wasm"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "radarek-importer",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "ring"
 version = "0.17.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"

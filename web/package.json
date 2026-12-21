@@ -5,12 +5,14 @@
   "type": "module",
   "scripts": {
     "data": "cargo run --quiet --manifest-path ../Cargo.toml -p radarek-importer -- --scenario ../examples/demo/scenario.json --out public/data/demo.json",
-    "dev": "npm run data && vite",
-    "build": "npm run data && tsc --noEmit && vite build",
+    "dev": "npm run data && npm run wasm && vite",
+    "build": "npm run data && npm run wasm && tsc --noEmit && tsc --noEmit -p worker && vite build",
     "preview": "vite preview",
     "test": "npm run data && vitest run",
     "typecheck": "tsc --noEmit",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "wasm": "cd .. && RUSTC=\"$(rustup which rustc)\" cargo build --quiet --release -p radarek-wasm --target wasm32-unknown-unknown && cp target/wasm32-unknown-unknown/release/radarek_wasm.wasm web/worker/",
+    "deploy": "npm run build && cf deploy"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.2",
@@ -18,6 +20,7 @@
     "leaflet": "^1.9.4"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.2.1",
     "@playwright/test": "1.65.0",
     "@types/leaflet": "^1.9.23",
     "@types/node": "^26.6.12",

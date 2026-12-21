@@ -1,31 +1,34 @@
 import { readFile } from 'node:fs/promises';
+import { cloudflare } from '@cloudflare/vite-plugin';
 import { defineConfig, type Plugin } from 'vite';
 
 /**
- * Dev server only: serves the local IMGW preview (data/imgw/view.json, written
- * by `cargo run --bin imgw-meteo`) at /local/imgw.json. Not part of any build,
- * so live IMGW data never reaches web/dist or a deployment.
+ * `vite` (dev) only: serves the local IMGW preview written by
+ * `cargo run --bin imgw-meteo` (data/imgw/view.json) at /data/imgw.json, the
+ * path the Worker answers in production from KV.
  */
 const localImgw = (): Plugin => ({
   name: 'radarek-local-imgw',
-  apply: 'serve',
   configureServer(server) {
-    server.middlewares.use('/local/imgw.json', async (_req, res) => {
+    server.middlewares.use('/data/imgw.json', async (_req, res) => {
       try {
         const body = await readFile(new URL('../data/imgw/view.json', import.meta.url));
         res.setHeader('content-type', 'application/json');
         res.setHeader('cache-control', 'no-store');
         res.end(body);
       } catch {
-        res.statusCode = 404;
-        res.end('Brak data/imgw/view.json: uruchom najpierw cargo run -p radarek-importer --bin imgw-meteo');
+        res.statusCode = 503;
+        res.setHeader('content-type', 'application/json');
+        res.end(JSON.stringify({ error: 'Brak data/imgw/view.json: uruchom cargo run -p radarek-importer --bin imgw-meteo' }));
       }
     });
   },
 });
 
-export default defineConfig({
-  plugins: [localImgw()],
+export default defineConfig(({ command, isPreview }) => ({
+  // The Cloudflare plugin builds the Worker for `cf deploy`, and `vite preview`
+  // runs that build in the Workers runtime. The dev server stays plain Vite.
+  plugins: command === 'build' || isPreview ? [cloudflare()] : [localImgw()],
   server: { host: '127.0.0.1', port: 5173, strictPort: true },
   preview: { host: '127.0.0.1', port: 4173 },
-});
+}));

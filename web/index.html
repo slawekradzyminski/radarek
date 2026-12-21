@@ -4,8 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#ffffff" />
-    <meta name="description" content="Radarek — jedna mapa Polski z ostrzeżeniami z różnych źródeł. Wersja demonstracyjna na danych fikcyjnych." />
-    <title>Radarek · demo mapy ostrzeżeń</title>
+    <meta name="description" content="Radarek — mapa Polski z ostrzeżeniami meteorologicznymi IMGW-PIB dla powiatów, z historią zmian i czasem ostatniego sprawdzenia źródła." />
+    <title>Radarek · ostrzeżenia na mapie Polski</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   </head>
   <body>
@@ -61,6 +61,23 @@
             Radarek pokazuje opublikowane ostrzeżenia i nie zastępuje komunikatów służb.
             Brak danych nie oznacza braku zagrożeń.
           </p>
+          <section class="attribution" id="attribution" aria-label="Źródło danych" hidden>
+            <p>Źródłem pochodzenia danych jest Instytut Meteorologii i Gospodarki Wodnej – Państwowy Instytut Badawczy.</p>
+            <p>Dane Instytutu Meteorologii i Gospodarki Wodnej – Państwowego Instytutu Badawczego zostały przetworzone.</p>
+            <details class="processing">
+              <summary>Jak przetwarzamy dane</summary>
+              <ul>
+                <li>Co 10 minut pobieramy listę ostrzeżeń meteorologicznych z <a href="https://danepubliczne.imgw.pl/" target="_blank" rel="noopener">danepubliczne.imgw.pl</a>.</li>
+                <li>Nazwę zjawiska, stopień, prawdopodobieństwo, treść, biuro i komentarz pokazujemy bez zmian. Pomijamy tylko komentarz „Brak.”.</li>
+                <li>Kody TERYT z ostrzeżenia łączymy z uproszczonymi granicami powiatów z PRG (GUGiK). Kodu, którego nie ma w PRG, nie zgadujemy.</li>
+                <li>IMGW nie numeruje wersji. Nową wersję zapisujemy, gdy zmieni się treść, stopień, termin lub obszar. Historia zmian to nasze porównanie kolejnych odczytów.</li>
+                <li>Ostrzeżenie, które zniknie z listy przed końcem terminu, oznaczamy jako „zniknęło z listy wydawcy”. Nie jest to odwołanie.</li>
+                <li>Nieudany lub niepoprawny odczyt nie zmienia danych. Po 90 minutach bez poprawnego odczytu oznaczamy je jako nieaktualne.</li>
+                <li>Czas pokazujemy w czasie polskim. Odczyty przechowujemy przez 48 godzin.</li>
+              </ul>
+            </details>
+            <p><a href="https://github.com/slawekradzyminski/radarek/blob/main/docs/przetwarzanie-danych.md" target="_blank" rel="noopener">Pełny opis i kod na GitHubie</a></p>
+          </section>
         </div>
         <footer class="panel__foot" id="sources"></footer>
       </aside>

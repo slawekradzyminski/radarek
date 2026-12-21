@@ -9,13 +9,20 @@ description = "Builds Radarek data files from synthetic events and the IMGW mete
 [[bin]]
 name = "radarek-importer"
 path = "src/main.rs"
+required-features = ["net"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-chrono = { version = "0.4", default-features = false, features = ["serde", "std", "clock"] }
-ureq = "3.6"
+chrono = { version = "0.4", default-features = false, features = ["serde", "std"] }
+ureq = { version = "3.6", optional = true }
+
+[features]
+# Network fetching and the system clock; off for the WebAssembly build.
+default = ["net"]
+net = ["dep:ureq", "chrono/clock"]
 
 [[bin]]
 name = "imgw-meteo"
 path = "src/bin/imgw_meteo.rs"
+required-features = ["net"]

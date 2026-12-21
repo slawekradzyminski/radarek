@@ -20,7 +20,6 @@ import {
   hiddenText,
   formatDateTime,
   formatTime,
-  formatUtc,
   searchAreas,
   sourceHealthText,
   stateLabel,
@@ -80,24 +79,28 @@ const availableCategories = () => new Set(data.sources.map((s) => s.category));
 // ---------- boot ----------
 
 /**
- * Local preview of the live IMGW feed (`?dane=imgw`), served only by the dev
- * server from data/imgw/view.json. A production build never loads it.
+ * IMGW meteo warnings by default (served by the Worker from KV, or in dev from
+ * data/imgw/view.json); the fictional demo with `?dane=demo`.
  */
-const LIVE = import.meta.env.DEV && new URLSearchParams(location.search).get('dane') === 'imgw';
+const DEMO = new URLSearchParams(location.search).get('dane') === 'demo';
+const LIVE = !DEMO;
+const PROCESSING_DOC = 'https://github.com/slawekradzyminski/radarek/blob/main/docs/przetwarzanie-danych.md';
 
 async function boot() {
+  if (DEMO) document.title = 'Radarek · demo mapy ostrzeżeń';
+  if (LIVE) {
+    const badge = document.querySelector('.demo-badge') as HTMLElement;
+    badge.textContent = 'Dane IMGW-PIB';
+    badge.title = 'Ostrzeżenia meteorologiczne IMGW-PIB, sprawdzane co 10 minut';
+    badge.classList.add('demo-badge--live');
+    $('attribution').hidden = false;
+  }
   const [demo, counties, voivodeships] = await Promise.all([
-    fetch(LIVE ? '/local/imgw.json' : '/data/demo.json').then(ok),
+    fetch(LIVE ? '/data/imgw.json' : '/data/demo.json').then(ok),
     fetch('/geo/powiaty.geojson').then(ok),
     fetch('/geo/wojewodztwa.geojson').then(ok),
   ]);
   data = demo as DemoData;
-  if (LIVE) {
-    const badge = document.querySelector('.demo-badge') as HTMLElement;
-    badge.textContent = 'IMGW · podgląd lokalny';
-    badge.title = data.label;
-    badge.classList.add('demo-badge--live');
-  }
   const fc = counties as GeoJSON.FeatureCollection<GeoJSON.Geometry, AreaInfo>;
   areas = fc.features.map((f) => f.properties);
   areas.forEach((a) => areaByCode.set(a.teryt, a));
@@ -139,7 +142,7 @@ function readUrl(): State {
 
 function writeUrl() {
   const p = new URLSearchParams();
-  if (LIVE) p.set('dane', 'imgw');
+  if (DEMO) p.set('dane', 'demo');
   if (state.selected) p.set('powiat', state.selected);
   if (state.time !== data.default_time) p.set('czas', state.time);
   const q = p.toString();
@@ -148,8 +151,10 @@ function writeUrl() {
 
 function shareUrl(): string {
   const p = new URLSearchParams();
+  if (DEMO) p.set('dane', 'demo');
   if (state.selected) p.set('powiat', state.selected);
-  p.set('czas', state.time); // demo only: the clock is part of what the person saw
+  // Demo only: the clock is part of what the person saw. Live check times expire.
+  if (DEMO) p.set('czas', state.time);
   return `${location.origin}${location.pathname}?${p}`;
 }
 
@@ -193,6 +198,9 @@ function buildMap(counties: GeoJSON.FeatureCollection<GeoJSON.Geometry, AreaInfo
   });
   map.attributionControl.setPrefix(false);
   map.attributionControl.addAttribution('Granice: <a href="https://www.geoportal.gov.pl/pl/dane/panstwowy-rejestr-granic-prg/" target="_blank" rel="noopener">PRG, GUGiK</a> (uproszczone)');
+  if (LIVE) {
+    map.attributionControl.addAttribution(`Ostrzeżenia: <a href="https://danepubliczne.imgw.pl/" target="_blank" rel="noopener">IMGW-PIB</a> (<a href="${PROCESSING_DOC}" target="_blank" rel="noopener">dane przetworzone</a>)`);
+  }
   L.control.zoom({ position: 'topright', zoomInTitle: 'Przybliż', zoomOutTitle: 'Oddal' }).addTo(map);
 
   L.geoJSON(counties, {
@@ -417,8 +425,8 @@ function buildClock() {
     b.type = 'button';
     b.className = 'clock__step';
     b.dataset.time = t;
-    b.innerHTML = `${formatTime(t)}<small>${formatUtc(t)}</small>`;
-    b.setAttribute('aria-label', `Pokaż stan o ${formatTime(t)} czasu polskiego (${formatUtc(t)})`);
+    b.textContent = formatTime(t);
+    b.setAttribute('aria-label', `Pokaż stan o ${formatTime(t)} czasu polskiego`);
     b.addEventListener('click', () => {
       state.time = t;
       writeUrl();
@@ -771,6 +779,10 @@ boot().catch((err) => {
   console.error(err);
   document.body.insertAdjacentHTML(
     'afterbegin',
-    `<div class="banner" style="position:fixed;z-index:4000">Nie udało się wczytać danych demo (${esc(String(err.message ?? err))}). Uruchom <code>npm run data</code> w katalogu web.</div>`,
+    `<div class="banner" id="load-error" style="position:fixed;z-index:4000">${
+      LIVE
+        ? 'Nie udało się wczytać ostrzeżeń IMGW. Jeśli strona działa od niedawna, pierwsze sprawdzenie źródła mogło się jeszcze nie odbyć. Spróbuj za kilka minut.'
+        : `Nie udało się wczytać danych demo (${esc(String(err.message ?? err))}). Uruchom <code>npm run data</code> w katalogu web.`
+    }</div>`,
   );
 });

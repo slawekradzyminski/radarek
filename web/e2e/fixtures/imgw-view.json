@@ -1,0 +1,195 @@
+{
+  "generated_by": "radarek-importer 0.1.0",
+  "label": "IMGW-PIB · ostrzeżenia meteorologiczne (dane przetworzone)",
+  "default_time": "2026-12-21T15:30:00Z",
+  "clock": [
+    "2026-12-21T15:30:00Z"
+  ],
+  "sources": [
+    {
+      "id": "imgw-meteo",
+      "name": "IMGW-PIB · ostrzeżenia meteorologiczne",
+      "publisher": "Instytut Meteorologii i Gospodarki Wodnej – PIB",
+      "category": "meteo",
+      "url": "https://meteo.imgw.pl/",
+      "stale_after_minutes": 90
+    }
+  ],
+  "areas": {
+    "0201": {
+      "label": "powiat bolesławiecki",
+      "kind": "county"
+    },
+    "0261": {
+      "label": "Jelenia Góra",
+      "kind": "city"
+    },
+    "1201": {
+      "label": "powiat bocheński",
+      "kind": "county"
+    },
+    "1216": {
+      "label": "powiat tarnowski",
+      "kind": "county"
+    },
+    "1263": {
+      "label": "Tarnów",
+      "kind": "city"
+    },
+    "3064": {
+      "label": "Poznań",
+      "kind": "city"
+    }
+  },
+  "unassigned": [],
+  "import": {
+    "added": 2,
+    "duplicates": 0,
+    "conflicts": []
+  },
+  "snapshots": [
+    {
+      "at": "2026-12-21T15:30:00Z",
+      "sources": [
+        {
+          "id": "imgw-meteo",
+          "state": "current",
+          "last_check": "2026-12-21T15:30:00Z",
+          "last_success": "2026-12-21T15:30:00Z",
+          "last_error": null,
+          "alert_count": 1
+        }
+      ],
+      "alerts": [
+        {
+          "key": "imgw-meteo/Fk20261221090500001",
+          "source": "imgw-meteo",
+          "event": "Fk20261221090500001",
+          "state": "active",
+          "revision": 1,
+          "issued_at": "2026-12-21T09:05:00Z",
+          "title": "Gęsta mgła",
+          "level": "1",
+          "text": "Fikcyjne ostrzeżenie testowe. Prognozuje się gęste mgły ograniczające widzialność miejscami poniżej 200 m.",
+          "valid_from": "2026-12-21T15:00:00Z",
+          "valid_until": "2026-12-22T09:00:00Z",
+          "probability": "80",
+          "issued_by": "Biuro testowe (fikcyjne)",
+          "comment": null,
+          "areas": [
+            "1216",
+            "1263",
+            "1201"
+          ],
+          "unassigned": [],
+          "history": [
+            {
+              "revision": 1,
+              "time": "2026-12-21T09:05:00Z",
+              "status": "active",
+              "areas": [
+                "1216",
+                "1263",
+                "1201"
+              ],
+              "text": "Fikcyjne ostrzeżenie testowe. Prognozuje się gęste mgły ograniczające widzialność miejscami poniżej 200 m.",
+              "change": null
+            }
+          ]
+        },
+        {
+          "key": "imgw-meteo/Fk20261221091000002",
+          "source": "imgw-meteo",
+          "event": "Fk20261221091000002",
+          "state": "upcoming",
+          "revision": 1,
+          "issued_at": "2026-12-21T09:10:00Z",
+          "title": "Silny mróz",
+          "level": "2",
+          "text": "Fikcyjne ostrzeżenie testowe. Prognozuje się temperaturę minimalną od -22°C do -18°C.",
+          "valid_from": "2026-12-21T19:00:00Z",
+          "valid_until": "2026-12-23T07:00:00Z",
+          "probability": "90",
+          "issued_by": "Biuro testowe (fikcyjne)",
+          "comment": "Fikcyjny komentarz: najniższa temperatura w dolinach.",
+          "areas": [
+            "0201",
+            "0261",
+            "3064"
+          ],
+          "unassigned": [],
+          "history": [
+            {
+              "revision": 1,
+              "time": "2026-12-21T09:10:00Z",
+              "status": "active",
+              "areas": [
+                "0201",
+                "0261",
+                "3064"
+              ],
+              "text": "Fikcyjne ostrzeżenie testowe. Prognozuje się temperaturę minimalną od -22°C do -18°C.",
+              "change": null
+            }
+          ]
+        }
+      ],
+      "by_area": {
+        "0201": [
+          {
+            "key": "imgw-meteo/Fk20261221091000002",
+            "covers_now": false,
+            "revisions": [
+              1
+            ]
+          }
+        ],
+        "0261": [
+          {
+            "key": "imgw-meteo/Fk20261221091000002",
+            "covers_now": false,
+            "revisions": [
+              1
+            ]
+          }
+        ],
+        "1201": [
+          {
+            "key": "imgw-meteo/Fk20261221090500001",
+            "covers_now": true,
+            "revisions": [
+              1
+            ]
+          }
+        ],
+        "1216": [
+          {
+            "key": "imgw-meteo/Fk20261221090500001",
+            "covers_now": true,
+            "revisions": [
+              1
+            ]
+          }
+        ],
+        "1263": [
+          {
+            "key": "imgw-meteo/Fk20261221090500001",
+            "covers_now": true,
+            "revisions": [
+              1
+            ]
+          }
+        ],
+        "3064": [
+          {
+            "key": "imgw-meteo/Fk20261221091000002",
+            "covers_now": false,
+            "revisions": [
+              1
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

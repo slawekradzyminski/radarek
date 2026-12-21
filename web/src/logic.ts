@@ -135,10 +135,6 @@ export function formatDateTime(iso: string): string {
   }).format(new Date(iso));
 }
 
-export function formatUtc(iso: string): string {
-  return new Date(iso).toISOString().slice(11, 16) + ' UTC';
-}
-
 export function alertsWord(n: number): string {
   if (n === 1) return 'alert';
   const d = n % 10;
