@@ -1,0 +1,93 @@
+//! County boundaries (PRG) and deterministic resolution of area identifiers.
+
+use serde::Serialize;
+use std::collections::{BTreeMap, HashMap};
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct Area {
+    pub label: String,
+    /// "county" (powiat) or "city" (miasto na prawach powiatu).
+    pub kind: String,
+}
+
+#[derive(Debug, Default)]
+pub struct Boundaries {
+    by_code: BTreeMap<String, Area>,
+    /// Lower-cased PRG name or label → every code carrying it.
+    by_name: HashMap<String, Vec<String>>,
+}
+
+impl Boundaries {
+    /// Reads the properties of `web/public/geo/powiaty.geojson`; geometry is ignored.
+    pub fn from_geojson(text: &str) -> Result<Self, String> {
+        let doc: serde_json::Value =
+            serde_json::from_str(text).map_err(|e| format!("boundaries: {e}"))?;
+        let features = doc["features"]
+            .as_array()
+            .ok_or("boundaries: no features array")?;
+        let mut b = Boundaries::default();
+        for f in features {
+            let p = &f["properties"];
+            let get = |k: &str| {
+                p[k].as_str()
+                    .map(str::to_owned)
+                    .ok_or_else(|| format!("boundaries: feature without {k}"))
+            };
+            let code = get("teryt")?;
+            if code.len() != 4 || !code.bytes().all(|c| c.is_ascii_digit()) {
+                return Err(format!("boundaries: bad TERYT code {code:?}"));
+            }
+            let area = Area { label: get("label")?, kind: get("kind")? };
+            for n in [get("name")?, area.label.clone()] {
+                let entry = b.by_name.entry(n.to_lowercase()).or_default();
+                if !entry.contains(&code) {
+                    entry.push(code.clone());
+                }
+            }
+            b.by_code.insert(code, area);
+        }
+        Ok(b)
+    }
+
+    pub fn get(&self, code: &str) -> Option<&Area> {
+        self.by_code.get(code)
+    }
+
+    pub fn len(&self) -> usize {
+        self.by_code.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.by_code.is_empty()
+    }
+
+    /// Exact, unambiguous name match only. "Tarnów" → 1263, "powiat tarnowski" → 1216,
+    /// "tarnowski" or a name shared by several counties → None (left unassigned).
+    pub fn by_exact_name(&self, name: &str) -> Option<&str> {
+        match self.by_name.get(&name.trim().to_lowercase()) {
+            Some(codes) if codes.len() == 1 => Some(&codes[0]),
+            _ => None,
+        }
+    }
+}
+
+/// Resolves the identifiers a source uses to TERYT codes.
+pub struct Resolver<'a> {
+    pub boundaries: &'a Boundaries,
+    /// source id → (source label → TERYT)
+    pub mapping: &'a BTreeMap<String, BTreeMap<String, String>>,
+}
+
+impl Resolver<'_> {
+    /// Order: explicit mapping for the source, a TERYT code present in PRG,
+    /// an exact unambiguous PRG name. Anything else stays unassigned.
+    pub fn resolve(&self, source: &str, raw: &str) -> Option<String> {
+        if let Some(code) = self.mapping.get(source).and_then(|m| m.get(raw)) {
+            return self.boundaries.get(code).map(|_| code.clone());
+        }
+        if self.boundaries.get(raw).is_some() {
+            return Some(raw.to_owned());
+        }
+        self.boundaries.by_exact_name(raw).map(str::to_owned)
+    }
+}

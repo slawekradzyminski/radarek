@@ -1,0 +1,11 @@
+{
+  "note": "Fikcyjne przypadki dopasowania nazw obszarów. Dopasowanie deterministyczne przyjmuje tylko jednoznaczną, dokładną nazwę z PRG. Pozostałe przypadki zostają bez przypisania, a w przyszłości AI może zaproponować dopasowanie do sprawdzenia.",
+  "cases": [
+    { "input": "Tarnów", "expected": "1263", "why": "miasto na prawach powiatu" },
+    { "input": "powiat tarnowski", "expected": "1216", "why": "powiat ziemski otaczający Tarnów" },
+    { "input": "POWIAT TARNOWSKI", "expected": "1216", "why": "wielkość liter nie ma znaczenia" },
+    { "input": "tarnowski", "expected": null, "why": "brak słowa powiat; w Polsce są też powiaty tarnogórski i tarnobrzeski" },
+    { "input": "Tarnów i okolice", "expected": null, "why": "opis, nie nazwa jednostki" },
+    { "input": "powiat ostrowski", "expected": null, "why": "niejednoznaczne: kilka powiatów o tej nazwie" }
+  ]
+}

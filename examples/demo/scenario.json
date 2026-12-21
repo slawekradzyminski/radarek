@@ -1,0 +1,56 @@
+{
+  "label": "Demo · dane fikcyjne",
+  "boundaries": "../../web/public/geo/powiaty.geojson",
+  "clock": [
+    "2026-01-01T10:00:00Z",
+    "2026-01-01T10:30:00Z",
+    "2026-01-01T11:00:00Z",
+    "2026-01-01T11:30:00Z"
+  ],
+  "default_time": "2026-01-01T10:30:00Z",
+  "sources": [
+    {
+      "id": "demo",
+      "name": "Demo · ostrzeżenie meteo",
+      "publisher": "Wydawca demonstracyjny (fikcyjny)",
+      "category": "meteo",
+      "url": "https://github.com/slawekradzyminski/radarek/blob/main/examples/history.json",
+      "stale_after_minutes": 30
+    },
+    {
+      "id": "demo-rcb",
+      "name": "Demo · komunikat RCB",
+      "publisher": "Wydawca demonstracyjny (fikcyjny)",
+      "category": "rcb",
+      "url": "https://github.com/slawekradzyminski/radarek/blob/main/examples/demo/scenario.json",
+      "stale_after_minutes": 30
+    }
+  ],
+  "areas": {
+    "demo": { "A": "1216", "B": "1206" }
+  },
+  "event_files": ["../history.json"],
+  "events": [
+    {
+      "source": "demo-rcb",
+      "event": "test-2",
+      "revision": 1,
+      "time": "2026-01-01T09:50:00Z",
+      "status": "active",
+      "areas": ["1216", "1201"],
+      "title": "Ćwiczenie: przerwy w dostawie wody",
+      "text": "Ćwiczenie. Niezależne zdarzenie testowe dla powiatów tarnowskiego i bocheńskiego. Odwołanie zdarzenia test-1 go nie zamyka.",
+      "valid_until": "2026-01-01T18:00:00Z"
+    }
+  ],
+  "checks": [
+    { "source": "demo", "at": "2026-01-01T10:00:00Z", "ok": true },
+    { "source": "demo-rcb", "at": "2026-01-01T09:55:00Z", "ok": true },
+    { "source": "demo", "at": "2026-01-01T10:30:00Z", "ok": true },
+    { "source": "demo-rcb", "at": "2026-01-01T10:25:00Z", "ok": true },
+    { "source": "demo", "at": "2026-01-01T11:00:00Z", "ok": true },
+    { "source": "demo-rcb", "at": "2026-01-01T10:55:00Z", "ok": true },
+    { "source": "demo", "at": "2026-01-01T11:30:00Z", "ok": true },
+    { "source": "demo-rcb", "at": "2026-01-01T11:25:00Z", "ok": false, "error": "HTTP 500" }
+  ]
+}

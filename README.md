@@ -22,6 +22,69 @@ W [fikcyjnym przykładzie](examples/history.json) komunikat obejmuje jeden obsza
 
 Planowany moduł w Rust zachowa oryginał, źródło, identyfikator i chronologię. AI pomoże dopasować nazwy obszarów i opisać różnice. Opis AI będzie wyraźnie oddzielony od tekstu źródłowego. Brak danych nie oznacza odwołania ostrzeżenia.
 
+## Lokalne demo
+
+Demo pokazuje mapę powiatów, wyszukiwarkę, listę i szczegóły alertów na **danych fikcyjnych**. Nie łączy się z żadną usługą: granice powiatów są w repozytorium, a dane buduje lokalny program w Rust.
+
+Potrzebne: Rust (cargo) i Node.js 20+.
+
+```bash
+cd web && npm install
+```
+
+```bash
+npm --prefix web run dev
+```
+
+Strona działa pod adresem http://127.0.0.1:5173. Polecenie najpierw uruchamia importer, który z [`examples/history.json`](examples/history.json) i scenariusza [`examples/demo/scenario.json`](examples/demo/scenario.json) zapisuje `web/public/data/demo.json`.
+
+Zegar demo na dole mapy przełącza stan z 1 stycznia 2026 (czas polski, w nawiasie UTC):
+
+| UTC | Co widać |
+|---|---|
+| 10:00 | test-1 obejmuje tylko obszar A (powiat tarnowski). Niezależne test-2 (RCB) obejmuje powiaty tarnowski i bocheński. |
+| 10:30 | test-1 rozszerzone o obszar B (powiat krakowski). W powiecie tarnowskim dwie karty. |
+| 11:00 | test-1 odwołane. test-2 nadal obowiązuje. |
+| 11:30 | Źródło RCB zwróciło HTTP 500. Mapa i karty pokazują ostatni poprawny stan z oznaczeniem, że dane są nieaktualne. |
+
+Link do powiatu ma postać `?powiat=1216&czas=2026-01-01T10:30:00Z`. Stan w wybranej chwili można też wypisać w terminalu:
+
+```bash
+cargo run -q -p radarek-importer -- --scenario examples/demo/scenario.json --at 2026-01-01T10:30:00Z
+```
+
+### Testy
+
+```bash
+cargo test
+```
+
+```bash
+npm --prefix web test
+```
+
+```bash
+npm --prefix web run build
+```
+
+```bash
+npm --prefix web run test:e2e
+```
+
+Testy Rust sprawdzają przebieg zegara, historię widoczną z obszaru B, ponowny import bez duplikatów, konflikt rewizji, nieaktualne źródło, uszkodzony JSON (poprzedni plik wynikowy zostaje) i dopasowanie nazw z [`examples/demo/area-names.json`](examples/demo/area-names.json). Testy strony sprawdzają wyszukiwarkę, karty dla powiatu i filtry. Testy E2E (Playwright, Chromium 1254) uruchamiają build produkcyjny w widoku 1440 × 900 i 390 × 844: przebieg zegara, komunikat o alertach ukrytych przez filtr, synchronizację wyszukiwarki z wyborem oraz otwieranie panelu na telefonie kliknięciem, dotykiem, przeciągnięciem i klawiaturą.
+
+### Granice powiatów
+
+Uproszczone granice PRG (GUGiK) leżą w `web/public/geo/`. Pochodzenie, datę i sposób przetworzenia opisuje [`ZRODLO.md`](web/public/geo/ZRODLO.md). Odświeżenie: `scripts/prg/fetch.sh` (pobiera ok. 60 MB z usługi WFS).
+
+### Publiczne demo
+
+Demo działa jako Worker Cloudflare z samymi plikami statycznymi, pod adresem `*.workers.dev`, bez własnej domeny. Konfiguracja: [`web/cloudflare.config.ts`](web/cloudflare.config.ts). Wdrożenie (wymaga `cf auth login`):
+
+```bash
+cd web && npm run build && npx cf deploy ./dist
+```
+
 ## Źródła do sprawdzenia
 
 - [Ostrzeżenia IMGW](https://api.dane.gov.pl/1.4/datasets/919) i [archiwum](https://api.dane.gov.pl/1.4/datasets/922)

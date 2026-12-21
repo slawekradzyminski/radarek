@@ -1,0 +1,237 @@
+// Pure view logic: search, filtering, wording. Alert state comes from Rust;
+// nothing here decides whether an alert applies.
+
+import type { Alert, AreaInfo, Change, HistoryEntry, Snapshot, Source, SourceStatus } from './types';
+
+export const CATEGORY_LABEL: Record<string, string> = {
+  meteo: 'Meteo',
+  rcb: 'Komunikat RCB',
+  hydro: 'Hydro',
+};
+
+/** Short form after a number: "1 alert RCB", "2 alerty meteo". */
+export const CATEGORY_SHORT: Record<string, string> = {
+  meteo: 'meteo',
+  rcb: 'RCB',
+  hydro: 'hydro',
+};
+
+/** Categories planned in the README, shown as filters even without a source. */
+export const KNOWN_CATEGORIES = ['meteo', 'rcb', 'hydro'];
+
+const TZ = 'Europe/Warsaw';
+
+export function normalize(s: string): string {
+  return s
+    .toLowerCase()
+    .replace(/ł/g, 'l')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** Display name: cities stay bare ("Tarnów"), counties keep "powiat". */
+export function areaName(a: Pick<AreaInfo, 'label' | 'kind'>): string {
+  return a.label;
+}
+
+export function areaKindLabel(a: Pick<AreaInfo, 'kind'>): string {
+  return a.kind === 'city' ? 'miasto na prawach powiatu' : 'powiat';
+}
+
+/**
+ * Local search over county and city names. Ranks: name starts with the query,
+ * then a word in the name starts with it, then substring; cities first on ties
+ * ("Tarnów" before "powiat tarnowski").
+ */
+export function searchAreas(areas: AreaInfo[], query: string, limit = 8): AreaInfo[] {
+  const q = normalize(query).replace(/^powiat\s*/, '');
+  if (q.length < 2) return [];
+  const scored: { a: AreaInfo; score: number }[] = [];
+  for (const a of areas) {
+    const n = normalize(a.label).replace(/^powiat /, '');
+    let score = -1;
+    if (n === q) score = 0;
+    else if (n.startsWith(q)) score = 1;
+    else if (n.split(/[\s-]/).some((w) => w.startsWith(q))) score = 2;
+    else if (n.includes(q)) score = 3;
+    if (/^\d{4}$/.test(q) && a.teryt === q) score = 0;
+    if (score >= 0) scored.push({ a, score: score * 2 + (a.kind === 'city' ? 0 : 1) });
+  }
+  scored.sort((x, y) => x.score - y.score || x.a.label.localeCompare(y.a.label, 'pl'));
+  return scored.slice(0, limit).map((s) => s.a);
+}
+
+export interface AreaCard {
+  alert: Alert;
+  /** Active and its current revision covers the selected county. */
+  coversNow: boolean;
+  /** History the person in this county should see. */
+  history: HistoryEntry[];
+}
+
+/**
+ * Alerts for one county (or the whole country when `teryt` is null), filtered
+ * by category. Active ones first, then cancelled or expired.
+ */
+export function cardsFor(
+  snap: Snapshot,
+  sources: Source[],
+  teryt: string | null,
+  categories: Set<string>,
+): AreaCard[] {
+  const cat = (a: Alert) => sources.find((s) => s.id === a.source)?.category ?? '';
+  const byKey = new Map(snap.alerts.map((a) => [a.key, a]));
+  let cards: AreaCard[];
+  if (teryt) {
+    cards = (snap.by_area[teryt] ?? []).flatMap((aa) => {
+      const alert = byKey.get(aa.key);
+      if (!alert) return [];
+      return [{ alert, coversNow: aa.covers_now, history: alert.history.filter((h) => aa.revisions.includes(h.revision)) }];
+    });
+  } else {
+    cards = snap.alerts.map((alert) => ({ alert, coversNow: alert.state === 'active', history: alert.history }));
+  }
+  return cards
+    .filter((c) => categories.has(cat(c.alert)))
+    .sort((x, y) => Number(y.coversNow) - Number(x.coversNow) || y.alert.issued_at.localeCompare(x.alert.issued_at));
+}
+
+/** County → categories of alerts covering it now (after filters). */
+export function coverage(
+  snap: Snapshot,
+  sources: Source[],
+  categories: Set<string>,
+): Map<string, { count: number; categories: string[]; staleOnly: boolean }> {
+  const out = new Map<string, { count: number; categories: string[]; staleOnly: boolean }>();
+  const byKey = new Map(snap.alerts.map((a) => [a.key, a]));
+  const stale = new Set(snap.sources.filter((s) => s.state !== 'current').map((s) => s.id));
+  for (const [teryt, list] of Object.entries(snap.by_area)) {
+    const now = list
+      .filter((aa) => aa.covers_now)
+      .map((aa) => byKey.get(aa.key)!)
+      .filter((a) => categories.has(sources.find((s) => s.id === a.source)?.category ?? ''));
+    if (!now.length) continue;
+    const cats = [...new Set(now.map((a) => sources.find((s) => s.id === a.source)!.category))].sort(
+      (a, b) => KNOWN_CATEGORIES.indexOf(a) - KNOWN_CATEGORIES.indexOf(b),
+    );
+    out.set(teryt, { count: now.length, categories: cats, staleOnly: now.every((a) => stale.has(a.source)) });
+  }
+  return out;
+}
+
+export function formatTime(iso: string): string {
+  return new Intl.DateTimeFormat('pl-PL', { timeZone: TZ, hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
+}
+
+export function formatDateTime(iso: string): string {
+  return new Intl.DateTimeFormat('pl-PL', {
+    timeZone: TZ,
+    day: 'numeric',
+    month: 'long',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(new Date(iso));
+}
+
+export function formatUtc(iso: string): string {
+  return new Date(iso).toISOString().slice(11, 16) + ' UTC';
+}
+
+export function alertsWord(n: number): string {
+  if (n === 1) return 'alert';
+  const d = n % 10;
+  const t = n % 100;
+  return d >= 2 && d <= 4 && (t < 12 || t > 14) ? 'alerty' : 'alertów';
+}
+
+/** "obowiązuje" / "obowiązują" agreeing with the number. */
+export function appliesWord(n: number): string {
+  const d = n % 10;
+  const t = n % 100;
+  return d >= 2 && d <= 4 && (t < 12 || t > 14) ? 'obowiązują' : 'obowiązuje';
+}
+
+export function stateLabel(a: Alert): string {
+  if (a.state === 'upcoming') return `Zacznie obowiązywać ${a.valid_from ? formatDateTime(a.valid_from) : ''}`.trim();
+  return { active: 'Obowiązuje', cancelled: 'Odwołane przez wydawcę', expired: 'Termin minął' }[a.state];
+}
+
+/** One line per revision, in words. `names` turns TERYT codes into names. */
+export function describeRevision(h: HistoryEntry, names: (code: string) => string, first: boolean): string {
+  if (first || !h.change) return `Wydano dla: ${h.areas.map(names).join(', ')}`;
+  const c: Change = h.change;
+  if (h.status === 'cancelled') return 'Odwołano';
+  const parts: string[] = [];
+  if (c.added.length) parts.push(`dodano ${c.added.map(names).join(', ')}`);
+  if (c.removed.length) parts.push(`usunięto ${c.removed.map(names).join(', ')}`);
+  if (c.text_changed) parts.push('zmieniono treść');
+  const s = parts.join('; ');
+  return s ? s[0].toUpperCase() + s.slice(1) : 'Aktualizacja bez zmian zakresu';
+}
+
+export function validityText(a: Alert): { from: string; until: string; missingEnd: boolean } {
+  const from = formatDateTime(a.valid_from ?? a.history[0]?.time ?? a.issued_at);
+  if (!a.valid_until) return { from, until: 'Wydawca nie podał terminu końca', missingEnd: true };
+  return { from, until: formatDateTime(a.valid_until), missingEnd: false };
+}
+
+export function sourceHealthText(s: SourceStatus, src: Source): string {
+  if (s.state === 'never') return `${src.name}: brak danych — źródło jeszcze nie odpowiedziało`;
+  const when = formatTime(s.last_success!);
+  if (s.state === 'stale') {
+    const err = s.last_error ? ` (${s.last_error})` : '';
+    return `${src.name}: brak aktualnych danych${err}, ostatni poprawny odczyt ${when}`;
+  }
+  return `${src.name}: sprawdzone ${when}`;
+}
+
+export interface FilterGap {
+  /** Cards for this place that the category filter hides, by category. */
+  hidden: { category: string; count: number; inForce: number }[];
+  total: number;
+  inForce: number;
+}
+
+/**
+ * What the category filter hides for one county (or the whole country), so the
+ * interface never presents a filtered-out alert as "no alerts".
+ */
+export function filterGap(
+  snap: Snapshot,
+  sources: Source[],
+  teryt: string | null,
+  categories: Set<string>,
+): FilterGap {
+  const everything = cardsFor(snap, sources, teryt, new Set(sources.map((s) => s.category)));
+  const byCat = new Map<string, { count: number; inForce: number }>();
+  for (const c of everything) {
+    const cat = sources.find((s) => s.id === c.alert.source)?.category ?? '';
+    if (categories.has(cat)) continue;
+    const e = byCat.get(cat) ?? { count: 0, inForce: 0 };
+    e.count += 1;
+    if (c.coversNow) e.inForce += 1;
+    byCat.set(cat, e);
+  }
+  const hidden = [...byCat].map(([category, e]) => ({ category, ...e }));
+  return {
+    hidden,
+    total: hidden.reduce((n, h) => n + h.count, 0),
+    inForce: hidden.reduce((n, h) => n + h.inForce, 0),
+  };
+}
+
+/** "1 alert RCB", "2 alerty RCB i 1 alert meteo". */
+export function hiddenText(gap: FilterGap): string {
+  const parts = gap.hidden.map((h) => `${h.count} ${alertsWord(h.count)} ${CATEGORY_SHORT[h.category] ?? h.category}`);
+  const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} i ${parts.at(-1)}` : (parts[0] ?? '');
+  if (gap.inForce && gap.inForce < gap.total) return `${list}, w tym ${gap.inForce} ${gap.inForce === 1 ? 'obowiązujący' : 'obowiązujące'}`;
+  return list;
+}
+
+/** "Meteo", "Meteo i Hydro" — the categories the filter lets through. */
+export function filterName(categories: Set<string>): string {
+  const names = KNOWN_CATEGORIES.filter((c) => categories.has(c)).map((c) => CATEGORY_LABEL[c]);
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} i ${names.at(-1)}` : (names[0] ?? '');
+}

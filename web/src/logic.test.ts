@@ -1,0 +1,121 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { appliesWord, alertsWord, cardsFor, coverage, describeRevision, filterGap, filterName, hiddenText, normalize, searchAreas, stateLabel, validityText } from './logic';
+import type { Alert, AreaInfo, DemoData } from './types';
+
+// public/data/demo.json is written by the Rust importer (`npm test` runs it first).
+const data: DemoData = JSON.parse(readFileSync(new URL('../public/data/demo.json', import.meta.url), 'utf8'));
+const areas: AreaInfo[] = JSON.parse(
+  readFileSync(new URL('../public/geo/powiaty.geojson', import.meta.url), 'utf8'),
+).features.map((f: { properties: AreaInfo }) => f.properties);
+
+const at = (hhmm: string) => data.snapshots.find((s) => s.at === `2026-01-01T${hhmm}:00Z`)!;
+const all = new Set(data.sources.map((s) => s.category));
+const name = (c: string) => areas.find((a) => a.teryt === c)!.label;
+
+describe('search', () => {
+  it('ignores case and Polish letters', () => {
+    expect(normalize('ŁÓDŹ')).toBe('lodz');
+    expect(searchAreas(areas, 'lodz')[0].label).toBe('Łódź');
+  });
+
+  it('puts the city before the county of the same stem', () => {
+    const r = searchAreas(areas, 'tarnow').map((a) => a.label);
+    expect(r[0]).toBe('Tarnów');
+    expect(r).toContain('powiat tarnowski');
+  });
+
+  it('accepts "powiat …" and TERYT codes', () => {
+    expect(searchAreas(areas, 'powiat krakowski')[0].teryt).toBe('1206');
+    expect(searchAreas(areas, '1216')[0].label).toBe('powiat tarnowski');
+  });
+
+  it('keeps leading zeros of codes', () => {
+    expect(searchAreas(areas, 'bolesławiec')[0].teryt).toBe('0201');
+  });
+});
+
+describe('cards for a county', () => {
+  it('shows two independent alerts in powiat tarnowski', () => {
+    const cards = cardsFor(at('10:30'), data.sources, '1216', all);
+    expect(cards.map((c) => c.alert.key).sort()).toEqual(['demo-rcb/test-2', 'demo/test-1']);
+    expect(cards.every((c) => c.coversNow)).toBe(true);
+  });
+
+  it('keeps the RCB card in force after the meteo cancellation', () => {
+    const cards = cardsFor(at('11:00'), data.sources, '1216', all);
+    expect(cards[0].alert.key).toBe('demo-rcb/test-2');
+    expect(cards[0].coversNow).toBe(true);
+    expect(cards[1].alert.state).toBe('cancelled');
+    expect(cards[1].coversNow).toBe(false);
+  });
+
+  it('shows area B only the update and the cancellation', () => {
+    const [card] = cardsFor(at('11:00'), data.sources, '1206', all);
+    expect(card.history.map((h) => h.revision)).toEqual([2, 3]);
+    expect(describeRevision(card.history[0], name, false)).toBe('Dodano powiat krakowski; zmieniono treść');
+    expect(describeRevision(card.history[1], name, false)).toBe('Odwołano');
+  });
+
+  it('filters by kind of alert', () => {
+    const cards = cardsFor(at('10:30'), data.sources, '1216', new Set(['rcb']));
+    expect(cards.map((c) => c.alert.key)).toEqual(['demo-rcb/test-2']);
+  });
+
+  it('says plainly when the issuer gave no end time', () => {
+    const meteo = at('10:30').alerts.find((a) => a.key === 'demo/test-1')!;
+    expect(validityText(meteo)).toMatchObject({ until: 'Wydawca nie podał terminu końca', missingEnd: true });
+  });
+});
+
+describe('map coverage', () => {
+  it('colours counties covered now and marks stale-only ones', () => {
+    expect([...coverage(at('10:00'), data.sources, all).keys()].sort()).toEqual(['1201', '1216']);
+    const late = coverage(at('11:30'), data.sources, all);
+    expect(late.get('1216')).toEqual({ count: 1, categories: ['rcb'], staleOnly: true });
+    expect(late.has('1206')).toBe(false);
+  });
+});
+
+describe('Polish number agreement', () => {
+  it.each([
+    [1, 'alert', 'obowiązuje'],
+    [2, 'alerty', 'obowiązują'],
+    [5, 'alertów', 'obowiązuje'],
+    [12, 'alertów', 'obowiązuje'],
+    [22, 'alerty', 'obowiązują'],
+  ])('%i', (n, noun, verb) => {
+    expect(alertsWord(n)).toBe(noun);
+    expect(appliesWord(n)).toBe(verb);
+  });
+});
+
+// Review 1, bug 1: a filtered-out alert must not read as "no alerts".
+describe('filter gap', () => {
+  it('reports the RCB alert hidden by the Meteo filter in powiat bocheński', () => {
+    const meteo = new Set(['meteo']);
+    expect(cardsFor(at('10:30'), data.sources, '1201', meteo)).toEqual([]);
+    const gap = filterGap(at('10:30'), data.sources, '1201', meteo);
+    expect(gap).toMatchObject({ total: 1, inForce: 1 });
+    expect(hiddenText(gap)).toBe('1 alert RCB');
+    expect(filterName(meteo)).toBe('Meteo');
+  });
+
+  it('hides nothing when every kind is shown', () => {
+    expect(filterGap(at('10:30'), data.sources, '1201', all).total).toBe(0);
+  });
+
+  it('counts the whole country too and says which hidden ones are in force', () => {
+    const gap = filterGap(at('11:00'), data.sources, null, new Set(['rcb']));
+    expect(gap).toMatchObject({ total: 1, inForce: 0 });
+    expect(hiddenText(gap)).toBe('1 alert meteo');
+  });
+});
+
+// Review 1, bug 2: the web side names the state the importer computes.
+describe('upcoming alerts', () => {
+  it('reads as starting later, not as in force', () => {
+    const a = { ...at('10:30').alerts[0], state: 'upcoming', valid_from: '2026-01-01T12:00:00Z' } as Alert;
+    expect(stateLabel(a)).toBe('Zacznie obowiązywać 1 stycznia 13:00');
+  });
+});

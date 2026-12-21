@@ -1,0 +1,89 @@
+// Shape of public/data/demo.json, written by the Rust importer (importer/src).
+
+export type IssuerStatus = 'active' | 'updated' | 'cancelled';
+export type AlertState = 'active' | 'cancelled' | 'expired' | 'upcoming';
+export type SourceState = 'never' | 'current' | 'stale';
+
+export interface Source {
+  id: string;
+  name: string;
+  publisher: string;
+  category: string;
+  url: string;
+  stale_after_minutes: number;
+}
+
+export interface SourceStatus {
+  id: string;
+  state: SourceState;
+  last_check: string | null;
+  last_success: string | null;
+  last_error: string | null;
+  alert_count: number;
+}
+
+export interface Change {
+  added: string[];
+  removed: string[];
+  status_from: IssuerStatus | null;
+  text_changed: boolean;
+}
+
+export interface HistoryEntry {
+  revision: number;
+  time: string;
+  status: IssuerStatus;
+  areas: string[];
+  text: string;
+  change: Change | null;
+}
+
+export interface Alert {
+  key: string;
+  source: string;
+  event: string;
+  state: AlertState;
+  revision: number;
+  issued_at: string;
+  title: string | null;
+  level: string | null;
+  text: string;
+  valid_from: string | null;
+  valid_until: string | null;
+  areas: string[];
+  unassigned: string[];
+  history: HistoryEntry[];
+}
+
+export interface AreaAlert {
+  key: string;
+  covers_now: boolean;
+  revisions: number[];
+}
+
+export interface Snapshot {
+  at: string;
+  sources: SourceStatus[];
+  alerts: Alert[];
+  by_area: Record<string, AreaAlert[]>;
+}
+
+export interface DemoData {
+  generated_by: string;
+  label: string;
+  default_time: string;
+  clock: string[];
+  sources: Source[];
+  areas: Record<string, { label: string; kind: string }>;
+  unassigned: { source: string; event: string; revision: number; area: string }[];
+  snapshots: Snapshot[];
+}
+
+export interface AreaInfo {
+  teryt: string;
+  name: string;
+  label: string;
+  kind: 'county' | 'city';
+  lx: number;
+  ly: number;
+}

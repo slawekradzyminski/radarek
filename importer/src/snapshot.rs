@@ -1,0 +1,239 @@
+//! State of every alert and source at one moment of the controlled clock.
+
+use crate::areas::Resolver;
+use crate::model::{Check, EventRevision, IssuerStatus, Source};
+use crate::store::Store;
+use chrono::{DateTime, Duration, Utc};
+use serde::Serialize;
+use std::collections::BTreeMap;
+
+/// Whether an alert applies, judged from the issuer's data only.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AlertState {
+    Active,
+    /// The issuer cancelled it.
+    Cancelled,
+    /// valid_until has passed.
+    Expired,
+    /// Published, but valid_from is still ahead: not counted as in force.
+    Upcoming,
+}
+
+/// Health of a source, independent of the alerts it published.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SourceState {
+    /// Never read successfully: no data, which does not mean no alerts.
+    Never,
+    /// Last successful read within the source's threshold.
+    Current,
+    /// Last successful read too old; the last valid set is still shown.
+    Stale,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SourceStatus {
+    pub id: String,
+    pub state: SourceState,
+    pub last_check: Option<DateTime<Utc>>,
+    pub last_success: Option<DateTime<Utc>>,
+    /// Error of the most recent check, if it failed.
+    pub last_error: Option<String>,
+    /// Successful read that returned an empty list (not the same as no data).
+    pub alert_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct Change {
+    pub added: Vec<String>,
+    pub removed: Vec<String>,
+    pub status_from: Option<IssuerStatus>,
+    pub text_changed: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct HistoryEntry {
+    pub revision: u32,
+    pub time: DateTime<Utc>,
+    pub status: IssuerStatus,
+    pub areas: Vec<String>,
+    pub text: String,
+    /// None for the first revision.
+    pub change: Option<Change>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Alert {
+    /// "source/event"
+    pub key: String,
+    pub source: String,
+    pub event: String,
+    pub state: AlertState,
+    pub revision: u32,
+    pub issued_at: DateTime<Utc>,
+    pub title: Option<String>,
+    pub level: Option<String>,
+    pub text: String,
+    pub valid_from: Option<DateTime<Utc>>,
+    pub valid_until: Option<DateTime<Utc>>,
+    /// TERYT codes of the current revision.
+    pub areas: Vec<String>,
+    /// Source identifiers that could not be matched to a county.
+    pub unassigned: Vec<String>,
+    pub history: Vec<HistoryEntry>,
+}
+
+/// What a person who selected one county sees of one alert.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct AreaAlert {
+    pub key: String,
+    /// The alert is active and its current revision covers this county.
+    pub covers_now: bool,
+    /// Revisions that included this county or removed it.
+    pub revisions: Vec<u32>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Snapshot {
+    pub at: DateTime<Utc>,
+    pub sources: Vec<SourceStatus>,
+    pub alerts: Vec<Alert>,
+    pub by_area: BTreeMap<String, Vec<AreaAlert>>,
+}
+
+fn last_success(checks: &[Check], source: &str, at: DateTime<Utc>) -> Option<DateTime<Utc>> {
+    checks.iter().filter(|c| c.source == source && c.ok && c.at <= at).map(|c| c.at).max()
+}
+
+pub fn source_status(src: &Source, checks: &[Check], at: DateTime<Utc>) -> SourceStatus {
+    let last = checks.iter().filter(|c| c.source == src.id && c.at <= at).max_by_key(|c| c.at);
+    let last_success = last_success(checks, &src.id, at);
+    let state = match last_success {
+        None => SourceState::Never,
+        Some(t) if at - t > Duration::minutes(src.stale_after_minutes) => SourceState::Stale,
+        Some(_) => SourceState::Current,
+    };
+    SourceStatus {
+        id: src.id.clone(),
+        state,
+        last_check: last.map(|c| c.at),
+        last_success,
+        last_error: last.filter(|c| !c.ok).map(|c| c.error.clone().unwrap_or_else(|| "błąd".into())),
+        alert_count: 0,
+    }
+}
+
+fn resolve_all(resolver: &Resolver, rev: &EventRevision) -> (Vec<String>, Vec<String>) {
+    let (mut ok, mut missing) = (Vec::new(), Vec::new());
+    for raw in &rev.areas {
+        match resolver.resolve(&rev.source, raw) {
+            Some(code) if !ok.contains(&code) => ok.push(code),
+            Some(_) => {}
+            None => missing.push(raw.clone()),
+        }
+    }
+    (ok, missing)
+}
+
+/// Issuer status first (a cancellation before the start wins), then the
+/// validity window: in force from `valid_from` inclusive to `valid_until` exclusive.
+pub fn alert_state(rev: &EventRevision, at: DateTime<Utc>) -> AlertState {
+    match rev.status {
+        IssuerStatus::Cancelled => AlertState::Cancelled,
+        _ if rev.valid_until.is_some_and(|u| u <= at) => AlertState::Expired,
+        _ if rev.valid_from.is_some_and(|f| f > at) => AlertState::Upcoming,
+        _ => AlertState::Active,
+    }
+}
+
+/// State at `at`. A revision is known only once a successful check at or
+/// after its publication time (and not after `at`) has read it, so a failed
+/// source keeps showing its last valid set.
+pub fn snapshot(
+    store: &Store,
+    sources: &[Source],
+    checks: &[Check],
+    resolver: &Resolver,
+    at: DateTime<Utc>,
+) -> Snapshot {
+    let mut statuses: Vec<SourceStatus> =
+        sources.iter().map(|s| source_status(s, checks, at)).collect();
+    let mut alerts = Vec::new();
+    let mut by_area: BTreeMap<String, Vec<AreaAlert>> = BTreeMap::new();
+
+    for ((source, event), revs) in store.events() {
+        let Some(seen) = last_success(checks, &source, at) else { continue };
+        let known: Vec<&EventRevision> = revs.into_iter().filter(|r| r.time <= seen).collect();
+        let Some(current) = known.last().copied() else { continue };
+
+        let mut history = Vec::new();
+        let mut prev: Option<(&EventRevision, Vec<String>)> = None;
+        for rev in &known {
+            let (areas, _) = resolve_all(resolver, rev);
+            let change = prev.as_ref().map(|(p, pa)| Change {
+                added: areas.iter().filter(|a| !pa.contains(a)).cloned().collect(),
+                removed: pa.iter().filter(|a| !areas.contains(a)).cloned().collect(),
+                status_from: (p.status != rev.status).then_some(p.status),
+                text_changed: p.text != rev.text,
+            });
+            history.push(HistoryEntry {
+                revision: rev.revision,
+                time: rev.time,
+                status: rev.status,
+                areas: areas.clone(),
+                text: rev.text.clone(),
+                change,
+            });
+            prev = Some((rev, areas));
+        }
+
+        let state = alert_state(current, at);
+        let (areas, unassigned) = resolve_all(resolver, current);
+        let key = format!("{source}/{event}");
+
+        // Per county: every revision that named it, plus a revision that dropped it.
+        let mut touched: BTreeMap<String, Vec<u32>> = BTreeMap::new();
+        let mut before: Vec<String> = Vec::new();
+        for h in &history {
+            for code in h.areas.iter().chain(before.iter()) {
+                let list = touched.entry(code.clone()).or_default();
+                if !list.contains(&h.revision) {
+                    list.push(h.revision);
+                }
+            }
+            before = h.areas.clone();
+        }
+        for (code, revisions) in touched {
+            by_area.entry(code.clone()).or_default().push(AreaAlert {
+                key: key.clone(),
+                covers_now: state == AlertState::Active && areas.contains(&code),
+                revisions,
+            });
+        }
+        if state == AlertState::Active {
+            if let Some(s) = statuses.iter_mut().find(|s| s.id == source) {
+                s.alert_count += 1;
+            }
+        }
+
+        alerts.push(Alert {
+            key,
+            source,
+            event,
+            state,
+            revision: current.revision,
+            issued_at: current.time,
+            title: current.title.clone(),
+            level: current.level.clone(),
+            text: current.text.clone(),
+            valid_from: current.valid_from,
+            valid_until: current.valid_until,
+            areas,
+            unassigned,
+            history,
+        });
+    }
+
+    Snapshot { at, sources: statuses, alerts, by_area }
+}

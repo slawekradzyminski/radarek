@@ -1,0 +1,85 @@
+//! Input formats: synthetic events, the demo scenario and source checks.
+
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+/// Status as published by the issuer. Kept separate from source health.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum IssuerStatus {
+    Active,
+    Updated,
+    Cancelled,
+}
+
+/// One published revision of an alert, in the format of `examples/history.json`.
+/// Optional fields may be missing; the interface says so instead of guessing.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EventRevision {
+    pub source: String,
+    pub event: String,
+    pub revision: u32,
+    /// Publication time of this revision (not the time we fetched it).
+    pub time: DateTime<Utc>,
+    pub status: IssuerStatus,
+    /// Area identifiers as the source writes them (labels or TERYT codes).
+    pub areas: Vec<String>,
+    pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// Issuer's own level, e.g. "1" in a meteo scale. Never mapped across sources.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub valid_from: Option<DateTime<Utc>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub valid_until: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Source {
+    pub id: String,
+    pub name: String,
+    pub publisher: String,
+    /// meteo, hydro, rcb… used for filters and map colours.
+    pub category: String,
+    pub url: String,
+    /// After this many minutes without a successful check, data is not current.
+    pub stale_after_minutes: i64,
+}
+
+/// One attempt to read a source, successful or not.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Check {
+    pub source: String,
+    pub at: DateTime<Utc>,
+    pub ok: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Scenario {
+    pub label: String,
+    /// Path to the county GeoJSON, relative to the scenario file.
+    pub boundaries: String,
+    /// Controlled clock: the moments the demo can be replayed at.
+    pub clock: Vec<DateTime<Utc>>,
+    pub default_time: DateTime<Utc>,
+    pub sources: Vec<Source>,
+    /// Per source: area label used by the source → TERYT code.
+    #[serde(default)]
+    pub areas: BTreeMap<String, BTreeMap<String, String>>,
+    /// Event files relative to the scenario file; read unchanged.
+    #[serde(default)]
+    pub event_files: Vec<String>,
+    #[serde(default)]
+    pub events: Vec<EventRevision>,
+    #[serde(default)]
+    pub checks: Vec<Check>,
+}
