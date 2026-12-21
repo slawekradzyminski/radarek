@@ -16,4 +16,8 @@ Planowany moduł w Rust zachowa oryginał, źródło, identyfikator i chronologi
 - [Alert RCB](https://www.gov.pl/web/rcb/alert-rcb---najwazniejsze-pytania-i-odpowiedzi)
 - [Dokumentacja alerts.in.ua](https://devs.alerts.in.ua/)
 
-Przed publikacją trzeba wybrać licencję kodu i ustalić warunki wykorzystania każdego źródła. Repozytorium zawiera wyłącznie przykłady syntetyczne. Tokeny i dane lokalne przechowuj poza repozytorium.
+Przed integracją trzeba ustalić warunki wykorzystania każdego źródła. Repozytorium zawiera wyłącznie przykłady syntetyczne. Tokeny i dane lokalne przechowuj poza repozytorium.
+
+## Licencja
+
+Kod projektu jest udostępniany na licencji [Apache 2.0](LICENSE). Dane zewnętrzne podlegają warunkom swoich dostawców.
