@@ -51,6 +51,6 @@
     { "source": "demo", "at": "2026-01-01T11:00:00Z", "ok": true },
     { "source": "demo-rcb", "at": "2026-01-01T10:55:00Z", "ok": true },
     { "source": "demo", "at": "2026-01-01T11:30:00Z", "ok": true },
-    { "source": "demo-rcb", "at": "2026-01-01T11:25:00Z", "ok": false, "error": "HTTP 500" }
+    { "source": "demo-rcb", "at": "2026-01-01T11:25:00Z", "ok": false, "error": "http: HTTP 500" }
   ]
 }

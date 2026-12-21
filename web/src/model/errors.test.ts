@@ -1,0 +1,21 @@
+import { describe, expect, it } from 'vitest';
+import { errorText } from './errors';
+
+describe('backend error codes become Polish on the page', () => {
+  it.each([
+    ['http: HTTP 500', 'błąd serwera źródła, HTTP 500'],
+    ['HTTP 503', 'błąd serwera źródła, HTTP 503'],
+    ['timeout: no answer within 20 s', 'przekroczony czas odpowiedzi'],
+    ['network: offline', 'błąd połączenia'],
+    ['invalid_response: invalid JSON: EOF', 'niepoprawna odpowiedź źródła'],
+    ['stale_response: X published at …', 'odpowiedź starsza niż znana wersja'],
+    ['future_publication: X', 'czas publikacji późniejszy niż czas sprawdzenia'],
+    ['clock_went_back: X', 'czas sprawdzenia wcześniejszy niż poprzedni'],
+    ['something new: detail', 'odpowiedź odrzucona'],
+    ['brak odpowiedzi w 20 s', 'odpowiedź odrzucona'],
+  ])('%s', (error, text) => expect(errorText(error)).toBe(text));
+
+  it('never shows the English detail', () => {
+    expect(errorText('invalid_response: W1: empty text')).not.toMatch(/empty|text|W1/);
+  });
+});

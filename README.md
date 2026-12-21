@@ -28,6 +28,16 @@ Demo pokazuje mapę powiatów, wyszukiwarkę, listę i szczegóły alertów na *
 
 Potrzebne: Rust (cargo) i Node.js 20+.
 
+Strona to React 19 z Vite i Leaflet (`web/src`):
+
+- `app/` — stan strony, adres URL i konfiguracja,
+- `components/` — mapa, panel, karty i zegar,
+- `hooks/` — odświeżanie danych i dopasowanie do telefonu,
+- `model/` — czysta logika paneli, dymków i komunikatów błędów, z testami Vitest,
+- `logic.ts` — wyszukiwarka, filtry i postarzanie danych według zegara.
+
+Backend (adapter w Rust, Worker, skrypt `dane`) zapisuje błędy po angielsku ze stałym kodem, np. `http: HTTP 500` albo `stale_response: …`. Strona pokazuje wyłącznie polskie komunikaty przypisane do kodów ([`web/src/model/errors.ts`](web/src/model/errors.ts)).
+
 ```bash
 cd web && npm install
 ```

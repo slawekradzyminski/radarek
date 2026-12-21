@@ -163,7 +163,7 @@ fn stale_source_keeps_last_valid_set_and_says_so() {
     let s = at(&d, "11:30");
     let rcb = s.sources.iter().find(|x| x.id == "demo-rcb").unwrap();
     assert_eq!(rcb.state, SourceState::Stale);
-    assert_eq!(rcb.last_error.as_deref(), Some("HTTP 500"));
+    assert_eq!(rcb.last_error.as_deref(), Some("http: HTTP 500"));
     assert_eq!(rcb.last_success.unwrap().to_rfc3339(), "2026-01-01T10:55:00+00:00");
     // Stale data is not a cancellation.
     assert_eq!(alert(s, "demo-rcb/test-2").state, AlertState::Active);

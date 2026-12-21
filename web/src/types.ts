@@ -27,6 +27,8 @@ export interface Change {
   removed: string[];
   status_from: IssuerStatus | null;
   text_changed: boolean;
+  /** The issuer's area description or sub-areas changed (hydro basins). */
+  notes_changed?: boolean;
 }
 
 export interface HistoryEntry {
@@ -35,6 +37,7 @@ export interface HistoryEntry {
   status: IssuerStatus;
   areas: string[];
   text: string;
+  area_notes?: Record<string, string>;
   change: Change | null;
 }
 

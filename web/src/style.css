@@ -355,3 +355,11 @@ a { color: var(--focus); }
 .diff ins { background: #dcfce7; color: #14532d; text-decoration: none; border-radius: 3px; padding: 0 1px; }
 .diff del { background: #fee2e2; color: #7f1d1d; border-radius: 3px; padding: 0 1px; }
 .diff .diff__legend { font-size: 11px; color: var(--ink-3); }
+
+/* The React root holds the whole page. */
+#root { height: 100%; }
+
+/* Country view: hydro warnings grouped by voivodeship. */
+.regional__group { display: flex; flex-direction: column; gap: 10px; }
+.regional__group-title { margin: 6px 0 0; font-size: 15px; font-weight: 600; color: var(--ink); display: flex; align-items: center; gap: 8px; }
+.regional__count { font-size: 12px; font-weight: 600; color: var(--hydro-ink); background: var(--hydro-band); border-radius: 999px; padding: 1px 8px; }

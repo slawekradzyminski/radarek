@@ -1,0 +1,43 @@
+import { useEffect, useRef } from 'react';
+import { COLORS } from '../app/config';
+import { CATEGORY_LABEL } from '../logic';
+import type { Source } from '../types';
+
+export function Legend({ sources, phone }: { sources: Source[]; phone: boolean }) {
+  const ref = useRef<HTMLDetailsElement>(null);
+  // Open on desktop, folded on phones; the person may toggle it afterwards.
+  useEffect(() => {
+    if (ref.current) ref.current.open = !phone;
+  }, [phone]);
+  // Hydro is listed per voivodeship in the panel and has no colour on the map.
+  const hydro = sources.some((s) => s.category === 'hydro');
+  const coloured = [...new Set(sources.map((s) => s.category))].filter((c) => c !== 'hydro');
+  return (
+    <details className="legend" id="legend" ref={ref}>
+      <summary>Legenda</summary>
+      <div id="legend-body" className="legend__body">
+        {coloured.map((c) => (
+          <div className="legend__row" key={c}>
+            <span className="legend__swatch" style={{ background: COLORS[c].fill, borderColor: COLORS[c].stroke }} />
+            {CATEGORY_LABEL[c]}
+          </div>
+        ))}
+        <div className="legend__row">
+          <span className="legend__swatch" style={{ background: `repeating-linear-gradient(45deg,${COLORS.meteo.fill} 0 4px,${COLORS.rcb.fill} 4px 8px)` }} />
+          Kilka rodzajów naraz
+        </div>
+        <div className="legend__row">
+          <span className="legend__swatch" style={{ background: 'repeating-linear-gradient(45deg,#cbd5e1 0 3px,#f8fafc 3px 6px)', borderStyle: 'dashed' }} />
+          Dane nieaktualne
+        </div>
+        <div className="legend__row">
+          <span className="count-pin legend__pin">2</span>Liczba obowiązujących alertów
+        </div>
+        <p className="legend__note">
+          Kolor oznacza rodzaj, nie stopień. Stopnie podajemy w skali wydawcy.
+          {hydro && ' Ostrzeżenia hydrologiczne nie mają koloru: są na liście po wybraniu powiatu lub filtra „Hydro”.'}
+        </p>
+      </div>
+    </details>
+  );
+}

@@ -1,0 +1,35 @@
+export const LinkIcon = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1" />
+    <path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1" />
+  </svg>
+);
+
+export const CloseIcon = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M6 6l12 12M18 6 6 18" />
+  </svg>
+);
+
+export const WarnIcon = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M12 3 2 20h20Z" />
+    <path d="M12 10v4M12 17h.01" />
+  </svg>
+);
+
+export const SearchIcon = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <circle cx="11" cy="11" r="7" />
+    <path d="m20 20-3.5-3.5" />
+  </svg>
+);
+
+export const BrandMark = () => (
+  <svg className="brand__mark" viewBox="0 0 32 32" aria-hidden="true">
+    <circle cx="16" cy="16" r="14" fill="none" stroke="currentColor" strokeWidth="2.5" />
+    <circle cx="16" cy="16" r="8" fill="none" stroke="currentColor" strokeWidth="2" opacity=".45" />
+    <path d="M16 16 27 9" stroke="#E4572E" strokeWidth="2.5" strokeLinecap="round" />
+    <circle cx="16" cy="16" r="2.5" fill="#E4572E" />
+  </svg>
+);

@@ -2,6 +2,7 @@
 // the only rule repeated here is ageing the latest snapshot by the clock
 // (`atNow`), which mirrors importer/src/snapshot.rs.
 
+import { errorText } from './model/errors';
 import type { Alert, AlertState, AreaInfo, Change, HistoryEntry, Snapshot, Source, SourceStatus } from './types';
 
 export const CATEGORY_LABEL: Record<string, string> = {
@@ -67,6 +68,14 @@ export function searchAreas(areas: AreaInfo[], query: string, limit = 8): AreaIn
 /** A county (4 digits) rather than a voivodeship (2 digits). */
 export const isCounty = (code: string) => code.length === 4;
 
+/**
+ * Sources that give voivodeships and river basins, never counties (mirrors
+ * VOIVODESHIP_SOURCES in importer/src/areas.rs). Their warnings are listed
+ * apart and never colour the map, whatever their areas resolve to.
+ */
+export const REGIONAL_SOURCES: ReadonlySet<string> = new Set(['imgw-hydro']);
+export const isRegionalAlert = (a: Pick<Alert, 'source'>) => REGIONAL_SOURCES.has(a.source);
+
 export interface AreaCard {
   alert: Alert;
   /**
@@ -99,11 +108,17 @@ export function cardsFor(
         const alert = byKey.get(aa.key);
         if (!alert) return [];
         const history = alert.history.filter((h) => aa.revisions.includes(h.revision));
-        return [{ alert, coversNow: aa.covers_now, history, ...(regional ? { regional } : {}) }];
+        const isRegional = regional || isRegionalAlert(alert);
+        return [{ alert, coversNow: aa.covers_now, history, ...(isRegional ? { regional: true } : {}) }];
       });
     cards = [...forArea(teryt, false), ...(isCounty(teryt) ? forArea(teryt.slice(0, 2), true) : [])];
   } else {
-    cards = snap.alerts.map((alert) => ({ alert, coversNow: alert.state === 'active', history: alert.history }));
+    cards = snap.alerts.map((alert) => ({
+      alert,
+      coversNow: alert.state === 'active',
+      history: alert.history,
+      ...(isRegionalAlert(alert) ? { regional: true } : {}),
+    }));
   }
   return cards
     .filter((c) => categories.has(cat(c.alert)))
@@ -130,6 +145,7 @@ export function coverage(
     const now = list
       .filter((aa) => aa.covers_now)
       .map((aa) => byKey.get(aa.key)!)
+      .filter((a) => !isRegionalAlert(a))
       .filter((a) => categories.has(sources.find((s) => s.id === a.source)?.category ?? ''));
     if (!now.length) continue;
     const cats = [...new Set(now.map((a) => sources.find((s) => s.id === a.source)!.category))].sort(
@@ -205,6 +221,7 @@ export function describeRevision(h: HistoryEntry, names: (code: string) => strin
   if (c.status_from === 'withdrawn') parts.push('ponownie na liście wydawcy');
   if (c.added.length) parts.push(`dodano ${c.added.map(names).join(', ')}`);
   if (c.removed.length) parts.push(`usunięto ${c.removed.map(names).join(', ')}`);
+  if (c.notes_changed) parts.push('zmieniono opis zlewni');
   if (c.text_changed) parts.push('zmieniono treść');
   const s = parts.join('; ');
   return s ? s[0].toUpperCase() + s.slice(1) : 'Aktualizacja bez zmian zakresu';
@@ -224,7 +241,7 @@ export function sourceHealthText(s: SourceStatus, src: Source, now: Date = new D
   const sameDay = formatDay(s.last_success!) === formatDay(now.toISOString());
   const when = sameDay ? formatTime(s.last_success!) : formatDateTime(s.last_success!);
   if (s.state === 'stale') {
-    const err = s.last_error ? ` (${s.last_error})` : '';
+    const err = s.last_error ? ` (${errorText(s.last_error)})` : '';
     return `${src.name}: brak aktualnych danych${err}, ostatni poprawny odczyt ${when}`;
   }
   return `${src.name}: sprawdzone ${when}`;
@@ -246,8 +263,11 @@ export function filterGap(
   sources: Source[],
   teryt: string | null,
   categories: Set<string>,
+  scope: 'all' | 'own' = 'all',
 ): FilterGap {
-  const everything = cardsFor(snap, sources, teryt, new Set(sources.map((s) => s.category)));
+  const everything = cardsFor(snap, sources, teryt, new Set(sources.map((s) => s.category))).filter(
+    (c) => scope === 'all' || !c.regional,
+  );
   const byCat = new Map<string, { count: number; inForce: number }>();
   for (const c of everything) {
     const cat = sources.find((s) => s.id === c.alert.source)?.category ?? '';

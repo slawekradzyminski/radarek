@@ -1,0 +1,221 @@
+import { useRef, type PointerEvent, type ReactNode } from 'react';
+import { LIVE } from '../app/config';
+import { areaKindLabel, filterName, hiddenText, sourceHealthText } from '../logic';
+import type { PanelModel } from '../model/panel';
+import type { AreaInfo, DemoData, Snapshot } from '../types';
+import { AlertCard, type CardContext } from './AlertCard';
+import { Attribution } from './Attribution';
+import { CloseIcon, LinkIcon } from './Icons';
+import { RegionalSection } from './RegionalSection';
+
+interface Props {
+  data: DemoData;
+  snap: Snapshot;
+  model: PanelModel;
+  area: AreaInfo | null;
+  categories: Set<string>;
+  ctx: CardContext;
+  phone: boolean;
+  open: boolean;
+  setOpen: (open: boolean) => void;
+  onClear: () => void;
+  onCopyLink: () => void;
+  onShowAll: () => void;
+}
+
+/** Peek height of the closed sheet on phones, in px. */
+const PEEK = 128;
+
+/** Drag the handle to open or close the phone sheet; a short flick is enough. */
+function useSheetDrag(panel: React.RefObject<HTMLElement | null>, open: boolean, setOpen: (o: boolean) => void, phone: boolean) {
+  const drag = useRef({ active: false, startY: 0, dy: 0, startOpen: false });
+  // A drag ends with pointerup and then a click on the same handle; the drag
+  // already decided the state, so that one click is ignored.
+  const swallowClick = useRef(false);
+  return {
+    onClick: () => {
+      if (swallowClick.current) {
+        swallowClick.current = false;
+        return;
+      }
+      setOpen(!open);
+    },
+    onPointerDown: (e: PointerEvent<HTMLButtonElement>) => {
+      if (!phone || !panel.current) return;
+      swallowClick.current = false;
+      drag.current = { active: true, startY: e.clientY, dy: 0, startOpen: open };
+      e.currentTarget.setPointerCapture(e.pointerId);
+      panel.current.classList.add('is-dragging');
+    },
+    onPointerMove: (e: PointerEvent<HTMLButtonElement>) => {
+      const d = drag.current;
+      if (!d.active || !panel.current) return;
+      d.dy = e.clientY - d.startY;
+      const h = panel.current.offsetHeight;
+      const base = d.startOpen ? 0 : h - PEEK;
+      panel.current.style.transform = `translateY(${Math.min(h - PEEK, Math.max(0, base + d.dy))}px)`;
+    },
+    onEnd: () => {
+      const d = drag.current;
+      if (!d.active || !panel.current) return;
+      d.active = false;
+      panel.current.classList.remove('is-dragging');
+      panel.current.style.transform = '';
+      if (Math.abs(d.dy) > 40) {
+        setOpen(d.dy < 0);
+        swallowClick.current = true;
+        // If the browser sends no click (e.g. the pointer left the handle), forget it.
+        setTimeout(() => (swallowClick.current = false), 400);
+      }
+      d.dy = 0;
+    },
+  };
+}
+
+function PanelHead({ model, area, onClear, onCopyLink }: Pick<Props, 'model' | 'area' | 'onClear' | 'onCopyLink'>) {
+  if (!area) {
+    return (
+      <>
+        <span className="kicker">Cała Polska</span>
+        <div className="panel__title-row">
+          <h1>Wybierz powiat</h1>
+        </div>
+        <p className="panel__summary">{model.summary}</p>
+      </>
+    );
+  }
+  return (
+    <>
+      <span className="kicker">
+        {areaKindLabel(area)} · TERYT {area.teryt}
+      </span>
+      <div className="panel__title-row">
+        <h1>{area.label}</h1>
+        <button className="btn" id="copy-link" type="button" aria-label={`Kopiuj link do: ${area.label}`} onClick={(e) => (e.stopPropagation(), onCopyLink())}>
+          <LinkIcon />
+          <span className="label">Kopiuj link</span>
+        </button>
+        <button className="btn btn--ghost" id="clear" type="button" aria-label="Wróć do całej Polski" onClick={(e) => (e.stopPropagation(), onClear())}>
+          <CloseIcon />
+        </button>
+      </div>
+      <p className="panel__summary">{model.summary}</p>
+    </>
+  );
+}
+
+function CardList({ data, snap, model, area, categories, ctx, onShowAll }: Props) {
+  const showAll = (
+    <button className="btn" type="button" data-show-all onClick={onShowAll}>
+      Pokaż wszystkie rodzaje
+    </button>
+  );
+  const { gap } = model;
+  // Sources of the shown kinds without current data: an empty list is then not "no alerts".
+  const unread = snap.sources.filter((x) => x.state !== 'current' && categories.has(ctx.sourceOf(x.id).category));
+  let body: ReactNode;
+  if (model.empty && gap.total) {
+    body = (
+      <div className="empty empty--filter" role="status">
+        <strong>Brak wyników dla filtra {filterName(categories)}</strong>Ukryto {hiddenText(gap)}. {showAll}
+      </div>
+    );
+  } else if (model.empty && unread.length) {
+    body = (
+      <div className="empty empty--nodata" role="status">
+        <strong>Brak alertów w dostępnych danych</strong>
+        {unread.map((x) => ctx.sourceOf(x.id).name).join(', ')}: brak aktualnych danych. Brak danych nie oznacza braku zagrożeń.
+      </div>
+    );
+  } else if (model.empty) {
+    body = area ? (
+      <div className="empty">
+        <strong>Brak alertów dla tego obszaru</strong>Podłączone źródła nie zgłaszają ostrzeżeń dla tego powiatu w wybranym momencie.
+      </div>
+    ) : (
+      <div className="empty">
+        <strong>Brak alertów</strong>Żadne z podłączonych źródeł nie zgłasza ostrzeżeń w wybranym momencie.
+      </div>
+    );
+  } else {
+    body = (
+      <>
+        {gap.total > 0 && (
+          <div className="filter-note" role="status">
+            Filtr {filterName(categories)} ukrywa {hiddenText(gap)}. {showAll}
+          </div>
+        )}
+        {model.own.map((c) => (
+          <AlertCard key={c.alert.key} card={c} ctx={ctx} />
+        ))}
+        <RegionalSection
+          cards={model.regional}
+          county={area?.teryt ?? null}
+          voivodeship={area ? (data.areas[area.teryt.slice(0, 2)]?.label ?? null) : null}
+          ctx={ctx}
+        />
+      </>
+    );
+  }
+  return (
+    <div id="cards" className="cards">
+      {body}
+      {data.unassigned.length > 0 && !area && (
+        <div className="empty">
+          <strong>Bez przypisanego obszaru</strong>
+          {data.unassigned.map((u) => (
+            <div key={`${u.source}/${u.event}/${u.revision}/${u.area}`}>{`${u.source}/${u.event}: „${u.area}”`}</div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function Panel(props: Props) {
+  const { snap, ctx, phone, open, setOpen } = props;
+  const panel = useRef<HTMLElement>(null);
+  const drag = useSheetDrag(panel, open, setOpen, phone);
+  return (
+    <aside className={`panel${open ? ' is-open' : ''}`} id="panel" aria-label="Alerty dla wybranego obszaru" tabIndex={-1} ref={panel}>
+      <button
+        className="panel__handle"
+        id="sheet-toggle"
+        type="button"
+        aria-expanded={open}
+        aria-controls="panel-scroll"
+        onClick={drag.onClick}
+        onPointerDown={drag.onPointerDown}
+        onPointerMove={drag.onPointerMove}
+        onPointerUp={drag.onEnd}
+        onPointerCancel={drag.onEnd}
+      >
+        <span className="visually-hidden">Rozwiń lub zwiń listę alertów</span>
+      </button>
+      <div
+        className="panel__head"
+        id="panel-head"
+        onClick={(e) => {
+          if (phone && !(e.target as HTMLElement).closest('button')) setOpen(!open);
+        }}
+      >
+        <PanelHead {...props} />
+      </div>
+      <div className="panel__scroll" id="panel-scroll">
+        <CardList {...props} />
+        <p className="disclaimer">
+          Radarek pokazuje opublikowane ostrzeżenia i nie zastępuje komunikatów służb. Brak danych nie oznacza braku zagrożeń.
+        </p>
+        {LIVE && <Attribution sources={props.data.sources} />}
+      </div>
+      <footer className="panel__foot" id="sources">
+        {snap.sources.map((x) => (
+          <div key={x.id}>
+            <span className={`dot${x.state === 'current' ? '' : ' dot--warn'}`} />
+            {sourceHealthText(x, ctx.sourceOf(x.id), ctx.healthNow)}
+          </div>
+        ))}
+      </footer>
+    </aside>
+  );
+}

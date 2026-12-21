@@ -1,0 +1,191 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Banner, HealthLine } from '../components/Health';
+import { Clock } from '../components/Clock';
+import { Filters } from '../components/Filters';
+import { BrandMark } from '../components/Icons';
+import { Legend } from '../components/Legend';
+import { MapView, type MapHandle } from '../components/MapView';
+import { Panel } from '../components/Panel';
+import { Patterns } from '../components/Patterns';
+import { Search } from '../components/Search';
+import { useToast } from '../components/Toast';
+import { useLiveData } from '../hooks/useLiveData';
+import { useMediaQuery } from '../hooks/useMediaQuery';
+import { atNow, coverage as coverageOf } from '../logic';
+import { panelModel, tooltipLines } from '../model/panel';
+import type { AreaInfo, DemoData } from '../types';
+import { DEMO, LIVE, PHONE_QUERY } from './config';
+import { readUrl, shareUrl, writeUrl } from './url';
+
+export interface Geo {
+  counties: GeoJSON.FeatureCollection<GeoJSON.Geometry, AreaInfo>;
+  voivodeships: GeoJSON.FeatureCollection;
+}
+
+/** Categories offered by the sources in the file. */
+const availableOf = (d: DemoData) => new Set(d.sources.map((s) => s.category));
+
+export function App({ initial, geo }: { initial: DemoData; geo: Geo }) {
+  const { data, now } = useLiveData(initial);
+  const phone = useMediaQuery(PHONE_QUERY);
+  const mapRef = useRef<MapHandle>(null);
+  const [toast, showToast] = useToast();
+
+  const areas = useMemo(() => geo.counties.features.map((f) => f.properties), [geo]);
+  const areaByCode = useMemo(() => new Map(areas.map((a) => [a.teryt, a])), [areas]);
+
+  // What the person picked. `pickedTime` null follows the newest check;
+  // `pickedCategories` null shows every kind the file offers.
+  const [selected, setSelected] = useState<string | null>(() => readUrl(initial.clock, initial.default_time, (c) => areaByCode.has(c)).selected);
+  const [pickedTime, setPickedTime] = useState<string | null>(() => {
+    const t = readUrl(initial.clock, initial.default_time, () => false).time;
+    return t === initial.default_time ? null : t;
+  });
+  const [pickedCategories, setPickedCategories] = useState<Set<string> | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
+
+  // Derived from the current file, so a new file (new sources, a rollback)
+  // never leaves a filter or a moment that no longer exists.
+  const time = pickedTime && data.clock.includes(pickedTime) ? pickedTime : data.default_time;
+  const following = LIVE && time === data.default_time;
+  const available = useMemo(() => availableOf(data), [data]);
+  const categories = useMemo(() => {
+    const kept = pickedCategories ? [...pickedCategories].filter((c) => available.has(c)) : [];
+    return kept.length ? new Set(kept) : available;
+  }, [pickedCategories, available]);
+
+  const sourceOf = useMemo(() => {
+    const byId = new Map(data.sources.map((s) => [s.id, s]));
+    return (id: string) => byId.get(id)!;
+  }, [data]);
+  const nameOf = (code: string) => areaByCode.get(code)?.label ?? data.areas[code]?.label ?? code;
+
+  // Only the followed snapshot is aged by the clock; a picked moment shows
+  // exactly what was known then.
+  const snap = useMemo(() => {
+    const raw = data.snapshots.find((s) => s.at === time)!;
+    return following ? atNow(raw, data.sources, now) : raw;
+  }, [data, time, following, now]);
+  const healthNow = following ? now : new Date(time);
+  const cov = useMemo(() => coverageOf(snap, data.sources, categories), [snap, data, categories]);
+  const model = useMemo(() => panelModel(snap, data.sources, selected, categories), [snap, data, selected, categories]);
+
+  useEffect(() => writeUrl(selected, time, data.default_time), [selected, time, data.default_time]);
+  useEffect(() => {
+    if (DEMO) document.title = 'Radarek · demo mapy ostrzeżeń';
+  }, []);
+  // A phone/desktop switch starts with the sheet closed.
+  useEffect(() => setSheetOpen(false), [phone]);
+
+  // Keep the map below the header, whose height changes on phones.
+  const header = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const h = header.current!;
+    const sync = () => document.documentElement.style.setProperty('--top', `${h.offsetHeight}px`);
+    const ro = new ResizeObserver(sync);
+    ro.observe(h);
+    sync();
+    return () => ro.disconnect();
+  }, []);
+
+  const select = (code: string | null, fly: boolean) => {
+    setSelected(code);
+    if (code) {
+      if (fly) mapRef.current?.focusArea(code);
+      if (phone) setSheetOpen(true);
+    } else mapRef.current?.fitPoland();
+  };
+
+  const onFilter = (next: Set<string>, picked: string) => {
+    setPickedCategories(next.size === available.size ? null : next);
+    // Hydro has no colour on the map: its list is the way in, so show it.
+    if (picked === 'hydro' && next.has('hydro') && !selected) {
+      if (phone) setSheetOpen(true);
+      requestAnimationFrame(() => document.getElementById('regional')?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+    }
+  };
+
+  const copyLink = async () => {
+    const url = shareUrl(selected, time);
+    try {
+      await navigator.clipboard.writeText(url);
+      showToast('Skopiowano link do powiatu');
+    } catch {
+      window.prompt('Skopiuj link:', url);
+    }
+  };
+
+  const health = <HealthLine snap={snap} following={following} now={now} />;
+  const ctx = { snap, sourceOf, nameOf, healthNow, countySelected: !!selected };
+
+  return (
+    <>
+      <a className="skip" href="#panel">
+        Przejdź do listy alertów
+      </a>
+      <header className="topbar" ref={header}>
+        <div className="brand">
+          <BrandMark />
+          <span className="brand__name">Radarek</span>
+          {LIVE ? (
+            <span className="demo-badge demo-badge--live" title="Ostrzeżenia meteorologiczne i hydrologiczne IMGW-PIB, sprawdzane co 10 minut">
+              Dane IMGW-PIB
+            </span>
+          ) : (
+            <span className="demo-badge" title="Wszystkie komunikaty w tej wersji są fikcyjne">
+              Demo · dane fikcyjne
+            </span>
+          )}
+        </div>
+        <Search
+          areas={areas}
+          selectedLabel={selected ? (areaByCode.get(selected)?.label ?? '') : ''}
+          counts={(code) => cov.get(code)?.count ?? 0}
+          phone={phone}
+          onChoose={(code) => select(code, true)}
+          onFocus={() => phone && setSheetOpen(false)}
+        />
+        <div id="health" className="health" aria-live="polite">
+          {health}
+        </div>
+      </header>
+
+      <div className="layout">
+        <main className="stage">
+          <Filters snap={snap} sourceOf={sourceOf} available={available} categories={categories} onChange={onFilter} />
+          <Banner snap={snap} sourceOf={sourceOf} healthNow={healthNow} />
+          <div className="map-frame">
+            <MapView
+              ref={mapRef}
+              counties={geo.counties}
+              voivodeships={geo.voivodeships}
+              coverage={cov}
+              selected={selected}
+              phone={phone}
+              tooltip={(code) => tooltipLines(snap, data.sources, code, categories)}
+              onSelect={(code) => select(code, false)}
+            />
+            <Legend sources={data.sources} phone={phone} />
+            <Clock clock={data.clock} time={time} snap={snap} health={health} onPick={(t) => setPickedTime(t === data.default_time ? null : t)} />
+          </div>
+        </main>
+        <Panel
+          data={data}
+          snap={snap}
+          model={model}
+          area={selected ? (areaByCode.get(selected) ?? null) : null}
+          categories={categories}
+          ctx={ctx}
+          phone={phone}
+          open={sheetOpen}
+          setOpen={setSheetOpen}
+          onClear={() => select(null, false)}
+          onCopyLink={copyLink}
+          onShowAll={() => setPickedCategories(null)}
+        />
+      </div>
+      {toast}
+      <Patterns />
+    </>
+  );
+}

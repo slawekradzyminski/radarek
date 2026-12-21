@@ -1,0 +1,113 @@
+import { describeRevision, formatDateTime, formatTime, sourceHealthText, stateLabel, validityText, type AreaCard } from '../logic';
+import { TextDiff as TextDiffSlot } from './TextDiff';
+import type { Alert, Snapshot, Source } from '../types';
+
+export interface CardContext {
+  snap: Snapshot;
+  sourceOf: (id: string) => Source;
+  nameOf: (code: string) => string;
+  /** The moment source health is relative to. */
+  healthNow: Date;
+  /** A county is selected: the history is the one seen from it. */
+  countySelected: boolean;
+}
+
+function AreaList({ alert, nameOf }: { alert: Alert; nameOf: (code: string) => string }) {
+  const notes = alert.area_notes ?? {};
+  return (
+    <>
+      {alert.areas.map((x, i) => (
+        <span key={x}>
+          {i > 0 && ', '}
+          {nameOf(x)}
+          {notes[x] && <span className="area-note"> ({notes[x]})</span>}
+        </span>
+      ))}
+      {alert.unassigned.length > 0 && (
+        <>
+          {' · bez przypisania: '}
+          {alert.unassigned.map((u) => (notes[u] ? `${u} (${notes[u]})` : u)).join(', ')}
+        </>
+      )}
+    </>
+  );
+}
+
+export function AlertCard({ card, ctx }: { card: AreaCard; ctx: CardContext }) {
+  const a = card.alert;
+  const src = ctx.sourceOf(a.source);
+  const health = ctx.snap.sources.find((x) => x.id === a.source);
+  const v = validityText(a);
+  const stateText = a.state === 'active' && !card.coversNow ? 'Nie obejmuje już obszaru' : stateLabel(a);
+  const title = a.title ?? `Komunikat ${a.event}`;
+  const lastRev = card.history.at(-1)?.revision;
+
+  return (
+    <article className={`card card--${src.category}${card.coversNow ? '' : ' is-inactive'}`} aria-label={title}>
+      <div className="card__band">
+        <span className="state">{stateText}</span>
+        <span className="card__source">{src.name}</span>
+        <span className="card__rev">wersja {a.revision}</span>
+      </div>
+      <div className="card__body">
+        <h2 className="card__title">{title}</h2>
+        <p className="card__text">{a.text}</p>
+        <dl className="facts">
+          <dt>Obszar</dt>
+          <dd>
+            <AreaList alert={a} nameOf={ctx.nameOf} />
+          </dd>
+          <dt>Od</dt>
+          <dd>{v.from}</dd>
+          <dt>Do</dt>
+          <dd className={v.missingEnd ? 'missing' : ''}>{v.until}</dd>
+          <dt>Stopień</dt>
+          <dd>
+            {a.level ? `${a.level} w skali wydawcy` : 'Wydawca nie podał stopnia'}
+            {a.probability ? ` · prawdopodobieństwo ${a.probability}%` : ''}
+          </dd>
+          <dt>Wydawca</dt>
+          <dd>
+            {src.publisher}
+            {a.issued_by ? ` · ${a.issued_by}` : ''}
+          </dd>
+          {a.comment && (
+            <>
+              <dt>Komentarz</dt>
+              <dd>{a.comment}</dd>
+            </>
+          )}
+          <dt>Opublikowano</dt>
+          <dd>{formatDateTime(a.issued_at)}</dd>
+        </dl>
+        <div className="history">
+          <h4>Zmiany{ctx.countySelected && !card.regional ? ' dla tego obszaru' : ''}</h4>
+          <ol>
+            {card.history.map((h) => (
+              <li key={h.revision} className={h.revision === lastRev ? 'is-current' : ''}>
+                <time dateTime={h.time}>{formatTime(h.time)}</time>
+                <span>
+                  {describeRevision(h, ctx.nameOf, h.revision === a.history[0].revision)}
+                  <TextDiffSlot alert={a} entry={h} />
+                </span>
+              </li>
+            ))}
+          </ol>
+        </div>
+        {health && health.state === 'current' ? (
+          <p className="card__health">
+            <span className="dot" />
+            Źródło sprawdzone {formatTime(health.last_success!)}
+          </p>
+        ) : health ? (
+          <p className="card__health card__health--warn">{sourceHealthText(health, src, ctx.healthNow)}. To ostatni poprawny stan.</p>
+        ) : null}
+        <div className="card__links">
+          <a href={src.url} target="_blank" rel="noopener">
+            Oryginał u wydawcy ↗
+          </a>
+        </div>
+      </div>
+    </article>
+  );
+}

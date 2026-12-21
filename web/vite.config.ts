@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { cloudflare } from '@cloudflare/vite-plugin';
+import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 
 /**
@@ -28,7 +29,7 @@ const localImgw = (): Plugin => ({
 export default defineConfig(({ command, isPreview }) => ({
   // The Cloudflare plugin builds the Worker for `cf deploy`, and `vite preview`
   // runs that build in the Workers runtime. The dev server stays plain Vite.
-  plugins: command === 'build' || isPreview ? [cloudflare()] : [localImgw()],
+  plugins: [react(), ...(command === 'build' || isPreview ? [cloudflare()] : [localImgw()])],
   server: { host: '127.0.0.1', port: 5173, strictPort: true },
   preview: { host: '127.0.0.1', port: 4173 },
 }));
