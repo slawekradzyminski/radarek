@@ -206,3 +206,94 @@ fn state_from_a_newer_build_is_still_readable() {
     let state: FeedState = serde_json::from_value(json).unwrap();
     assert_eq!(page(&state, EVENING).snapshots[0].alerts.len(), 1);
 }
+
+/// The Lubań notice of the first example, changed by `edit`, alone in a list.
+fn edited(edit: impl Fn(&mut serde_json::Value)) -> Fetch {
+    let mut n = json("01-dwa-powiadomienia.json")[1].clone();
+    edit(&mut n);
+    Fetch::Body(serde_json::json!([n]).to_string())
+}
+
+#[test]
+fn a_notice_with_impossible_times_fails_only_its_source() {
+    let impossible: [fn(&mut serde_json::Value); 3] = [
+        // Measured three days after the publication.
+        |n| n["timestampValue"] = (n["timestampValue"].as_i64().unwrap() + 4 * DAY_MS).into(),
+        |n| n["duration"] = 4_000_000_000u32.into(),
+        |n| n["timestampCreated"] = 8_200_000_000_000_000i64.into(),
+    ];
+    for edit in impossible {
+        let mut state = FeedState::default();
+        state.apply(t(EVENING), Fetch::Body("[]".into()));
+        let out = gios::apply(&mut state, t(EVENING), edited(edit));
+        assert!(out.rejected.is_some_and(|e| e.starts_with("invalid_response") || e.starts_with("future_publication")));
+        assert_eq!(page(&state, EVENING).snapshots.last().unwrap().sources[0].state, SourceState::Current);
+    }
+}
+
+#[test]
+fn two_levels_for_one_day_leave_only_the_higher_one_as_the_newest() {
+    let mut list = json("01-dwa-powiadomienia.json");
+    let mut alarm = list[1].clone();
+    alarm["id"] = 9011.into();
+    alarm["standard"]["standardType"] = "Poziom alarmowy".into();
+    list.as_array_mut().unwrap().push(alarm);
+    let mut state = FeedState::default();
+    gios::apply(&mut state, t(EVENING), Fetch::Body(list.to_string()));
+    let data = page(&state, EVENING);
+    let state_of = |id: &str| data.snapshots[0].alerts.iter().find(|a| a.event == id).unwrap().state;
+    assert_eq!((state_of("9002"), state_of("9011")), (AlertState::Expired, AlertState::Active));
+}
+
+#[test]
+fn a_replacement_stamped_ahead_of_our_clock_counts_from_the_check() {
+    let mut list = json("01-dwa-powiadomienia.json");
+    let mut newer = list[1].clone();
+    let at = t("2026-12-22T05:00:00Z");
+    newer["id"] = 9012.into();
+    newer["timestampValue"] = (newer["timestampValue"].as_i64().unwrap() + DAY_MS).into();
+    newer["timestampCreated"] = (at.timestamp_millis() + 600_000).into();
+    list.as_array_mut().unwrap().push(newer);
+    let mut state = FeedState::default();
+    gios::apply(&mut state, at, Fetch::Body(list.to_string()));
+    let data = page(&state, "2026-12-22T05:00:00Z");
+    let old = data.snapshots[0].alerts.iter().find(|a| a.event == "9002").unwrap();
+    assert_eq!((old.state, old.valid_until), (AlertState::Expired, Some(at)));
+}
+
+#[test]
+fn a_refreshed_station_index_is_not_a_new_version() {
+    let mut state = FeedState::default();
+    gios::apply(&mut state, t("2026-12-21T19:00:00Z"), body("01-dwa-powiadomienia.json"));
+    for r in &mut state.revisions {
+        r.areas = vec!["0201".into()];
+        r.measurement.as_mut().unwrap().station = Some("Dawna nazwa".into());
+    }
+    let out = gios::apply(&mut state, t(EVENING), body("01-dwa-powiadomienia.json"));
+    assert_eq!((out.updated.len(), out.unchanged), (0, 2));
+}
+
+#[test]
+fn an_earlier_snapshot_loses_a_source_this_build_does_not_know() {
+    use radarek_importer::live_view::view_keeping;
+    let first = "2026-12-21T19:00:00Z";
+    let mut state = FeedState::default();
+    gios::apply(&mut state, t(first), body("01-dwa-powiadomienia.json"));
+    let mut newer = view_keeping(&state, boundaries(), t(first), None).unwrap();
+    let snap = &mut newer["snapshots"][0];
+    let (mut source, mut alert) = (snap["sources"][0].clone(), snap["alerts"][0].clone());
+    source["id"] = "added-later".into();
+    alert["source"] = "added-later".into();
+    alert["key"] = "added-later/1".into();
+    snap["sources"].as_array_mut().unwrap().push(source);
+    snap["alerts"].as_array_mut().unwrap().push(alert);
+    snap["by_area"]["0210"]
+        .as_array_mut()
+        .unwrap()
+        .push(serde_json::json!({"key": "added-later/1", "covers_now": true, "revisions": [1]}));
+    gios::apply(&mut state, t(EVENING), body("01-dwa-powiadomienia.json"));
+    let out = view_keeping(&state, boundaries(), t(EVENING), Some(&newer)).unwrap();
+    assert_eq!(out["snapshots"][0]["at"], newer["snapshots"][0]["at"]);
+    assert!(!out["snapshots"].to_string().contains("added-later"));
+    assert_eq!(out["snapshots"][0]["alerts"].as_array().unwrap().len(), 2);
+}

@@ -52,7 +52,7 @@ export function Attribution({ sources }: { sources: Source[] }) {
                 API GIOŚ
               </a>
               . Stację łączymy z powiatem według spisu stacji GIOŚ i zaznaczamy ją na mapie, bez kolorowania powiatu. GIOŚ nie podaje końca
-              powiadomienia, więc stosujemy własną zasadę: pokazujemy je jako najnowsze przez 25 godzin od publikacji, ale nie dłużej niż 48 godzin po pomiarze.
+              powiadomienia, więc stosujemy własną zasadę: pokazujemy je jako najnowsze do następnego powiadomienia tej stacji o tym samym zanieczyszczeniu, najwyżej 27 godzin od publikacji i 48 godzin po pomiarze.
             </li>
           )}
           <li>IMGW nie numeruje wersji. Nową wersję zapisujemy, gdy zmieni się treść, stopień, termin lub obszar. Historia zmian to nasze porównanie kolejnych odczytów, a „Pokaż zmiany w treści” zaznacza słowa dodane i usunięte, bez interpretacji.</li>

@@ -65,6 +65,7 @@ fn field_changes(a: &EventRevision, b: &EventRevision) -> Vec<FieldChange> {
             ("valid_from", time(r.valid_from)),
             // For a measurement this is our display rule, not the issuer's.
             ("valid_until", time(r.valid_until.filter(|_| measured.is_none()))),
+            ("hours", measured.and_then(|m| m.hours).map(|h| h.to_string())),
             ("value", measured.and_then(|m| m.value).map(|v| v.to_string())),
             ("comment", r.comment.clone()),
             ("issued_by", r.issued_by.clone()),
@@ -75,23 +76,32 @@ fn field_changes(a: &EventRevision, b: &EventRevision) -> Vec<FieldChange> {
     fields(a).into_iter().zip(fields(b)).filter_map(changed).collect()
 }
 
-/// A station's notice stops being its newest once a later measurement of the
-/// same pollutant is published, so it is never listed twice as the newest.
-fn end_superseded(alerts: &mut [Alert]) {
-    let newer: Vec<(i64, String, DateTime<Utc>, DateTime<Utc>)> = alerts
+/// Which of two notices of one station and pollutant is the newest: the later
+/// measured period, then the higher level, then the later publication.
+fn newness(a: &Alert, m: &Measurement) -> (DateTime<Utc>, bool, DateTime<Utc>, String) {
+    (m.from, m.threshold.to_lowercase().contains("alarmow"), a.issued_at, a.event.clone())
+}
+
+/// Only the newest notice of a station and pollutant stays the newest, so one
+/// station is never listed or counted twice. The others end when it came.
+fn end_superseded(alerts: &mut [Alert], at: DateTime<Utc>) {
+    let listed: Vec<_> = alerts
         .iter()
         .filter(|a| a.state != AlertState::Withdrawn)
-        .filter_map(|a| a.measurement.as_ref().map(|m| (m.station_id, m.pollutant.clone(), m.from, a.issued_at)))
+        .filter_map(|a| a.measurement.as_ref().map(|m| (m.station_id, m.pollutant.clone(), newness(a, m))))
         .collect();
     for a in alerts.iter_mut().filter(|a| a.state == AlertState::Active) {
         let Some(m) = &a.measurement else { continue };
-        let replaced = newer
+        let own = newness(a, m);
+        let replaced = listed
             .iter()
-            .filter(|(id, p, from, _)| *id == m.station_id && *p == m.pollutant && *from > m.from)
-            .map(|(.., published)| *published)
+            .filter(|(id, pollutant, other)| *id == m.station_id && *pollutant == m.pollutant && *other > own)
+            .map(|(.., (_, _, published, _))| *published)
             .min();
         if let Some(t) = replaced {
-            // The page ages alerts by this end too, so it must agree.
+            // The page ages alerts by this end too, so it must agree. A publication
+            // stamped slightly ahead of our clock counts from this check.
+            let t = t.min(at);
             a.valid_until = Some(a.valid_until.map_or(t, |u| u.min(t)));
             a.state = AlertState::Expired;
         }
@@ -327,7 +337,7 @@ pub fn snapshot(
         });
     }
 
-    end_superseded(&mut alerts);
+    end_superseded(&mut alerts, at);
     let active: BTreeSet<&str> =
         alerts.iter().filter(|a| a.state == AlertState::Active).map(|a| a.key.as_str()).collect();
     for aa in by_area.values_mut().flatten() {

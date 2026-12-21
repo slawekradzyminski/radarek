@@ -1,6 +1,17 @@
 import { isCounty, type AreaCard } from '../model/alerts';
 import { formatDateTime, formatShortDay, formatTime, plural, spansDays } from '../model/format';
-import { describeRevision, MANY_AREAS, measuredText, revisionMoment, sourceHealthText, stateLabel, validityText } from '../model/wording';
+import {
+  MANY_AREAS,
+  describeRevision,
+  hasProblem,
+  isOpenEnded,
+  measuredText,
+  publishedAt,
+  revisionMoment,
+  sourceHealthText,
+  stateLabel,
+  validityText,
+} from '../model/wording';
 import { TextDiff as TextDiffSlot } from './TextDiff';
 import type { Alert, Snapshot, Source } from '../types';
 
@@ -81,7 +92,7 @@ function History({ card, ctx }: { card: AreaCard; ctx: CardContext }) {
               {formatTime(at)}
             </time>
             <span>
-              {describeRevision(h, ctx.nameOf, h.revision === a.history[0].revision)}
+              {describeRevision(h, ctx.nameOf, h.revision === a.history[0].revision, isOpenEnded(a))}
               {seen && <span className="history__seen"> (godzina naszego odczytu)</span>}
               <TextDiffSlot alert={a} entry={h} />
             </span>
@@ -152,19 +163,20 @@ export function AlertCard({ card, ctx }: { card: AreaCard; ctx: CardContext }) {
             </>
           )}
           <dt>Opublikowano</dt>
-          <dd>{formatDateTime(a.issued_at)}</dd>
+          <dd>{formatDateTime(publishedAt(a))}</dd>
         </dl>
         {a.measurement && text}
         {/* One version of a measurement has no changes to tell. */}
         {!(a.measurement && card.history.length === 1) && <History card={card} ctx={ctx} />}
-        {health && health.state === 'current' ? (
+        {health && !hasProblem(health) && (
           <p className="card__health">
             <span className="dot" />
             Źródło sprawdzone {formatTime(health.last_success!)}
           </p>
-        ) : health ? (
+        )}
+        {health && hasProblem(health) && (
           <p className="card__health card__health--warn">{sourceHealthText(health, src, ctx.healthNow)}. To ostatni poprawny stan.</p>
-        ) : null}
+        )}
         <div className="card__links">
           <a href={src.url} target="_blank" rel="noopener">
             Oryginał u wydawcy ↗

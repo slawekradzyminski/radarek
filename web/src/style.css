@@ -117,8 +117,9 @@ a { color: var(--focus); }
   border: 1px solid #d4dce4; background: var(--sea);
 }
 #map { position: absolute; inset: 0; background: var(--sea); font: inherit; }
-.leaflet-container :focus { outline: none; }
-.leaflet-interactive:focus-visible { outline: none; }
+/* Counties are clicked, not tabbed to; the zoom buttons and links keep the focus ring. */
+.leaflet-container path:focus { outline: none; }
+.leaflet-container a:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
 .leaflet-control-zoom { border: 1px solid var(--line) !important; border-radius: 10px !important; overflow: hidden; box-shadow: 0 2px 8px rgba(15, 23, 42, .08) !important; }
 .leaflet-control-zoom a { width: 40px !important; height: 40px !important; line-height: 40px !important; font-size: 20px !important; color: var(--ink) !important; }
 .leaflet-control-attribution { font-size: 11px; background: rgba(255, 255, 255, .85) !important; border-radius: 6px 0 0 0; }
@@ -300,7 +301,7 @@ a { color: var(--focus); }
   .chip { height: 34px; font-size: 13px; padding: 0 12px; }
   .map-frame { border-radius: 0; border: 0; position: absolute; inset: 51px 0 0 0; }
   .legend { top: 10px; left: 10px; max-width: 220px; }
-  .banner { position: absolute; bottom: calc(var(--peek) + 92px); left: 10px; right: 10px; box-shadow: 0 4px 16px rgba(15, 23, 42, .16); }
+  .banner { position: absolute; bottom: calc(var(--peek) + var(--clock, 84px) + 16px); left: 10px; right: 10px; box-shadow: 0 4px 16px rgba(15, 23, 42, .16); }
   .clock { left: 8px; right: 8px; bottom: calc(var(--peek) + 8px); padding: 8px; gap: 6px 10px; }
   .clock__label { font-size: 12px; flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 2px 6px; align-items: baseline; white-space: normal; }
   .clock__label > * { white-space: nowrap; }

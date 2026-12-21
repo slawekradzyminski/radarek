@@ -23,6 +23,9 @@ export function spansDays(times: string[]): boolean {
   return new Set(times.map((t) => formatDay(t, 'numeric'))).size > 1;
 }
 
+/** Midnight in Poland, where a daily measurement starts. */
+export const isMidnight = (iso: string) => formatTime(iso) === '00:00';
+
 export function formatDateTime(iso: string): string {
   return new Intl.DateTimeFormat('pl-PL', {
     timeZone: TZ,

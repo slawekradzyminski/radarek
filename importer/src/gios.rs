@@ -140,9 +140,13 @@ fn time(ms: i64) -> Result<DateTime<Utc>, String> {
 
 /// Radarek's rule, not the issuer's: a notice is shown for 27 hours after its
 /// publication, but no longer than 48 hours after the measured period.
-fn shown_until(published: DateTime<Utc>, measured_to: DateTime<Utc>) -> DateTime<Utc> {
-    (published + Duration::hours(SHOWN_AFTER_PUBLICATION_HOURS))
-        .min(measured_to + Duration::hours(SHOWN_AFTER_MEASUREMENT_HOURS))
+fn shown_until(h: &Head) -> Result<DateTime<Utc>, String> {
+    let after = |ms: i64, hours: i64| {
+        time(ms)?.checked_add_signed(Duration::hours(hours)).ok_or(format!("time out of range: {ms} + {hours} h"))
+    };
+    let measured = i64::from(h.duration.unwrap_or(0));
+    Ok(after(h.timestamp_created, SHOWN_AFTER_PUBLICATION_HOURS)?
+        .min(after(h.timestamp_value, measured + SHOWN_AFTER_MEASUREMENT_HOURS)?))
 }
 
 /// The issuer's texts, each under a short label, in a fixed order.
@@ -243,8 +247,7 @@ pub fn parse_feed(body: &str, at: DateTime<Utc>) -> Result<Parsed, String> {
             return Err(format!("{}: notice repeated in one response", h.id));
         }
         let err = |e: String| format!("{}: {e}", h.id);
-        let measured_to = time(h.timestamp_value).map_err(err)? + Duration::hours(h.duration.unwrap_or(0).into());
-        let until = shown_until(time(h.timestamp_created).map_err(err)?, measured_to);
+        let until = shown_until(&h).map_err(err)?;
         if !h.active || until <= at {
             continue;
         }

@@ -1,11 +1,5 @@
 import { DEMO } from './config';
 
-export interface ViewState {
-  time: string;
-  selected: string | null;
-  categories: Set<string>;
-}
-
 /** Selection and clock moment from the address, checked against the data. */
 export function readUrl(clock: string[], defaultTime: string, hasArea: (code: string) => boolean) {
   const p = new URLSearchParams(location.search);

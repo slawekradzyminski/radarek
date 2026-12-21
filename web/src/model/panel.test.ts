@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { coverage, stationPins } from './alerts';
 import { airWord, hydroWord } from './format';
-import { describeRevision, measuredText, revisionMoment, sourceHealthText, stateLabel } from './wording';
+import { describeRevision, publishedAt, measuredText, revisionMoment, sourceHealthText, stateLabel } from './wording';
 import type { Alert, HistoryEntry, Snapshot, Source } from '../types';
 import { panelModel, tooltipLines } from './panel';
 
@@ -149,6 +149,24 @@ describe('review 5: what changed and when it was seen', () => {
     expect(revisionMoment(first, undefined)).toEqual({ at: first.time, seen: false });
     expect(revisionMoment(second, first)).toEqual({ at: '2026-12-21T14:00:00Z', seen: true });
     expect(revisionMoment({ ...second, time: '2026-12-21T13:55:00Z' }, first).seen).toBe(false);
+  });
+  it('back on the list or gone from it: the time is that of our check, not of the publication', () => {
+    const issued = entry(1, { time: '2026-12-21T09:05:00Z' });
+    const gone = entry(2, { status: 'withdrawn', time: '2026-12-21T15:40:00Z', observed_at: '2026-12-21T15:40:00Z' });
+    const back = entry(3, { time: '2026-12-21T09:05:00Z', observed_at: '2026-12-21T15:50:00Z' });
+    expect(revisionMoment(gone, issued)).toEqual({ at: '2026-12-21T15:40:00Z', seen: true });
+    expect(revisionMoment(back, gone)).toEqual({ at: '2026-12-21T15:50:00Z', seen: true });
+    const a: Alert = { ...alert('m', 'imgw-meteo', ['1061']), state: 'withdrawn', issued_at: gone.time, history: [issued, gone] };
+    expect(publishedAt(a)).toBe(issued.time);
+  });
+  it('an end given to a warning "until withdrawn" does not read as missing before', () => {
+    const h = entry(2, { change: { added: [], removed: [], status_from: null, text_changed: false, fields: [{ field: 'valid_until', from: null, to: '2026-12-28T11:00:00Z' }] } });
+    expect(describeRevision(h, String, false, true)).toBe('Koniec do odwołania → 28 grudnia 12:00');
+    expect(describeRevision(h, String, false)).toBe('Koniec nie podano → 28 grudnia 12:00');
+  });
+  it('24 hours from another hour than midnight are not called a day', () => {
+    const m = { station_id: 1, station: null, lat: null, lon: null, pollutant: 'O3', value: 1, threshold: '', definition: null, hours: 24 };
+    expect(measuredText({ ...m, from: '2026-07-20T13:00:00Z' })).toBe('20 lipca 15:00, 24 godz.');
   });
   it('a failed newest check is told before the source goes stale', () => {
     const st = { id: 'imgw-meteo', state: 'current' as const, last_check: null, last_success: '2026-12-21T14:00:00Z', last_error: 'http: HTTP 500', alert_count: 0 };

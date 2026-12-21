@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { LIVE } from '../app/config';
 import { isStationAlert } from '../model/alerts';
 import { airWord, alertsWord, appliesWord, formatDay, formatShortDay, formatTime, plural, spansDays } from '../model/format';
@@ -13,6 +13,16 @@ interface Props {
 }
 
 export function Clock({ clock, time, snap, health, onPick }: Props) {
+  const root = useRef<HTMLDivElement>(null);
+  // On phones the banner sits above the clock, whose height depends on its texts.
+  useLayoutEffect(() => {
+    const el = root.current!;
+    const sync = () => document.documentElement.style.setProperty('--clock', `${el.offsetHeight}px`);
+    const ro = new ResizeObserver(sync);
+    ro.observe(el);
+    sync();
+    return () => ro.disconnect();
+  }, []);
   const steps = useRef<(HTMLButtonElement | null)[]>([]);
   // Around midnight the moments fall on two days: each button then names its day.
   const days = spansDays(clock);
@@ -37,7 +47,7 @@ export function Clock({ clock, time, snap, health, onPick }: Props) {
   };
 
   return (
-    <div className="clock" id="clock" role="group" aria-label={LIVE ? 'Sprawdzenia źródeł' : 'Zegar demonstracyjny'}>
+    <div className="clock" id="clock" ref={root} role="group" aria-label={LIVE ? 'Sprawdzenia źródeł' : 'Zegar demonstracyjny'}>
       <div className="clock__label">
         <strong>{LIVE ? snap.sources.some((s) => !s.id.startsWith('imgw')) ? 'Sprawdzenia źródeł' : 'Sprawdzenia IMGW' : 'Zegar demo'}</strong>{' '}
         {/* The day of the moment shown, not of the newest check. */}

@@ -3,7 +3,7 @@ import { LIVE } from '../app/config';
 import { filterName } from '../model/categories';
 import { airWord, hydroWord } from '../model/format';
 import { areaKindLabel } from '../model/search';
-import { hiddenText, sourceHealthText } from '../model/wording';
+import { hasProblem, hiddenText, sourceHealthText } from '../model/wording';
 import type { PanelModel } from '../model/panel';
 import type { AreaInfo, DemoData, Snapshot } from '../types';
 import { AlertCard, type CardContext } from './AlertCard';
@@ -91,7 +91,7 @@ function PanelHead({ model, area, home, onToggleHome, onSelect, onClear, onCopyL
       <>
         <span className="kicker">Cała Polska</span>
         <div className="panel__title-row">
-          <h1>Wybierz powiat</h1>
+          <h1 tabIndex={-1}>Wybierz powiat</h1>
           {home && (
             <button className="btn btn--home" id="go-home" type="button" onClick={(e) => (e.stopPropagation(), onSelect(home.code))}>
               <StarIcon filled />
@@ -109,7 +109,7 @@ function PanelHead({ model, area, home, onToggleHome, onSelect, onClear, onCopyL
         {areaKindLabel(area)} · TERYT {area.teryt}
       </span>
       <div className="panel__title-row">
-        <h1>{area.label}</h1>
+        <h1 tabIndex={-1}>{area.label}</h1>
         {onToggleHome && (
           <button
             className="btn btn--icon"
@@ -136,6 +136,8 @@ function PanelHead({ model, area, home, onToggleHome, onSelect, onClear, onCopyL
   );
 }
 
+const NO_STATION = 'W tym powiecie nie ma stacji GIOŚ z naszego spisu, więc nie wiemy, jakie jest tu powietrze.';
+
 function CardList({ data, snap, model, area, categories, ctx, onShowAll, onShowCountry, onSelect }: Props) {
   const showAll = (
     <button className="btn" type="button" data-show-all onClick={onShowAll}>
@@ -148,6 +150,8 @@ function CardList({ data, snap, model, area, categories, ctx, onShowAll, onShowC
   // No station in the county: no notice then says nothing about its air.
   const measured = data.sources.find((s) => s.category === 'air')?.counties;
   const unmeasured = !!area && !!measured && !measured.includes(area.teryt);
+  const onlyAir = categories.size === 1 && categories.has('air');
+  const airUnread = unread.some((x) => ctx.sourceOf(x.id).category === 'air');
   let body: ReactNode;
   if (model.empty && gap.total) {
     body = (
@@ -160,6 +164,13 @@ function CardList({ data, snap, model, area, categories, ctx, onShowAll, onShowC
       <div className="empty empty--nodata" role="status">
         <strong>Brak alertów w dostępnych danych</strong>
         {unread.map((x) => ctx.sourceOf(x.id).name).join(', ')}: brak aktualnych danych. Brak danych nie oznacza braku zagrożeń.
+      </div>
+    );
+  } else if (model.empty && onlyAir && unmeasured) {
+    body = (
+      <div className="empty">
+        <strong>Brak stacji w tym powiecie</strong>
+        {NO_STATION}
       </div>
     );
   } else if (model.empty) {
@@ -210,8 +221,8 @@ function CardList({ data, snap, model, area, categories, ctx, onShowAll, onShowC
           {model.stationsActive
             ? 'To powiadomienia tylko dla stacji w tym powiecie.'
             : unmeasured
-              ? 'W tym powiecie nie ma stacji GIOŚ z naszego spisu, więc nie wiemy, jakie jest tu powietrze.'
-              : 'Dla stacji w tym powiecie nie ma nowych powiadomień.'}
+              ? !model.empty && NO_STATION
+              : !airUnread && 'Dla stacji w tym powiecie nie ma nowych powiadomień.'}
           <button className="btn" type="button" id="country-air" onClick={() => onShowCountry('air')}>
             Cała Polska: {model.countryAir} {airWord(model.countryAir)}
           </button>
@@ -236,9 +247,18 @@ export function Panel(props: Props) {
   // Another area is another list: start at its top. A refresh keeps the place.
   const scroll = useRef<HTMLDivElement>(null);
   const areaCode = props.area?.teryt;
+  const shown = useRef(areaCode);
   useLayoutEffect(() => {
     scroll.current!.scrollTop = 0;
+    // The button that changed the area is often gone with the old list. Focus
+    // then goes to the new heading instead of the top of the page.
+    if (shown.current !== areaCode && document.activeElement === document.body) {
+      panel.current!.querySelector('h1')!.focus({ preventScroll: true });
+    }
+    shown.current = areaCode;
   }, [areaCode]);
+  // A closed sheet leaves its list below the screen: nothing there may take focus.
+  const hidden = phone && !open;
   return (
     <aside className={`panel${open ? ' is-open' : ''}`} id="panel" aria-label="Alerty dla wybranego obszaru" tabIndex={-1} ref={panel}>
       <button
@@ -264,17 +284,17 @@ export function Panel(props: Props) {
       >
         <PanelHead {...props} />
       </div>
-      <div className="panel__scroll" id="panel-scroll" ref={scroll}>
+      <div className="panel__scroll" id="panel-scroll" ref={scroll} inert={hidden}>
         <CardList {...props} />
         <p className="disclaimer">
           Radarek pokazuje opublikowane ostrzeżenia i nie zastępuje komunikatów służb. Brak danych nie oznacza braku zagrożeń.
         </p>
         {LIVE && <Attribution sources={props.data.sources} />}
       </div>
-      <footer className="panel__foot" id="sources">
+      <footer className="panel__foot" id="sources" inert={hidden}>
         {snap.sources.map((x) => (
           <div key={x.id}>
-            <span className={`dot${x.state === 'current' && !x.last_error ? '' : ' dot--warn'}`} />
+            <span className={`dot${hasProblem(x) ? ' dot--warn' : ''}`} />
             {sourceHealthText(x, ctx.sourceOf(x.id), ctx.healthNow)}
           </div>
         ))}

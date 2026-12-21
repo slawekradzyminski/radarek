@@ -26,7 +26,7 @@ export interface SourceStatus {
 
 /** Both values as published; times are RFC 3339, null is "not given". */
 export interface FieldChange {
-  field: 'title' | 'level' | 'probability' | 'valid_from' | 'valid_until' | 'value' | 'comment' | 'issued_by';
+  field: 'title' | 'level' | 'probability' | 'valid_from' | 'valid_until' | 'value' | 'hours' | 'comment' | 'issued_by';
   from: string | null;
   to: string | null;
 }

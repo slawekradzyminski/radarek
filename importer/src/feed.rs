@@ -6,7 +6,7 @@
 //! disappearance, delayed copies and retention are decided here, the same way
 //! for every source.
 
-use crate::model::{Check, EventRevision, IssuerStatus};
+use crate::model::{Check, EventRevision, IssuerStatus, Measurement};
 use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -85,6 +85,10 @@ fn same_content(a: &EventRevision, b: &EventRevision) -> bool {
         observed_at: None,
         // The end of a measurement is our display rule, not the issuer's text.
         valid_until: r.valid_until.filter(|_| r.measurement.is_none()),
+        // Name, place and county of a station come from our index: a refreshed
+        // index is not a new version. The station's number is compared.
+        areas: if r.measurement.is_some() { vec![] } else { r.areas.clone() },
+        measurement: r.measurement.clone().map(|m| Measurement { station: None, lat: None, lon: None, ..m }),
         ..r.clone()
     };
     strip(a) == strip(b)
@@ -198,7 +202,11 @@ impl FeedState {
             Fetch::Failed(e) => return self.fail(source, at, e),
             Fetch::Body(b) => b,
         };
-        let listed_now = match parse(&body) {
+        let checked = parse(&body).and_then(|list| {
+            list.iter().try_for_each(crate::store::validate_revision)?;
+            Ok(list)
+        });
+        let listed_now = match checked {
             Ok(w) => w,
             Err(e) => return self.fail(source, at, format!("{INVALID_RESPONSE}: {e}")),
         };

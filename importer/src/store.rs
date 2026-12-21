@@ -63,10 +63,16 @@ impl Store {
 }
 
 fn validate(rev: &EventRevision, sources: &BTreeSet<String>) -> Result<(), String> {
-    let id = format!("{}/{} rev {}", rev.source, rev.event, rev.revision);
     if !sources.contains(&rev.source) {
-        return Err(format!("{id}: unknown source"));
+        return Err(format!("{}/{} rev {}: unknown source", rev.source, rev.event, rev.revision));
     }
+    validate_revision(rev)
+}
+
+/// What every revision must satisfy. Live sources are checked before anything
+/// is recorded, so a bad entry fails its own source and never the whole page.
+pub(crate) fn validate_revision(rev: &EventRevision) -> Result<(), String> {
+    let id = format!("{}/{} rev {}", rev.source, rev.event, rev.revision);
     if rev.event.trim().is_empty() {
         return Err(format!("{id}: empty event id"));
     }

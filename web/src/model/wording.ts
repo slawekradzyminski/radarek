@@ -1,9 +1,9 @@
 // What the page says about an alert, its versions and its source.
 
 import { errorText } from './errors';
-import { isCounty, type FilterGap } from './alerts';
+import { isCounty, isRegionalAlert, type FilterGap } from './alerts';
 import { CATEGORY_SHORT } from './categories';
-import { airWord, alertsWord, formatDateTime, formatDay, formatTime, plural } from './format';
+import { airWord, alertsWord, formatDateTime, formatDay, formatTime, isMidnight, plural } from './format';
 import type { Alert, Change, FieldChange, HistoryEntry, Measurement, Source, SourceStatus } from '../types';
 
 /** A longer list folds: 80 counties would push the dates and the level off the screen. */
@@ -11,7 +11,8 @@ export const MANY_AREAS = 12;
 
 /** "doba 20 grudnia 2026" or "20 lipca 15:00, 1 godz."; `short` leaves the year out. */
 export function measuredText(m: Measurement, short = false): string {
-  if (m.hours === 24) return `doba ${short ? formatDay(m.from).replace(/ \d{4}$/, '') : formatDay(m.from)}`;
+  // 24 hours from another hour are not a calendar day.
+  if (m.hours === 24 && isMidnight(m.from)) return `doba ${short ? formatDay(m.from).replace(/ \d{4}$/, '') : formatDay(m.from)}`;
   return `${formatDateTime(m.from)}${m.hours ? `, ${m.hours} godz.` : ''}`;
 }
 
@@ -30,9 +31,9 @@ export function stateLabel(a: Alert): string {
 }
 
 /** "stopień 1 → 3", "koniec 21 grudnia 18:00 → 22 grudnia 06:00". */
-function fieldChangeText({ field, from, to }: FieldChange): string {
-  const pair = (name: string, show: (v: string) => string) => {
-    const side = (v: string | null) => (v === null ? 'nie podano' : show(v));
+function fieldChangeText({ field, from, to }: FieldChange, openEnded: boolean): string {
+  const pair = (name: string, show: (v: string) => string, missing = 'nie podano') => {
+    const side = (v: string | null) => (v === null ? missing : show(v));
     return `${name} ${side(from)} → ${side(to)}`;
   };
   switch (field) {
@@ -43,9 +44,11 @@ function fieldChangeText({ field, from, to }: FieldChange): string {
     case 'valid_from':
       return pair('początek', formatDateTime);
     case 'valid_until':
-      return pair('koniec', formatDateTime);
+      return pair('koniec', formatDateTime, openEnded ? 'do odwołania' : undefined);
     case 'value':
       return pair('stężenie w µg/m³', (v) => Number(v).toLocaleString('pl-PL'));
+    case 'hours':
+      return pair('czas pomiaru', (v) => `${v} godz.`);
     case 'title':
       return pair('nazwa', (v) => `„${v}”`);
     case 'comment':
@@ -60,12 +63,13 @@ function fieldChangeText({ field, from, to }: FieldChange): string {
  * publication time; then the only known moment is our check that saw it.
  */
 export function revisionMoment(h: HistoryEntry, previous: HistoryEntry | undefined): { at: string; seen: boolean } {
-  const seen = !!previous && !!h.observed_at && h.time === previous.time;
+  // Also when it came back to the list, or left it: neither has a time of the issuer.
+  const seen = !!previous && !!h.observed_at && (h.status === 'withdrawn' || h.time <= previous.time);
   return { at: seen ? h.observed_at! : h.time, seen };
 }
 
 /** One line per revision, in words. `names` turns TERYT codes into names. */
-export function describeRevision(h: HistoryEntry, names: (code: string) => string, first: boolean): string {
+export function describeRevision(h: HistoryEntry, names: (code: string) => string, first: boolean, openEnded = false): string {
   if (first || !h.change) return `Wydano dla: ${h.areas.length > MANY_AREAS && h.areas.every(isCounty) ? `${h.areas.length} ${plural(h.areas.length, 'powiatu', 'powiatów', 'powiatów')}` : h.areas.map(names).join(', ')}`;
   const c: Change = h.change;
   if (h.status === 'cancelled') return 'Odwołano';
@@ -75,19 +79,29 @@ export function describeRevision(h: HistoryEntry, names: (code: string) => strin
   if (c.added.length) parts.push(`dodano ${c.added.map(names).join(', ')}`);
   if (c.removed.length) parts.push(`usunięto ${c.removed.map(names).join(', ')}`);
   if (c.notes_changed) parts.push('zmieniono opis zlewni');
-  for (const f of c.fields ?? []) parts.push(fieldChangeText(f));
+  for (const f of c.fields ?? []) parts.push(fieldChangeText(f, openEnded));
   if (c.text_changed) parts.push('zmieniono treść');
   const s = parts.join('; ');
   return s ? s[0].toUpperCase() + s.slice(1) : 'Aktualizacja bez zmian zakresu';
 }
 
+/** IMGW hydro writes 9999-12-31 for a warning in force until withdrawn: no end is then an answer. */
+export const isOpenEnded = (a: Pick<Alert, 'source'>) => isRegionalAlert(a);
+
 export function validityText(a: Alert): { from: string; until: string; missingEnd: boolean } {
   const from = formatDateTime(a.valid_from ?? a.history[0]?.time ?? a.issued_at);
-  // IMGW hydro writes 9999-12-31 for a warning in force until withdrawn.
-  if (!a.valid_until && a.source === 'imgw-hydro') return { from, until: 'Do odwołania', missingEnd: false };
+  if (!a.valid_until && isOpenEnded(a)) return { from, until: 'Do odwołania', missingEnd: false };
   if (!a.valid_until) return { from, until: 'Wydawca nie podał terminu końca', missingEnd: true };
   return { from, until: formatDateTime(a.valid_until), missingEnd: false };
 }
+
+/** When the issuer last published it; a disappearance is our observation, not a publication. */
+export function publishedAt(a: Alert): string {
+  return a.history.findLast((h) => h.status !== 'withdrawn')?.time ?? a.issued_at;
+}
+
+/** The one rule for a warning dot: no current data, or the newest check failed. */
+export const hasProblem = (s: SourceStatus) => s.state !== 'current' || !!s.last_error;
 
 export function sourceHealthText(s: SourceStatus, src: Source, now: Date = new Date()): string {
   if (s.state === 'never') {

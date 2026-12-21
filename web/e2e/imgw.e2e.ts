@@ -517,3 +517,35 @@ test('a warning for many counties folds its list, and far out its "1" does not c
   await expect(page.locator('#cards summary', { hasText: '14 powiatów' })).toHaveCount(1);
   await expect(page.locator('.count-pin--one').first()).toBeHidden();
 });
+
+test.describe('review 6', () => {
+  test('a closed phone sheet keeps the keyboard out of its hidden list', async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'the sheet is a phone layout');
+    await page.goto('/');
+    await expect(page.locator('#panel-scroll')).toHaveAttribute('inert', '');
+    await page.locator('#sheet-toggle').click();
+    await expect(page.locator('#panel-scroll')).not.toHaveAttribute('inert', '');
+  });
+
+  test('going back to the whole country keeps the keyboard in the panel', async ({ page }) => {
+    await page.goto('/?powiat=1263');
+    await page.locator('#clear').focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.panel h1')).toHaveText('Wybierz powiat');
+    await expect(page.locator('.panel h1')).toBeFocused();
+  });
+
+  test('with every source stale the banner does not cover the clock', async ({ page }) => {
+    const data = JSON.parse(fixture('imgw-air'));
+    await page.clock.install({ time: new Date(Date.parse(data.default_time) + 3 * 3_600_000) });
+    await page.unroute('**/data/imgw.json');
+    await page.route('**/data/imgw.json', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) }));
+    await page.goto('/');
+    const banner = page.locator('#banner');
+    await expect(banner).toBeVisible();
+    await expect(async () => {
+      const [b, c] = [(await banner.boundingBox())!, (await page.locator('#clock').boundingBox())!];
+      expect(b.y + b.height <= c.y || c.y + c.height <= b.y).toBe(true);
+    }).toPass();
+  });
+});
