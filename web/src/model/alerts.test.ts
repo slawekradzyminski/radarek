@@ -54,7 +54,7 @@ describe('filter gap', () => {
     const gap = filterGap(at('10:30'), data.sources, '1201', meteo);
     expect(gap).toMatchObject({ total: 1, inForce: 1 });
     expect(hiddenText(gap)).toBe('1 alert RCB');
-    expect(filterName(meteo)).toBe('Meteo');
+    expect(filterName(meteo)).toBe('Pogoda');
   });
 
   it('hides nothing when every kind is shown', () => {

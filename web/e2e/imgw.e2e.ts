@@ -15,7 +15,6 @@ test.beforeEach(async ({ page }) => {
 
 test('IMGW mode names the source, says the data is processed and links to how', async ({ page }) => {
   await page.goto('/?powiat=1263');
-  await expect(page.locator('.demo-badge')).toHaveText('Dane IMGW-PIB');
   await expect(page.getByText('Demo · dane fikcyjne')).toHaveCount(0);
 
   const attribution = page.locator('#attribution');
@@ -246,7 +245,7 @@ test.describe('phase 4: IMGW hydro warnings', () => {
     await page.goto('/?powiat=1061');
     await expect(page.locator('.panel__summary')).toContainText('1 ostrzeżenie hydrologiczne w województwie');
     const regional = page.getByRole('region', { name: 'Ostrzeżenia hydrologiczne dla województw' });
-    await expect(regional.locator('.regional__title')).toHaveText('Województwo łódzkie · ostrzeżenia hydrologiczne');
+    await expect(regional.locator('.regional__title')).toHaveText('Województwo łódzkie · rzeki');
     await expect(regional).toContainText('nie wie, czy ostrzeżenie obejmuje ten powiat');
     const card = regional.locator('article');
     await expect(card).toHaveCount(1);
@@ -259,14 +258,14 @@ test.describe('phase 4: IMGW hydro warnings', () => {
   test('hydro marks whole voivodeships with a count, apart from county alerts', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('.panel__summary')).toContainText('w 3 powiatach, 2 ostrzeżenia hydrologiczne w województwach');
-    await expect(page.locator('#legend-body')).toContainText('nie musi obejmować każdego powiatu');
+    await expect(page.locator('#legend-body')).toContainText('nie muszą obejmować każdego powiatu');
     // lubelskie, podkarpackie, łódzkie, opolskie; a county there gets the pale tint, not an alert colour.
     await expect(page.locator('.map-frame .leaflet-marker-pane .region-pin')).toHaveCount(4);
     await expect(page.locator('.region-pin[data-woj="10"]')).toHaveText('1');
     await expect(page.locator('path.area-1001')).toHaveAttribute('fill', '#DDF1FD');
     await expect(page.locator('path.area-0201')).toHaveAttribute('fill', '#FFFFFF');
     // The Meteo filter takes hydro off the map.
-    await page.getByRole('button', { name: /^Meteo/ }).click();
+    await page.getByRole('button', { name: /^Pogoda/ }).click();
     await expect(page.locator('.region-pin[data-woj]')).toHaveCount(0);
     await expect(page.locator('path.area-1001')).toHaveAttribute('fill', '#FFFFFF');
   });
@@ -279,6 +278,8 @@ test.describe('phase 4: IMGW hydro warnings', () => {
     // On a phone the list is in a sheet that opens first.
     const toggle = page.locator('#sheet-toggle');
     if ((await toggle.isVisible()) && (await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+    await card.locator('.card__head').click();
+    await card.getByText('Szczegóły i zmiany').click();
     await card.getByText('Pokaż zmiany w treści').click();
     const diff = card.locator('.diff p').first();
     await expect(diff.locator('ins').first()).toContainText('dalszy');
@@ -291,51 +292,72 @@ test.describe('phase 4: IMGW hydro warnings', () => {
     await page.goto('/');
     await expect(page.locator('#coverage')).toContainText('ostrzeżenia hydrologiczne IMGW-PIB dla województw i zlewni rzek');
     await expect(page.locator('#coverage')).toContainText('Komunikaty Alert RCB nie są jeszcze podłączone');
-    await expect(page.locator('.processing')).toContainText('meteorologicznych i hydrologicznych');
-    await expect(page.locator('.processing')).toContainText('jednym z 16 województw PRG');
+    await expect(page.locator('#attribution')).toContainText('meteorologicznych i hydrologicznych');
+    await expect(page.locator('#attribution')).toContainText('jednym z 16 województw PRG');
   });
 
-  test('review 4: the Hydro filter opens every hydro warning, grouped by voivodeship', async ({ page, isMobile }) => {
+  test('review 4: the Hydro filter opens every hydro warning, in the panel', async ({ page, isMobile }) => {
     await page.goto('/');
-    await page.getByRole('button', { name: /^Hydro: 2/ }).click();
+    await page.getByRole('button', { name: /^Rzeki: 2/ }).click();
     const regional = page.getByRole('region', { name: 'Ostrzeżenia hydrologiczne dla województw' });
     await expect(regional).toBeInViewport();
-    await expect(regional.locator('.regional__title')).toHaveText('Ostrzeżenia hydrologiczne · 2');
-    await expect(regional.getByRole('group', { name: 'Województwa lubelskie i podkarpackie' }).locator('article')).toContainText('Wezbranie');
-    await expect(regional.getByRole('group', { name: 'Województwa łódzkie i opolskie' }).locator('article')).toContainText('Susza');
+    await expect(regional.locator('.regional__title')).toHaveText('Rzeki · 2');
+    await expect(regional.locator('article', { hasText: 'Wezbranie' })).toContainText('lubelskie, podkarpackie');
+    await expect(regional.locator('article', { hasText: 'Susza' })).toContainText('łódzkie, opolskie');
     // On a phone the list is a sheet: the filter opens it.
     if (isMobile) await expect(page.locator('#panel')).toHaveClass(/is-open/);
   });
 
+  test('warnings of one name are one row that opens to their basins', async ({ page, isMobile }) => {
+    const data = JSON.parse(fixture('imgw-hydro'));
+    const snap = data.snapshots.at(-1);
+    data.areas['14'] = { label: 'województwo mazowieckie' };
+    const drought = snap.alerts.find((a: { title: string }) => a.title === 'Susza hydrologiczna');
+    snap.alerts.push({ ...drought, key: 'imgw-hydro/second', event: 'second', areas: ['14'], area_notes: { '14': 'mazowieckie, zlewnia rzeki Z (fikcyjna), susza hydrologiczna' } });
+    await page.unroute('**/data/imgw.json');
+    await page.route('**/data/imgw.json', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) }));
+    await page.goto('/');
+    if (isMobile) await page.locator('#sheet-toggle').click();
+    const group = page.getByRole('group', { name: 'Susza hydrologiczna' });
+    await expect(group).toContainText('2 ostrzeżenia w 3 województwach');
+    await expect(group.locator('article')).toHaveCount(2);
+    await expect(group.locator('article').first()).toBeHidden();
+    await group.locator('.card__head').first().click();
+    await expect(group.locator('article').last()).toContainText('Zlewnia rzeki Z (fikcyjna)');
+    // The issuer's own words are one more tap away.
+    await group.locator('article .card__head').last().click();
+    await expect(group.locator('article').last().locator('.card__text')).toBeVisible();
+  });
+
   test('the Hydro filter with a county that has none leads to the country list', async ({ page, isMobile }) => {
     await page.goto('/?powiat=0264');
-    const chip = page.getByRole('button', { name: /^Hydro: 2/ });
+    const chip = page.getByRole('button', { name: /^Rzeki: 2/ });
     // Fully on screen without scrolling the row, also on a phone.
     await expect(chip).toBeInViewport({ ratio: 1 });
     await chip.click();
     if (isMobile) await expect(page.locator('#panel')).toHaveClass(/is-open/);
     await expect(page.locator('#cards')).toContainText('W tym województwie nie ma ostrzeżeń hydrologicznych');
     await page.getByRole('button', { name: 'Cała Polska: 2 ostrzeżenia hydrologiczne' }).click();
-    await expect(page.locator('.regional__title')).toHaveText('Ostrzeżenia hydrologiczne · 2');
+    await expect(page.locator('.regional__title')).toHaveText('Rzeki · 2');
     await expect(page.locator('.regional__title')).toBeInViewport();
     await expect(page).not.toHaveURL(/powiat/);
   });
 
   test('review 4.1: from Meteo, one click on Hydro shows only hydro', async ({ page }) => {
     await page.goto('/');
-    await page.getByRole('button', { name: /^Meteo/ }).click();
-    await page.getByRole('button', { name: /^Hydro/ }).click({ force: true });
-    await expect(page.getByRole('button', { name: /^Hydro/ })).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByRole('button', { name: /^Meteo/ })).toHaveAttribute('aria-pressed', 'false');
+    await page.getByRole('button', { name: /^Pogoda/ }).click();
+    await page.getByRole('button', { name: /^Rzeki/ }).click({ force: true });
+    await expect(page.getByRole('button', { name: /^Rzeki/ })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('button', { name: /^Pogoda/ })).toHaveAttribute('aria-pressed', 'false');
   });
 
   test('review 4.1: Hydro with a county shows its list; another county starts at the top', async ({ page, isMobile }) => {
     await page.goto('/?powiat=1001');
-    await page.getByRole('button', { name: /^Hydro/ }).click();
+    await page.getByRole('button', { name: /^Rzeki/ }).click();
     await expect(page.locator('.regional__title')).toBeInViewport();
     if (isMobile) return void (await expect(page.locator('#sheet-toggle')).toHaveAttribute('aria-expanded', 'true'));
     await page.locator('#clear').click();
-    await expect(page.locator('.regional__title')).toHaveText('Ostrzeżenia hydrologiczne · 2');
+    await expect(page.locator('.regional__title')).toHaveText('Rzeki · 2');
     const scroll = page.locator('#panel-scroll');
     await scroll.evaluate((el) => (el.scrollTop = el.scrollHeight));
     expect(await scroll.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
@@ -355,7 +377,7 @@ test.describe('phase 4: IMGW hydro warnings', () => {
     await expect(tip).toContainText('Brak alertów dla powiatu w podłączonych źródłach');
     await expect(tip).toContainText('1 ostrzeżenie hydrologiczne w województwie (lista w panelu)');
     // Hydro hidden by the filter: no claim about it either way.
-    await page.getByRole('button', { name: /^Meteo/ }).click();
+    await page.getByRole('button', { name: /^Pogoda/ }).click();
     await expect(tip).toHaveCount(0);
     await page.locator('.area-1001').hover({ force: true });
     await expect(tip).toHaveCount(1);
@@ -370,11 +392,11 @@ test.describe('phase 4: IMGW hydro warnings', () => {
       route.fulfill({ contentType: 'application/json', body: ++calls === 1 ? view : fixture('imgw-hydro') }),
     );
     await page.goto('/?powiat=1001');
-    await expect(page.getByRole('button', { name: /Hydro · niepodłączone/ })).toBeDisabled();
+    await expect(page.getByRole('button', { name: /Rzeki · niepodłączone/ })).toBeDisabled();
     // With one source, clicking it is "all kinds"; that choice must cover a new source.
-    await page.getByRole('button', { name: /^Meteo/ }).click();
+    await page.getByRole('button', { name: /^Pogoda/ }).click();
     await page.clock.fastForward('06:00');
-    await expect(page.getByRole('button', { name: /^Hydro: 2/ })).toBeEnabled();
+    await expect(page.getByRole('button', { name: /^Rzeki: 2/ })).toBeEnabled();
     await expect(page.locator('.panel__summary')).toContainText('1 ostrzeżenie hydrologiczne w województwie');
     await expect(page.getByRole('region', { name: 'Ostrzeżenia hydrologiczne dla województw' })).toBeVisible();
   });
@@ -394,14 +416,14 @@ test.describe('phase 4: IMGW hydro warnings', () => {
     await page.unroute('**/data/imgw.json');
     await page.route('**/data/imgw.json', (route) => route.fulfill({ contentType: 'application/json', body: files[Math.min(calls++, 2)] }));
     await page.goto('/');
-    await page.getByRole('button', { name: /^Meteo/ }).click();
+    await page.getByRole('button', { name: /^Pogoda/ }).click();
     await page.locator('.clock button').first().click();
     await expect(page).toHaveURL(/czas=/);
     await page.clock.fastForward('06:00');
-    await expect(page.getByRole('button', { name: /Hydro · niepodłączone/ })).toBeDisabled();
+    await expect(page.getByRole('button', { name: /Rzeki · niepodłączone/ })).toBeDisabled();
     await page.clock.fastForward('06:00');
-    await expect(page.getByRole('button', { name: /^Hydro: 2/ })).toBeEnabled();
-    await expect(page.getByRole('button', { name: /^Meteo/ })).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByRole('button', { name: /^Rzeki: 2/ })).toBeEnabled();
+    await expect(page.getByRole('button', { name: /^Pogoda/ })).toHaveAttribute('aria-pressed', 'false');
     await expect(page).not.toHaveURL(/czas=/);
   });
 
@@ -466,7 +488,6 @@ test.describe('phase 5: GIOŚ air quality notices', () => {
     await expect(page.locator('.count-pin:not(.legend__pin)')).toHaveCount(0);
     await expect(page.locator('#attribution-gios')).toContainText('Źródło danych: GIOŚ - EKOINFONET');
     await expect(page.locator('.leaflet-control-attribution')).toContainText('GIOŚ - EKOINFONET');
-    await expect(page.locator('.demo-badge')).toHaveText('Dane IMGW-PIB i GIOŚ');
     await rows.first().click();
     await expect(page.locator('.panel h1')).toHaveText('powiat kłodzki');
     await expect(page.locator('#air article')).toHaveCount(1);
@@ -492,7 +513,7 @@ test.describe('review 5', () => {
     await page.route('**/data/imgw.json', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) }));
     await page.goto('/');
     const health = page.locator(isMobile ? '#clock-health' : '#health');
-    await expect(health).toContainText('Meteo:');
+    await expect(health).toContainText('Pogoda:');
     await expect(health).toContainText('40 min temu');
     await expect(page.locator('#sources')).toContainText('kolejna próba nieudana');
   });
@@ -514,7 +535,7 @@ test('a warning for many counties folds its list, and far out its "1" does not c
   await page.unroute('**/data/imgw.json');
   await page.route('**/data/imgw.json', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) }));
   await page.goto('/');
-  await expect(page.locator('#cards summary', { hasText: '14 powiatów' })).toHaveCount(1);
+  await expect(page.locator('#cards .facts summary', { hasText: '14 powiatów' })).toHaveCount(1);
   await expect(page.locator('.count-pin--one').first()).toBeHidden();
 });
 
@@ -531,7 +552,7 @@ test.describe('review 6', () => {
     await page.goto('/?powiat=1263');
     await page.locator('#clear').focus();
     await page.keyboard.press('Enter');
-    await expect(page.locator('.panel h1')).toHaveText('Wybierz powiat');
+    await expect(page.locator('.panel h1')).toHaveText('Teraz w Polsce');
     await expect(page.locator('.panel h1')).toBeFocused();
   });
 

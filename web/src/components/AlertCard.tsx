@@ -1,4 +1,5 @@
 import { isCounty, type AreaCard } from '../model/alerts';
+import { badgeText, basinOf, placeText, timeText } from '../model/brief';
 import { formatShortDay, formatTime, plural, spansDays } from '../model/format';
 import {
   MANY_AREAS,
@@ -103,13 +104,31 @@ function History({ card, ctx }: { card: AreaCard; ctx: CardContext }) {
   );
 }
 
-export function AlertCard({ card, ctx }: { card: AreaCard; ctx: CardContext }) {
+interface Props {
+  card: AreaCard;
+  ctx: CardContext;
+  /** In a group of alerts of one name, the river basin tells them apart. */
+  heading?: string;
+}
+
+/**
+ * One alert as a short row: what, where, until when. It opens to the issuer's
+ * text, and that to every field and change. In a selected county the alerts in
+ * force are open from the start.
+ */
+export function AlertCard({ card, ctx, heading }: Props) {
   const a = card.alert;
   const src = ctx.sourceOf(a.source);
   const health = ctx.snap.sources.find((x) => x.id === a.source);
   const v = validityText(a, src);
   const stateText = a.state === 'active' && !card.coversNow && !card.station ? 'Nie obejmuje już obszaru' : stateLabel(a);
   const title = a.title ?? `Komunikat ${a.event}`;
+  const badge = badgeText(a, card.coversNow || !!card.station);
+  const urgent = src.category === 'rcb' && card.coversNow && !card.exercise;
+  const ownCounty = ctx.countySelected && !card.regional && !card.station && !card.exercise;
+  const basin = card.regional ? basinOf(a, ctx.nameOf) : null;
+  // The selected county is known; for the rest the row says where.
+  const place = heading || !ownCounty ? [heading ? null : basin, placeText(a, ctx.nameOf)].filter(Boolean).join(' · ') : null;
 
   const text =
     a.measurement && a.text.length > LONG_TEXT ? (
@@ -122,77 +141,84 @@ export function AlertCard({ card, ctx }: { card: AreaCard; ctx: CardContext }) {
     );
 
   return (
-    <article className={`card card--${src.category}${card.exercise ? ' card--exercise' : ''}${card.coversNow ? '' : ' is-inactive'}`} aria-label={title}>
-      <div className="card__band">
-        <span className="state">{stateText}</span>
-        <span className="card__source">{src.name}</span>
-        <span className="card__rev">wersja {a.revision}</span>
-      </div>
-      <div className="card__body">
-        <h2 className="card__title">{title}</h2>
-        {!a.measurement && text}
-        <dl className="facts">
-          <dt>{a.measurement ? 'Powiat stacji' : 'Obszar'}</dt>
-          <dd>
-            <AreaList alert={a} nameOf={ctx.nameOf} />
-          </dd>
-          {a.measurement ? (
-            <MeasurementFacts alert={a} />
-          ) : (
-            <>
-              <dt>Od</dt>
-              <dd>{v.from}</dd>
-              <dt>Do</dt>
-              <dd className={v.missingEnd ? 'missing' : ''}>{v.until}</dd>
-              {/* RCB alerts have no level at all, so there is nothing missing. */}
-              {src.category !== 'rcb' && (
+    <article
+      className={`card card--${src.category}${card.exercise ? ' card--exercise' : ''}${urgent ? ' card--urgent' : ''}${card.coversNow ? '' : ' is-inactive'}`}
+      aria-label={heading ? `${title}: ${heading}` : title}
+    >
+      <details open={urgent || (ownCounty && card.coversNow)}>
+        <summary className="card__head">
+          <span className="card__swatch" />
+          <span className="card__lines">
+            <span className={`state${badge ? '' : ' visually-hidden'}`}>{badge && a.state === 'upcoming' && !card.exercise ? badge : stateText}</span>
+            <strong className="card__title">{heading ?? title}</strong>
+            {place && <span className="card__line">{place}</span>}
+            {!heading && <span className="card__line">{timeText(a, src, ctx.healthNow)}</span>}
+          </span>
+        </summary>
+        <div className="card__body">
+          {text}
+          {urgent && (
+            <p className="card__warning">
+              Odczytujemy RCB co 10 minut, więc zmiana lub odwołanie może pojawić się tu z opóźnieniem. Kieruj się SMS-em i poleceniami służb.
+            </p>
+          )}
+          {health && hasProblem(health) && (
+            <p className="card__health card__health--warn">{sourceHealthText(health, src, ctx.healthNow)}. To ostatni poprawny stan.</p>
+          )}
+          <p className="card__links">
+            <span className="card__source">{src.name}</span>
+            <a href={a.url ?? src.url} target="_blank" rel="noopener">
+              Oryginał u wydawcy ↗
+            </a>
+          </p>
+          <details className="card__more">
+            <summary>
+              Szczegóły i zmiany · <span className="card__rev">wersja {a.revision}</span>
+            </summary>
+            <dl className="facts">
+              <dt>{a.measurement ? 'Powiat stacji' : 'Obszar'}</dt>
+              <dd>
+                <AreaList alert={a} nameOf={ctx.nameOf} />
+              </dd>
+              {a.measurement ? (
+                <MeasurementFacts alert={a} />
+              ) : (
                 <>
-                  <dt>Stopień</dt>
-                  <dd>
-                    {a.level ? `${a.level} w skali wydawcy` : 'Wydawca nie podał stopnia'}
-                    {a.probability ? ` · prawdopodobieństwo ${a.probability}%` : ''}
-                  </dd>
+                  <dt>Od</dt>
+                  <dd>{v.from}</dd>
+                  <dt>Do</dt>
+                  <dd className={v.missingEnd ? 'missing' : ''}>{v.until}</dd>
+                  {/* RCB alerts have no level at all, so there is nothing missing. */}
+                  {src.category !== 'rcb' && (
+                    <>
+                      <dt>Stopień</dt>
+                      <dd>
+                        {a.level ? `${a.level} w skali wydawcy` : 'Wydawca nie podał stopnia'}
+                        {a.probability ? ` · prawdopodobieństwo ${a.probability}%` : ''}
+                      </dd>
+                    </>
+                  )}
                 </>
               )}
-            </>
-          )}
-          <dt>Wydawca</dt>
-          <dd>
-            {src.publisher}
-            {a.issued_by ? ` · ${a.issued_by}` : ''}
-          </dd>
-          {a.comment && (
-            <>
-              <dt>Komentarz</dt>
-              <dd>{a.comment}</dd>
-            </>
-          )}
-          <dt>Opublikowano</dt>
-          <dd>{publishedAt(a)}</dd>
-        </dl>
-        {a.measurement && text}
-        {/* One version of a measurement has no changes to tell. */}
-        {!(a.measurement && card.history.length === 1) && <History card={card} ctx={ctx} />}
-        {src.category === 'rcb' && card.coversNow && !card.exercise && (
-          <p className="card__warning">
-            Odczytujemy RCB co 10 minut, więc zmiana lub odwołanie może pojawić się tu z opóźnieniem. Kieruj się SMS-em i poleceniami służb.
-          </p>
-        )}
-        {health && !hasProblem(health) && (
-          <p className="card__health">
-            <span className="dot" />
-            Źródło sprawdzone {formatTime(health.last_success!)}
-          </p>
-        )}
-        {health && hasProblem(health) && (
-          <p className="card__health card__health--warn">{sourceHealthText(health, src, ctx.healthNow)}. To ostatni poprawny stan.</p>
-        )}
-        <div className="card__links">
-          <a href={a.url ?? src.url} target="_blank" rel="noopener">
-            Oryginał u wydawcy ↗
-          </a>
+              <dt>Wydawca</dt>
+              <dd>
+                {src.publisher}
+                {a.issued_by ? ` · ${a.issued_by}` : ''}
+              </dd>
+              {a.comment && (
+                <>
+                  <dt>Komentarz</dt>
+                  <dd>{a.comment}</dd>
+                </>
+              )}
+              <dt>Opublikowano</dt>
+              <dd>{publishedAt(a)}</dd>
+            </dl>
+            {/* One version of a measurement has no changes to tell. */}
+            {!(a.measurement && card.history.length === 1) && <History card={card} ctx={ctx} />}
+          </details>
         </div>
-      </div>
+      </details>
     </article>
   );
 }

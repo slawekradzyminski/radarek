@@ -28,11 +28,11 @@ describe('panel model', () => {
     const m = panelModel(snap, [meteo, hydro], null, all);
     expect(m.own.map((c) => c.alert.key)).toEqual(['m']);
     expect(m.regional.map((c) => c.alert.key).sort()).toEqual(['h', 'x']);
-    expect(m.summary).toBe('1 alert obowiązuje w 1 powiecie, 2 ostrzeżenia hydrologiczne w województwach. Kliknij obszar na mapie lub wyszukaj nazwę.');
+    expect(m.summary).toBe('1 alert obowiązuje w 1 powiecie, 2 ostrzeżenia hydrologiczne w województwach');
   });
   it('hydro only: the summary starts with hydro', () => {
     expect(panelModel(snap, [meteo, hydro], null, new Set(['hydro'])).summary).toBe(
-      '2 ostrzeżenia hydrologiczne w województwach (filtr ukrywa 1). Kliknij obszar na mapie lub wyszukaj nazwę.',
+      '2 ostrzeżenia hydrologiczne w województwach (filtr ukrywa 1)',
     );
   });
   it('hydro shown, own meteo hidden: neither text claims "no results"', () => {

@@ -63,13 +63,13 @@ test.describe('review 1, bug 1: filter must not hide an alert silently', () => {
   test('Meteo filter in powiat bocheński says one RCB alert is hidden', async ({ page }) => {
     await open(page, '?powiat=1201');
     await closeSheet(page);
-    await page.getByRole('button', { name: /^Meteo/ }).click();
+    await page.getByRole('button', { name: /^Pogoda/ }).click();
 
     const empty = page.locator('#cards .empty--filter');
-    await expect(empty).toContainText('Brak wyników dla filtra Meteo');
+    await expect(empty).toContainText('Brak wyników dla filtra Pogoda');
     await expect(empty).toContainText('Ukryto 1 alert RCB');
     await expect(page.locator('#cards')).not.toContainText('nie zgłaszają ostrzeżeń');
-    await expect(page.locator('#panel-head')).toContainText('Brak wyników dla filtra Meteo · ukryto 1 alert RCB');
+    await expect(page.locator('#panel-head')).toContainText('Brak wyników dla filtra Pogoda · ukryto 1 alert RCB');
 
     await openSheet(page);
     await page.getByRole('button', { name: 'Pokaż wszystkie rodzaje' }).click();
@@ -80,7 +80,7 @@ test.describe('review 1, bug 1: filter must not hide an alert silently', () => {
   test('visible cards come with a note when the filter hides others', async ({ page }) => {
     await open(page, '?powiat=1216');
     await closeSheet(page);
-    await page.getByRole('button', { name: /^Meteo/ }).click();
+    await page.getByRole('button', { name: /^Pogoda/ }).click();
     await expect(page.locator('#cards .card')).toHaveCount(1);
     await expect(page.locator('#cards .filter-note')).toContainText('ukrywa 1 alert RCB');
   });
@@ -88,7 +88,7 @@ test.describe('review 1, bug 1: filter must not hide an alert silently', () => {
   test('map tooltip tells about the hidden alert', async ({ page }) => {
     test.skip(isMobile(page), 'hover tooltips are a desktop feature');
     await open(page);
-    await page.getByRole('button', { name: /^Meteo/ }).click();
+    await page.getByRole('button', { name: /^Pogoda/ }).click();
     await page.locator('path.area-1201').hover();
     await expect(page.locator('.area-tip')).toContainText('Brak wyników dla filtra · ukryto 1 alert RCB');
   });
@@ -106,7 +106,7 @@ test.describe('review 1, bug 4: search field follows the selection', () => {
     await page.getByRole('button', { name: 'Wróć do całej Polski' }).click();
     await expect(search).toHaveValue('');
     await expect(page).toHaveURL(/\/\?dane=demo$/);
-    await expect(page.locator('#panel-head h1')).toHaveText('Wybierz powiat');
+    await expect(page.locator('#panel-head h1')).toHaveText('Teraz w Polsce');
 
     await closeSheet(page);
     await page.locator('path.area-1201').click();

@@ -69,7 +69,7 @@ export function panelModel(
       airText,
       exerciseText,
     ].filter(Boolean);
-    const summary = `${parts.join(', ')}${gap.total ? ` (filtr ukrywa ${gap.total})` : ''}. Kliknij obszar na mapie lub wyszukaj nazwę.`;
+    const summary = `${parts.join(', ')}${gap.total ? ` (filtr ukrywa ${gap.total})` : ''}`;
     return { ...base, summary };
   }
 

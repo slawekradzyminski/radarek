@@ -161,11 +161,7 @@ export function App({ initial, geo }: { initial: DemoData; geo: Geo }) {
         <div className="brand">
           <BrandMark />
           <span className="brand__name">Radarek</span>
-          {LIVE ? (
-            <span className="demo-badge demo-badge--live" title={`Ostrzeżenia meteorologiczne i hydrologiczne IMGW-PIB, sprawdzane co 10 minut${available.has('air') ? '. Powiadomienia GIOŚ o jakości powietrza, sprawdzane co 30 minut' : ''}${available.has('rcb') ? '. Alerty RCB, sprawdzane co 10 minut' : ''}`}>
-              {available.has('rcb') ? 'Dane IMGW, GIOŚ i RCB' : `Dane IMGW-PIB${available.has('air') ? ' i GIOŚ' : ''}`}
-            </span>
-          ) : (
+          {DEMO && (
             <span className="demo-badge" title="Wszystkie komunikaty w tej wersji są fikcyjne">
               Demo · dane fikcyjne
             </span>
@@ -201,8 +197,8 @@ export function App({ initial, geo }: { initial: DemoData; geo: Geo }) {
               tooltip={(code) => tooltipLines(snap, data.sources, code, categories)}
               onSelect={(code) => select(code, false)}
             />
-            <Legend sources={data.sources} phone={phone} />
-            <Clock clock={data.clock} time={time} snap={snap} sources={data.sources} health={health} onPick={(t) => setPickedTime(t === data.default_time ? null : t)} />
+            <Legend sources={data.sources} />
+            <Clock clock={data.clock} time={time} sources={data.sources} health={health} onPick={(t) => setPickedTime(t === data.default_time ? null : t)} />
           </div>
         </main>
         <Panel

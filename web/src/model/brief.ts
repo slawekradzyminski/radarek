@@ -1,0 +1,71 @@
+// The two short lines under an alert's title: where and until when. Fixed
+// rules over the issuer's fields; the issuer's own text is always one tap away.
+
+import { isCounty, scopeOf } from './alerts';
+import { formatDateTime, formatDay, formatTime, plural } from './format';
+import { isOpenEnded, measuredText, stateLabel } from './wording';
+import type { Alert, Source } from '../types';
+
+/** More names than this are counted instead. */
+const NAMED = 3;
+
+/** "dziś, 18:00", "jutra, 10:00", "24 grudnia 06:00": after "do" or "od". */
+export function relativeTime(iso: string, now: Date): string {
+  const day = formatDay(iso);
+  if (day === formatDay(now.toISOString())) return `dziś, ${formatTime(iso)}`;
+  const tomorrow = new Date(now.getTime() + 86_400_000);
+  if (day === formatDay(tomorrow.toISOString())) return `jutra, ${formatTime(iso)}`;
+  return formatDateTime(iso);
+}
+
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** "w 1 województwie", "w 4 województwach" */
+export const inVoivodeships = (n: number) => `w ${n} ${n === 1 ? 'województwie' : 'województwach'}`;
+
+/**
+ * The river basin of a hydro warning. IMGW repeats the voivodeship and the
+ * title around it: "pomorskie, Wda od Czarnej Wody, susza hydrologiczna".
+ */
+export function basinOf(a: Alert, nameOf: (code: string) => string): string | null {
+  const title = (a.title ?? '').toLowerCase();
+  const basins = Object.entries(a.area_notes ?? {}).map(([code, note]) => {
+    const voivodeship = nameOf(code).replace(/^województwo /, '').toLowerCase();
+    const parts = note.split(',').map((x) => x.trim());
+    if (parts[0]?.toLowerCase() === voivodeship) parts.shift();
+    if (title && parts.at(-1)?.toLowerCase() === title) parts.pop();
+    return parts.join(', ');
+  });
+  const names = [...new Set(basins.filter(Boolean))];
+  return names.length ? cap(names.join('; ')) : null;
+}
+
+export function placeText(a: Alert, nameOf: (code: string) => string): string {
+  if (a.measurement) return a.measurement.station ?? `stacja nr ${a.measurement.station_id}`;
+  if (!a.areas.length) return 'Obszar podany w treści komunikatu';
+  if (!a.areas.every(isCounty)) return a.areas.map((x) => nameOf(x).replace(/^województwo /, '')).sort((x, y) => x.localeCompare(y, 'pl')).join(', ');
+  const n = a.areas.length;
+  if (n <= NAMED) return a.areas.map(nameOf).join(', ');
+  return `${n} ${plural(n, 'powiat', 'powiaty', 'powiatów')} ${inVoivodeships(new Set(a.areas.map((x) => x.slice(0, 2))).size)}`;
+}
+
+export function timeText(a: Alert, src: Source, now: Date): string {
+  if (a.measurement) {
+    const { value, pollutant } = a.measurement;
+    return `${value === null ? pollutant : `${pollutant} ${value.toLocaleString('pl-PL')} µg/m³`}, ${measuredText(a.measurement, true)}`;
+  }
+  const end = a.valid_until && !a.end_assumed ? `do ${relativeTime(a.valid_until, now)}` : isOpenEnded(src) ? 'do odwołania' : 'wydawca nie podał końca';
+  // Without an end, the start is what tells how fresh it is.
+  const start = a.valid_from && (a.state === 'upcoming' || a.end_assumed) ? `od ${relativeTime(a.valid_from, now)}${a.end_assumed ? ', ' : ' '}` : '';
+  // A hydrological drought has the level "-1", which is a code and not a degree.
+  const level = a.level && Number(a.level) > 0 && scopeOf(src) !== 'station' ? ` · stopień ${a.level}` : '';
+  return cap(`${start}${end}${level}`);
+}
+
+/** What needs saying beside the title; an alert simply in force needs nothing. */
+export function badgeText(a: Alert, coversNow: boolean): string | null {
+  if (a.state === 'active' && !a.measurement && !a.exercise) return coversNow ? null : 'Nie obejmuje już obszaru';
+  if (a.measurement && a.state === 'active') return null;
+  if (a.state === 'upcoming') return a.exercise ? 'Ćwiczenia' : 'Zapowiedź';
+  return stateLabel(a);
+}

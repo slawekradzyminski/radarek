@@ -9,40 +9,43 @@ export function Attribution({ sources }: { sources: Source[] }) {
   const ext = { target: '_blank', rel: 'noopener' };
   return (
     <section className="attribution" id="attribution" aria-label="Źródło danych">
-      <p className="coverage" id="coverage">
-        <strong>Zakres:</strong> ostrzeżenia meteorologiczne IMGW-PIB dla powiatów i miast na prawach powiatu
-        {hydro
-          ? ' oraz ostrzeżenia hydrologiczne IMGW-PIB dla województw i zlewni rzek (na mapie zaznaczone całe województwo, bez wskazania powiatów).'
-          : '. Ostrzeżenia hydrologiczne nie są jeszcze podłączone.'}
-        {rcb
-          ? ' Alerty RCB, w tym o zagrożeniu z powietrza, z ostatnich trzech dni.'
-          : ' Komunikaty Alert RCB nie są jeszcze podłączone.'}
-        {air && ' Do tego powiadomienia GIOŚ o przekroczeniu poziomu informowania lub alarmowego na stacjach pomiarowych. Pożary lasów nie są podłączone.'}
-      </p>
       <p>Źródłem pochodzenia danych jest Instytut Meteorologii i Gospodarki Wodnej – Państwowy Instytut Badawczy.</p>
       <p>Dane Instytutu Meteorologii i Gospodarki Wodnej – Państwowego Instytutu Badawczego zostały przetworzone.</p>
-      {air && (
-        <p id="attribution-gios">
-          Źródło danych: GIOŚ - EKOINFONET (
-          <a href="https://creativecommons.org/licenses/by/4.0/deed.pl" {...ext}>
-            CC BY 4.0
-          </a>
-          ). Pokazujemy wybrane pola najnowszych powiadomień, a dane przetworzyliśmy. Czas pomiaru i publikacji jest na każdej karcie.
+      <details className="processing">
+        <summary>Zakres, źródła i licencje</summary>
+        <p className="coverage" id="coverage">
+          <strong>Zakres:</strong> ostrzeżenia meteorologiczne IMGW-PIB dla powiatów i miast na prawach powiatu
+          {hydro
+            ? ' oraz ostrzeżenia hydrologiczne IMGW-PIB dla województw i zlewni rzek (na mapie zaznaczone całe województwo, bez wskazania powiatów).'
+            : '. Ostrzeżenia hydrologiczne nie są jeszcze podłączone.'}
+          {rcb
+            ? ' Alerty RCB, w tym o zagrożeniu z powietrza, z ostatnich trzech dni.'
+            : ' Komunikaty Alert RCB nie są jeszcze podłączone.'}
+          {air && ' Do tego powiadomienia GIOŚ o przekroczeniu poziomu informowania lub alarmowego na stacjach pomiarowych. Pożary lasów nie są podłączone.'}
         </p>
-      )}
-      {rcb && (
-        <p id="attribution-rcb">
-          Alerty RCB: Rządowe Centrum Bezpieczeństwa,{' '}
-          <a href="https://www.gov.pl/web/rcb/komunikaty" {...ext}>
-            gov.pl
-          </a>{' '}
-          (
-          <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.pl" {...ext}>
-            CC BY-SA 4.0
-          </a>
-          ). Treść komunikatu cytujemy, a obszar i termin odczytaliśmy z tekstu.
-        </p>
-      )}
+        {air && (
+          <p id="attribution-gios">
+            Źródło danych: GIOŚ - EKOINFONET (
+            <a href="https://creativecommons.org/licenses/by/4.0/deed.pl" {...ext}>
+              CC BY 4.0
+            </a>
+            ). Pokazujemy wybrane pola najnowszych powiadomień, a dane przetworzyliśmy. Czas pomiaru i publikacji jest na każdej karcie.
+          </p>
+        )}
+        {rcb && (
+          <p id="attribution-rcb">
+            Alerty RCB: Rządowe Centrum Bezpieczeństwa,{' '}
+            <a href="https://www.gov.pl/web/rcb/komunikaty" {...ext}>
+              gov.pl
+            </a>{' '}
+            (
+            <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.pl" {...ext}>
+              CC BY-SA 4.0
+            </a>
+            ). Treść komunikatu cytujemy, a obszar i termin odczytaliśmy z tekstu.
+          </p>
+        )}
+      </details>
       <details className="processing">
         <summary>Jak przetwarzamy dane</summary>
         <ul>

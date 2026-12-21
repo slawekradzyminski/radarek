@@ -1,21 +1,16 @@
-import { useEffect, useRef } from 'react';
 import { COLORS, REGIONAL_FILL } from '../app/config';
 import { scopeOf } from '../model/alerts';
 import { CATEGORY_LABEL } from '../model/categories';
 import type { Source } from '../types';
 
-export function Legend({ sources, phone }: { sources: Source[]; phone: boolean }) {
-  const ref = useRef<HTMLDetailsElement>(null);
-  // Open on desktop, folded on phones; the person may toggle it afterwards.
-  useEffect(() => {
-    if (ref.current) ref.current.open = !phone;
-  }, [phone]);
+/** Folded: the filter buttons already pair each colour with its name. */
+export function Legend({ sources }: { sources: Source[] }) {
   // Hydro marks whole voivodeships, not counties, so it has its own row.
   const hydro = sources.some((s) => scopeOf(s) === 'voivodeship');
   const coloured = [...new Set(sources.filter((s) => scopeOf(s) === 'county').map((s) => s.category))];
   const air = sources.some((s) => scopeOf(s) === 'station');
   return (
-    <details className="legend" id="legend" ref={ref}>
+    <details className="legend" id="legend">
       <summary>Legenda</summary>
       <div id="legend-body" className="legend__body">
         {coloured.map((c) => (
@@ -40,7 +35,7 @@ export function Legend({ sources, phone }: { sources: Source[]; phone: boolean }
             <span className="region-pin legend__pin" style={{ background: REGIONAL_FILL, color: COLORS.hydro.stroke, borderColor: COLORS.hydro.stroke }}>
               2
             </span>
-            Hydro: ostrzeżenia w województwie
+            Rzeki: ostrzeżenia w województwie
           </div>
         )}
         {air && (
@@ -61,7 +56,7 @@ export function Legend({ sources, phone }: { sources: Source[]; phone: boolean }
         )}
         <p className="legend__note">
           Kolor powiatu oznacza rodzaj, nie stopień. Stopnie podajemy w skali wydawcy.
-          {hydro && ' Hydro dotyczy zlewni rzek, więc nie musi obejmować każdego powiatu w zaznaczonym województwie.'}
+          {hydro && ' Ostrzeżenia o rzekach dotyczą zlewni, więc nie muszą obejmować każdego powiatu w zaznaczonym województwie.'}
         </p>
       </div>
     </details>

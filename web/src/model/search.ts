@@ -12,10 +12,6 @@ export function normalize(s: string): string {
     .trim();
 }
 
-export function areaKindLabel(a: Pick<AreaInfo, 'kind'>): string {
-  return a.kind === 'city' ? 'miasto na prawach powiatu' : 'powiat';
-}
-
 /**
  * Local search over county and city names. Ranks: name starts with the query,
  * then a word in the name starts with it, then substring; cities first on ties

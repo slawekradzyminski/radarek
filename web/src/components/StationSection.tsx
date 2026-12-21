@@ -57,12 +57,13 @@ export function StationSection({ cards, county, ctx, onSelect }: Props) {
   const list = { county, ctx, onSelect };
   return (
     <section className="regional regional--air" id="air" aria-label="Jakość powietrza">
-      <h3 className="regional__title">Jakość powietrza · {current.length}</h3>
-      <p className="regional__note">
+      <h3 className="regional__title">Powietrze · {current.length}</h3>
+      <StationList cards={current} {...list} />
+      <details className="regional__note">
+        <summary>To pomiar z jednej stacji, nie prognoza</summary>
         GIOŚ powiadamia, że stacja zmierzyła przekroczenie, zwykle dla poprzedniej doby. To nie jest bieżący pomiar ani prognoza, a wynik
         jednej stacji nie opisuje {county ? 'całego powiatu' : 'całych powiatów'}. Dane GIOŚ są niezweryfikowane i mogą się zmienić.
-      </p>
-      <StationList cards={current} {...list} />
+      </details>
       {earlier.length > 0 && (
         <details className="card__more station-earlier">
           <summary>Wcześniejsze powiadomienia · {earlier.length}</summary>

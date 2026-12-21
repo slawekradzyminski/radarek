@@ -1,19 +1,17 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { LIVE } from '../app/config';
-import { isExercise, isStationAlert } from '../model/alerts';
-import { airWord, alertsWord, appliesWord, formatDay, formatShortDay, formatTime, plural, spansDays } from '../model/format';
-import type { Snapshot, Source } from '../types';
+import { formatDay, formatShortDay, formatTime, spansDays } from '../model/format';
+import type { Source } from '../types';
 
 interface Props {
   clock: string[];
   time: string;
-  snap: Snapshot;
   sources: Source[];
   health: ReactNode;
   onPick: (time: string) => void;
 }
 
-export function Clock({ clock, time, snap, sources, health, onPick }: Props) {
+export function Clock({ clock, time, sources, health, onPick }: Props) {
   const root = useRef<HTMLDivElement>(null);
   // On phones the banner sits above the clock, whose height depends on its texts.
   useLayoutEffect(() => {
@@ -27,17 +25,6 @@ export function Clock({ clock, time, snap, sources, health, onPick }: Props) {
   const steps = useRef<(HTMLButtonElement | null)[]>([]);
   // Around midnight the moments fall on two days: each button then names its day.
   const days = spansDays(clock);
-  // Measurements are not alerts in force, so they are counted on their own.
-  const alerts = snap.alerts.filter((a) => !isStationAlert(a) && !isExercise(a));
-  const air = snap.alerts.filter((a) => isStationAlert(a) && a.state === 'active').length;
-  const active = alerts.filter((a) => a.state === 'active').length;
-  const upcoming = alerts.filter((a) => a.state === 'upcoming').length;
-  const ended = alerts.length - active - upcoming;
-  const note = [`${active} ${alertsWord(active)} ${appliesWord(active)}`];
-  if (ended) note.push(`${ended} ${plural(ended, 'odwołany lub zakończony', 'odwołane lub zakończone', 'odwołanych lub zakończonych')}`);
-  if (upcoming) note.push(`${upcoming} ${plural(upcoming, 'zaplanowany', 'zaplanowane', 'zaplanowanych')}`);
-  if (air) note.push(`${air} ${airWord(air)}`);
-
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
     const next = clock.indexOf(time) + (e.key === 'ArrowRight' ? 1 : -1);
@@ -77,9 +64,6 @@ export function Clock({ clock, time, snap, sources, health, onPick }: Props) {
             {days ? `${formatShortDay(t)} ${formatTime(t)}` : formatTime(t)}
           </button>
         ))}
-      </div>
-      <div className="clock__note" id="clock-note">
-        {note.join(' · ')}
       </div>
     </div>
   );

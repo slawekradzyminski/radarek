@@ -23,13 +23,13 @@ test.describe('stage 6: the remembered county', () => {
 
     // The whole country stays one click away, and so does the way back.
     await page.locator('#clear').click();
-    await expect(title).toHaveText('Wybierz powiat');
+    await expect(title).toHaveText('Teraz w Polsce');
     await page.locator('#go-home').click();
     await expect(title).toHaveText('Tarnów');
 
     await star.click();
     await page.goto('/');
-    await expect(title).toHaveText('Wybierz powiat');
+    await expect(title).toHaveText('Teraz w Polsce');
     await expect(page.locator('#go-home')).toHaveCount(0);
   });
 

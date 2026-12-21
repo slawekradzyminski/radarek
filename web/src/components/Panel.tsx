@@ -3,7 +3,6 @@ import { LIVE } from '../app/config';
 import { scopeOf } from '../model/alerts';
 import { filterName } from '../model/categories';
 import { airWord, hydroWord, plural } from '../model/format';
-import { areaKindLabel } from '../model/search';
 import { hasProblem, hiddenText, sourceHealthText } from '../model/wording';
 import type { PanelModel } from '../model/panel';
 import type { AreaInfo, DemoData, Snapshot } from '../types';
@@ -91,9 +90,8 @@ function PanelHead({ model, area, home, onToggleHome, onSelect, onClear, onCopyL
   if (!area) {
     return (
       <>
-        <span className="kicker">Cała Polska</span>
         <div className="panel__title-row">
-          <h1 tabIndex={-1}>Wybierz powiat</h1>
+          <h1 tabIndex={-1}>Teraz w Polsce</h1>
           {home && (
             <button className="btn btn--home" id="go-home" type="button" onClick={(e) => (e.stopPropagation(), onSelect(home.code))}>
               <StarIcon filled />
@@ -107,9 +105,6 @@ function PanelHead({ model, area, home, onToggleHome, onSelect, onClear, onCopyL
   }
   return (
     <>
-      <span className="kicker">
-        {areaKindLabel(area)} · TERYT {area.teryt}
-      </span>
       <div className="panel__title-row">
         <h1 tabIndex={-1}>{area.label}</h1>
         {onToggleHome && (
@@ -125,7 +120,7 @@ function PanelHead({ model, area, home, onToggleHome, onSelect, onClear, onCopyL
             <StarIcon filled={isHome} />
           </button>
         )}
-        <button className="btn" id="copy-link" type="button" aria-label={`Kopiuj link do: ${area.label}`} onClick={(e) => (e.stopPropagation(), onCopyLink())}>
+        <button className="btn" id="copy-link" type="button" aria-label={`Kopiuj link do: ${area.label}`} title="Kopiuj link" onClick={(e) => (e.stopPropagation(), onCopyLink())}>
           <LinkIcon />
           <span className="label">Kopiuj link</span>
         </button>
@@ -154,6 +149,7 @@ function CardList({ data, snap, model, area, categories, ctx, onShowAll, onShowC
   const unmeasured = !!area && !!measured && !measured.includes(area.teryt);
   // Alerts whose area our rules did not recognise: a county must not look free of them.
   const unplaced = snap.alerts.filter((a) => a.state === 'active' && !a.areas.length && ctx.sourceOf(a.source).category === 'rcb');
+  const onlyHydro = categories.size === 1 && categories.has('hydro');
   const onlyAir = categories.size === 1 && categories.has('air');
   const airUnread = unread.some((x) => ctx.sourceOf(x.id).category === 'air');
   let body: ReactNode;
@@ -203,6 +199,7 @@ function CardList({ data, snap, model, area, categories, ctx, onShowAll, onShowC
           cards={model.regional}
           county={area?.teryt ?? null}
           voivodeship={area ? (data.areas[area.teryt.slice(0, 2)]?.label ?? null) : null}
+          open={onlyHydro}
           ctx={ctx}
         />
         <StationSection cards={model.stations} county={!!area} ctx={ctx} onSelect={onSelect} />
@@ -272,6 +269,7 @@ export function Panel(props: Props) {
   }, [areaCode]);
   // A closed sheet leaves its list below the screen: nothing there may take focus.
   const hidden = phone && !open;
+  const failing = snap.sources.filter(hasProblem).length;
   return (
     <aside className={`panel${open ? ' is-open' : ''}`} id="panel" aria-label="Alerty dla wybranego obszaru" tabIndex={-1} ref={panel}>
       <button
@@ -305,12 +303,18 @@ export function Panel(props: Props) {
         {LIVE && <Attribution sources={props.data.sources} />}
       </div>
       <footer className="panel__foot" id="sources" inert={hidden}>
-        {snap.sources.map((x) => (
-          <div key={x.id}>
-            <span className={`dot${hasProblem(x) ? ' dot--warn' : ''}`} />
-            {sourceHealthText(x, ctx.sourceOf(x.id), ctx.healthNow)}
-          </div>
-        ))}
+        <details>
+          <summary>
+            <span className={`dot${failing ? ' dot--warn' : ''}`} />
+            {failing ? `Kłopot z odczytem: ${failing} z ${snap.sources.length} źródeł` : 'Wszystkie źródła odczytane'}
+          </summary>
+          {snap.sources.map((x) => (
+            <div key={x.id}>
+              <span className={`dot${hasProblem(x) ? ' dot--warn' : ''}`} />
+              {sourceHealthText(x, ctx.sourceOf(x.id), ctx.healthNow)}
+            </div>
+          ))}
+        </details>
       </footer>
     </aside>
   );
