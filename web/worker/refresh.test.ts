@@ -150,3 +150,27 @@ describe('review 4: the archive follows every source', () => {
     expect(meta).toMatchObject({ new: 1, updated: 1, sources: { 'imgw-meteo': 'http: HTTP 500', 'imgw-hydro': 'ok' } });
   });
 });
+
+describe('phase 5: the GIOŚ list, read at most twice an hour', () => {
+  it('is read only in two of the six cycles of an hour, also after a cycle that saved nothing', async () => {
+    const reads: string[] = [];
+    for (let m = 0; m < 60; m += 10) {
+      const time = new Date(Date.UTC(2026, 11, 21, 18, m, 24));
+      const d: Deps = { ...deps({ error: 'broken' }), readAir: async () => (reads.push(time.toISOString().slice(11, 16)), { body: '[]' }) };
+      await expect(refresh(memory(), d, time)).rejects.toThrow('broken');
+    }
+    expect(reads).toEqual(['18:00', '18:30']);
+  });
+
+  it('passes the list to the adapter and records its result', async () => {
+    const kv = memory();
+    const calls: unknown[] = [];
+    const air = { ...applied, new: ['9002'] };
+    const d: Deps = { ...deps({ ...ok(1), applied_air: air }, calls), readAir: async () => ({ body: '[1]' }) };
+    const out = await refresh(kv, d, new Date('2026-12-21T18:30:24Z'));
+    expect(calls[0]).toMatchObject({ air: { body: '[1]' } });
+    expect(out).toMatchObject({ archived: true, applied_air: air });
+    const entry = [...kv.data].find(([k]) => k.startsWith(ARCHIVE_PREFIX))![1];
+    expect((entry.opts as { metadata: ArchiveMeta }).metadata).toMatchObject({ new: 2, sources: { 'gios-air': 'ok' } });
+  });
+});

@@ -1,5 +1,6 @@
 import { COLORS } from '../app/config';
 import { CATEGORY_LABEL, KNOWN_CATEGORIES, alertsWord } from '../logic';
+import { airWord } from '../model/panel';
 import type { Snapshot, Source } from '../types';
 
 interface Props {
@@ -39,7 +40,7 @@ export function Filters({ snap, sourceOf, available, categories, onChange }: Pro
             className="chip"
             data-cat={cat}
             aria-pressed={on}
-            aria-label={`${CATEGORY_LABEL[cat]}: ${n} ${alertsWord(n)}${on ? ', filtr włączony' : ''}`}
+            aria-label={`${CATEGORY_LABEL[cat]}: ${n} ${cat === 'air' ? airWord(n) : alertsWord(n)}${on ? ', filtr włączony' : ''}`}
             onClick={() => onChange(toggleCategory(categories, available, cat), cat)}
           >
             <span className="chip__swatch" style={{ background: COLORS[cat].fill }} />

@@ -4,7 +4,7 @@
 
 Radarek to niezależny projekt open source. Chcemy, by po wybraniu miejsca na mapie każdy mógł szybko sprawdzić, jakie alerty obowiązują w okolicy, jakiego obszaru dotyczą i do kiedy są ważne.
 
-**Mapa działa na [radarek.pl](https://radarek.pl) z ostrzeżeniami meteorologicznymi i hydrologicznymi IMGW-PIB.** Ostrzeżenia hydrologiczne są wydawane dla zlewni rzek, więc na mapie zaznaczamy całe województwo z ich liczbą, a szczegóły pokazujemy na liście. Alert RCB jest dopiero planowany. Radarek nie zastępuje oficjalnych komunikatów, które publikują m.in. [Rządowe Centrum Bezpieczeństwa](https://www.gov.pl/web/rcb) i [IMGW-PIB](https://meteo.imgw.pl/).
+**Mapa działa na [radarek.pl](https://radarek.pl) z ostrzeżeniami meteorologicznymi i hydrologicznymi IMGW-PIB.** Ostrzeżenia hydrologiczne są wydawane dla zlewni rzek, więc na mapie zaznaczamy całe województwo z ich liczbą, a szczegóły pokazujemy na liście. Mapa zaznacza też stacje GIOŚ, które zmierzyły przekroczenie poziomu informowania lub alarmowego zanieczyszczeń powietrza. Alert RCB jest dopiero planowany. Radarek nie zastępuje oficjalnych komunikatów, które publikują m.in. [Rządowe Centrum Bezpieczeństwa](https://www.gov.pl/web/rcb) i [IMGW-PIB](https://meteo.imgw.pl/).
 
 ## Co znajdziesz na mapie
 
@@ -101,7 +101,7 @@ https://radarek.pl pokazuje [ostrzeżenia meteorologiczne](https://danepubliczne
 
 ### Wdrożenie
 
-Strona to Worker Cloudflare: pliki statyczne z buildu Vite oraz kod z [`web/worker/index.ts`](web/worker/index.ts). Co 10 minut cron wysyła jedno zapytanie do IMGW. Adapter w Rust, skompilowany do WebAssembly ([`wasm/`](wasm/)), przetwarza odpowiedź, a Worker zapisuje stan i plik dla strony w KV. Strona czyta ten plik pod `/data/imgw.json`. Konfiguracja: [`web/cloudflare.config.ts`](web/cloudflare.config.ts). Adresy: radarek.pl, www.radarek.pl i https://radarek-demo.slawomir-radzyminski.workers.dev. Strefa radarek.pl jest w Cloudflare (serwery nazw `adele.ns.cloudflare.com` i `damian.ns.cloudflare.com`). Poczta zostaje w OVH: rekordy MX i SPF są przepisane do strefy ręcznie.
+Strona to Worker Cloudflare: pliki statyczne z buildu Vite oraz kod z [`web/worker/index.ts`](web/worker/index.ts). Co 10 minut cron czyta listy IMGW, a dwa razy na godzinę także listę GIOŚ. Adapter w Rust, skompilowany do WebAssembly ([`wasm/`](wasm/)), przetwarza odpowiedź, a Worker zapisuje stan i plik dla strony w KV. Strona czyta ten plik pod `/data/imgw.json`. Konfiguracja: [`web/cloudflare.config.ts`](web/cloudflare.config.ts). Adresy: radarek.pl, www.radarek.pl i https://radarek-demo.slawomir-radzyminski.workers.dev. Strefa radarek.pl jest w Cloudflare (serwery nazw `adele.ns.cloudflare.com` i `damian.ns.cloudflare.com`). Poczta zostaje w OVH: rekordy MX i SPF są przepisane do strefy ręcznie.
 
 Wdrożenie wymaga `cf auth login` oraz rustup z celem `wasm32-unknown-unknown`:
 
@@ -166,13 +166,31 @@ Zasady adaptera:
 
 Testy na fikcyjnych odpowiedziach w kształcie API są w [`importer/tests/imgw.rs`](importer/tests/imgw.rs) i [`importer/tests/imgw_hydro.rs`](importer/tests/imgw_hydro.rs), a same odpowiedzi w [`examples/imgw/`](examples/imgw/) i [`examples/imgw-hydro/`](examples/imgw-hydro/).
 
+## Jakość powietrza GIOŚ
+
+Źródło danych: GIOŚ - EKOINFONET, licencja [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.pl). Pokazujemy wybrane pola, a dane są przetworzone.
+
+- Worker czyta [listę powiadomień](https://api.gios.gov.pl/pjp-api/v1/rest/levels/getWarnings) w cyklach o pełnej godzinie i o wpół do, bo regulamin pozwala na dwa odczyty na godzinę.
+- Adapter [`importer/src/gios.rs`](importer/src/gios.rs) łączy stację z powiatem według [`importer/data/gios-stations.json`](importer/data/gios-stations.json). Spis powstaje z listy stacji GIOŚ (CC BY 4.0). Nowa stacja spoza spisu jest pokazywana bez powiatu i bez znacznika na mapie.
+- Powiadomienie opisuje pomiar z jednej stacji, więc nie koloruje powiatu i nie liczy się jako obowiązujący alert. Jest najnowsze przez 25 godzin od publikacji, ale nie dłużej niż 48 godzin po pomiarze. To nasza zasada, bo GIOŚ nie podaje końca.
+
+Odświeżenie spisu stacji:
+
+```bash
+python3 -I scripts/gios/stations.py
+```
+
+Program `imgw-meteo` przyjmuje też `--air-fetch`, `--air-file` (np. `examples/gios/01-dwa-powiadomienia.json`) i `--air-fail`. Testy są w [`importer/tests/gios.rs`](importer/tests/gios.rs).
+
+Ocena pozostałych źródeł, m.in. pożarów lasów i zagrożeń z powietrza: [`docs/zrodla-etap-5.md`](docs/zrodla-etap-5.md).
+
 ## Źródła do sprawdzenia
 
 - [Ostrzeżenia IMGW](https://api.dane.gov.pl/1.4/datasets/919) i [archiwum](https://api.dane.gov.pl/1.4/datasets/922)
 - [Alert RCB](https://www.gov.pl/web/rcb/alert-rcb---najwazniejsze-pytania-i-odpowiedzi)
 - [Dokumentacja alerts.in.ua](https://devs.alerts.in.ua/)
 
-Przed integracją trzeba ustalić warunki wykorzystania każdego źródła. Repozytorium zawiera wyłącznie przykłady syntetyczne. Dane IMGW są pobierane tylko przez Worker i nie trafiają do repozytorium. Tokeny i dane lokalne przechowuj poza repozytorium.
+Przed integracją trzeba ustalić warunki wykorzystania każdego źródła. Przykłady komunikatów w repozytorium są syntetyczne. Dane IMGW są pobierane tylko przez Worker i nie trafiają do repozytorium. Tokeny i dane lokalne przechowuj poza repozytorium.
 
 ## Licencja
 

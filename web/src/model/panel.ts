@@ -21,16 +21,27 @@ export function hydroWord(n: number): string {
   return few ? 'ostrzeżenia hydrologiczne' : 'ostrzeżeń hydrologicznych';
 }
 
+/** "1 powiadomienie o jakości powietrza", "2 powiadomienia …", "5 powiadomień …". */
+export function airWord(n: number): string {
+  const few = n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20);
+  return `${n === 1 ? 'powiadomienie' : few ? 'powiadomienia' : 'powiadomień'} o jakości powietrza`;
+}
+
 export interface PanelModel {
   /** Alerts placed on the county (or, for the country, on counties). */
   own: AreaCard[];
   /** Voivodeship-wide alerts (hydro), listed apart, never counted as the county's. */
   regional: AreaCard[];
+  /** Measurements at stations (GIOŚ), listed apart, never counted as alerts in force. */
+  stations: AreaCard[];
   /** Own alerts in force. */
   active: number;
   regionalActive: number;
+  stationsActive: number;
   /** Hydro in force in the whole country, when only hydro is shown for a county. */
   countryHydro: number;
+  /** The same for air quality. */
+  countryAir: number;
   gap: FilterGap;
   summary: string;
   /** Nothing at all to list, before or after filters. */
@@ -44,24 +55,29 @@ export function panelModel(
   categories: Set<string>,
 ): PanelModel {
   const cards = cardsFor(snap, sources, code, categories);
-  const own = cards.filter((c) => !c.regional);
+  const own = cards.filter((c) => !c.regional && !c.station);
+  const stations = cards.filter((c) => c.station);
   const regional = cards.filter((c) => c.regional);
   const active = own.filter((c) => c.coversNow).length;
   const regionalActive = regional.filter((c) => c.coversNow).length;
+  const stationsActive = stations.filter((c) => c.coversNow).length;
   const gap = filterGap(snap, sources, code, categories);
-  const onlyHydro = categories.size === 1 && categories.has('hydro');
+  const only = categories.size === 1 ? [...categories][0] : null;
   const countryHydro =
-    code && onlyHydro ? cardsFor(snap, sources, null, categories).filter((c) => c.regional && c.coversNow).length : 0;
-  const base = { own, regional, active, regionalActive, countryHydro, gap, empty: !cards.length };
+    code && only === 'hydro' ? cardsFor(snap, sources, null, categories).filter((c) => c.regional && c.coversNow).length : 0;
+  const countryAir =
+    code && only === 'air' ? cardsFor(snap, sources, null, categories).filter((c) => c.station && c.coversNow).length : 0;
+  const base = { own, regional, stations, active, regionalActive, stationsActive, countryHydro, countryAir, gap, empty: !cards.length };
 
   if (!code) {
     const counties = coverage(snap, sources, categories).size;
     const parts = [
       // Only hydro shown: no "0 alerts in 0 counties" before it.
-      active || !regionalActive
+      active || !(regionalActive || stationsActive)
         ? `${active} ${alertsWord(active)} ${appliesWord(active)} w ${counties} ${counties === 1 ? 'powiecie' : 'powiatach'}`
         : '',
       regionalActive ? `${regionalActive} ${hydroWord(regionalActive)} w województwach` : '',
+      stationsActive ? `${stationsActive} ${airWord(stationsActive)}` : '',
     ].filter(Boolean);
     const summary = `${parts.join(', ')}${gap.total ? ` (filtr ukrywa ${gap.total})` : ''}. Kliknij obszar na mapie lub wyszukaj nazwę.`;
     return { ...base, summary };
@@ -75,7 +91,7 @@ export function panelModel(
   const bits = [
     active
       ? `${active} ${active === 1 ? 'obowiązujący alert' : active <= 4 ? 'obowiązujące alerty' : 'obowiązujących alertów'}`
-      : regionalActive
+      : regionalActive || stationsActive
         ? // With the county's own alerts hidden, only the hydro count is certain.
           gap.inForce
           ? ''
@@ -84,6 +100,7 @@ export function panelModel(
           ? `Brak wyników dla filtra ${filterName(categories)}`
           : 'Brak obowiązujących alertów',
     regionalActive ? `${regionalActive} ${hydroWord(regionalActive)} w województwie` : '',
+    stationsActive ? `${stationsActive} ${airWord(stationsActive)}` : '',
     cancelled ? `${cancelled} ${cancelled === 1 ? 'odwołany' : 'odwołane'}` : '',
     expired ? `${expired} ${expired === 1 ? 'wygasły' : 'wygasłe'}` : '',
     upcoming ? `${upcoming} ${upcoming === 1 ? 'zaplanowany' : 'zaplanowane'}` : '',
@@ -105,7 +122,11 @@ export function tooltipLines(snap: Snapshot, sources: Source[], code: string, ca
   let line = n ? `${n} ${alertsWord(n)} ${appliesWord(n)}` : 'Brak alertów dla powiatu w podłączonych źródłach';
   if (gap.inForce) line = n ? `${line} · filtr ukrywa ${gap.inForce}` : `Brak wyników dla filtra · ukryto ${hiddenText(gap)}`;
   const regional = cardsFor(snap, sources, code, categories).filter((c) => c.regional && c.coversNow).length;
-  if (!regional) return [line];
-  const hydro = `${regional} ${hydroWord(regional)} w województwie (lista w panelu)`;
-  return !n && gap.inForce ? [hydro, `Filtr ukrywa ${hiddenText(gap)}`] : [line, hydro];
+  const air = cardsFor(snap, sources, code, categories).filter((c) => c.station && c.coversNow).length;
+  const apart = [
+    air ? `${air} ${airWord(air)} (lista w panelu)` : '',
+    regional ? `${regional} ${hydroWord(regional)} w województwie (lista w panelu)` : '',
+  ].filter(Boolean);
+  if (!apart.length) return [line];
+  return !n && gap.inForce ? [...apart, `Filtr ukrywa ${hiddenText(gap)}`] : [line, ...apart];
 }

@@ -1,0 +1,34 @@
+[
+  {
+    "id": 9002,
+    "param": {
+      "paramCode": "PM10"
+    },
+    "alarmExcType": {
+      "sdValue": "Przekroczenie"
+    },
+    "standard": {
+      "standardType": "Poziom informowania",
+      "comments": "Próg Informowania (PI) - Ochrona Zdrowia (OZ) / S24 > 100 ug/m3"
+    },
+    "sensor": {
+      "stationId": 999999
+    },
+    "areaInfo": null,
+    "timestampValue": 1797721200000,
+    "duration": 24,
+    "maxConcentration": 109.8,
+    "expectedChanges": null,
+    "recommendedPrecaution": null,
+    "populationGroups": null,
+    "restrictionsInfo": null,
+    "additionalInfo": null,
+    "timestampCreated": 1797829337000,
+    "active": true,
+    "reasons": [
+      {
+        "alarmExcReasonType": "Przyczyna testowa (fikcyjna)"
+      }
+    ]
+  }
+]

@@ -3,12 +3,13 @@
 // (`atNow`), which mirrors importer/src/snapshot.rs.
 
 import { errorText } from './model/errors';
-import type { Alert, AlertState, AreaInfo, Change, HistoryEntry, Snapshot, Source, SourceStatus } from './types';
+import type { Alert, AlertState, AreaInfo, Change, HistoryEntry, Measurement, Snapshot, Source, SourceStatus } from './types';
 
 export const CATEGORY_LABEL: Record<string, string> = {
   meteo: 'Meteo',
   rcb: 'Komunikat RCB',
   hydro: 'Hydro',
+  air: 'Jakość powietrza',
 };
 
 /** Short form after a number: "1 alert RCB", "2 alerty meteo". */
@@ -16,10 +17,11 @@ export const CATEGORY_SHORT: Record<string, string> = {
   meteo: 'meteo',
   rcb: 'RCB',
   hydro: 'hydro',
+  air: 'jakości powietrza',
 };
 
 /** Categories planned in the README, shown as filters even without a source. */
-export const KNOWN_CATEGORIES = ['meteo', 'rcb', 'hydro'];
+export const KNOWN_CATEGORIES = ['meteo', 'rcb', 'hydro', 'air'];
 
 const TZ = 'Europe/Warsaw';
 
@@ -76,8 +78,16 @@ export const isCounty = (code: string) => code.length === 4;
 export const REGIONAL_SOURCES: ReadonlySet<string> = new Set(['imgw-hydro']);
 export const isRegionalAlert = (a: Pick<Alert, 'source'>) => REGIONAL_SOURCES.has(a.source);
 
+/**
+ * A measurement at one station (GIOŚ). It is listed apart and marked at the
+ * station: it neither colours the county nor counts as an alert in force there.
+ */
+export const isStationAlert = (a: Pick<Alert, 'measurement'>) => !!a.measurement;
+
 export interface AreaCard {
   alert: Alert;
+  /** A measurement at a station in this county, not a warning for all of it. */
+  station?: boolean;
   /**
    * Issued for the county's whole voivodeship (IMGW hydro gives river basins,
    * not counties): it may or may not reach this county.
@@ -109,7 +119,7 @@ export function cardsFor(
         if (!alert) return [];
         const history = alert.history.filter((h) => aa.revisions.includes(h.revision));
         const isRegional = regional || isRegionalAlert(alert);
-        return [{ alert, coversNow: aa.covers_now, history, ...(isRegional ? { regional: true } : {}) }];
+        return [{ alert, coversNow: aa.covers_now, history, ...(isRegional ? { regional: true } : {}), ...(isStationAlert(alert) ? { station: true } : {}) }];
       });
     cards = [...forArea(teryt, false), ...(isCounty(teryt) ? forArea(teryt.slice(0, 2), true) : [])];
   } else {
@@ -118,6 +128,7 @@ export function cardsFor(
       coversNow: alert.state === 'active',
       history: alert.history,
       ...(isRegionalAlert(alert) ? { regional: true } : {}),
+      ...(isStationAlert(alert) ? { station: true } : {}),
     }));
   }
   return cards
@@ -125,6 +136,7 @@ export function cardsFor(
     .sort(
       (x, y) =>
         Number(!!x.regional) - Number(!!y.regional) ||
+        Number(!!x.station) - Number(!!y.station) ||
         Number(y.coversNow) - Number(x.coversNow) ||
         y.alert.issued_at.localeCompare(x.alert.issued_at),
     );
@@ -145,7 +157,7 @@ export function coverage(
     const now = list
       .filter((aa) => aa.covers_now)
       .map((aa) => byKey.get(aa.key)!)
-      .filter((a) => !isRegionalAlert(a))
+      .filter((a) => !isRegionalAlert(a) && !isStationAlert(a))
       .filter((a) => categories.has(sources.find((s) => s.id === a.source)?.category ?? ''));
     if (!now.length) continue;
     const cats = [...new Set(now.map((a) => sources.find((s) => s.id === a.source)!.category))].sort(
@@ -174,6 +186,36 @@ export function regionalCoverage(snap: Snapshot, sources: Source[], categories: 
     out.set(code, { count: now.length, stale });
   }
   return out;
+}
+
+export interface StationPin {
+  id: number;
+  lat: number;
+  lon: number;
+  /** Exceeded pollutants, e.g. "PM10" or "PM10, O3". */
+  label: string;
+  stale: boolean;
+}
+
+/** Stations with a current notice, one pin each. */
+export function stationPins(snap: Snapshot, sources: Source[], categories: Set<string>): StationPin[] {
+  const out = new Map<number, StationPin & { codes: Set<string> }>();
+  for (const a of snap.alerts) {
+    const m = a.measurement;
+    if (!m || m.lat === null || m.lon === null || a.state !== 'active') continue;
+    if (!categories.has(sources.find((s) => s.id === a.source)?.category ?? '')) continue;
+    const stale = snap.sources.find((s) => s.id === a.source)?.state !== 'current';
+    const pin = out.get(m.station_id) ?? { id: m.station_id, lat: m.lat, lon: m.lon, label: '', stale, codes: new Set<string>() };
+    pin.codes.add(m.pollutant);
+    out.set(m.station_id, pin);
+  }
+  return [...out.values()].map(({ codes, ...pin }) => ({ ...pin, label: [...codes].sort().join(', ') }));
+}
+
+/** "doba 20 grudnia 2026" or "20 lipca 15:00, 1 godz.". */
+export function measuredText(m: Measurement): string {
+  if (m.hours === 24) return `doba ${formatDay(m.from)}`;
+  return `${formatDateTime(m.from)}${m.hours ? `, ${m.hours} godz.` : ''}`;
 }
 
 export function formatTime(iso: string): string {
@@ -222,6 +264,10 @@ export function appliesWord(n: number): string {
 }
 
 export function stateLabel(a: Alert): string {
+  // A past measurement is never "in force", and its display end is our rule.
+  if (a.measurement && a.state === 'active') return 'Najnowsze powiadomienie';
+  if (a.measurement && a.state === 'expired') return 'Wcześniejsze powiadomienie';
+  if (a.measurement && a.state === 'withdrawn') return 'Zniknęło z listy wydawcy';
   if (a.state === 'upcoming') return `Zacznie obowiązywać ${a.valid_from ? formatDateTime(a.valid_from) : ''}`.trim();
   return {
     active: 'Obowiązuje',
@@ -288,7 +334,7 @@ export function filterGap(
   scope: 'all' | 'own' = 'all',
 ): FilterGap {
   const everything = cardsFor(snap, sources, teryt, new Set(sources.map((s) => s.category))).filter(
-    (c) => scope === 'all' || !c.regional,
+    (c) => scope === 'all' || (!c.regional && !c.station),
   );
   const byCat = new Map<string, { count: number; inForce: number }>();
   for (const c of everything) {

@@ -4,7 +4,7 @@
 use crate::areas::Boundaries;
 use crate::feed::FeedState;
 use crate::model::Scenario;
-use crate::{build, from_parts, imgw, imgw_hydro, DemoData};
+use crate::{build, from_parts, gios, imgw, imgw_hydro, DemoData};
 use chrono::{DateTime, Duration, Utc};
 use std::collections::BTreeMap;
 
@@ -30,18 +30,22 @@ pub fn view_scenario(state: &FeedState, at: DateTime<Utc>) -> Scenario {
     if clock.is_empty() {
         clock.push(at);
     }
-    let hydro = state.checks.iter().any(|c| c.source == imgw_hydro::SOURCE_ID);
+    let read = |id: &str| state.checks.iter().any(|c| c.source == id);
+    let (hydro, air) = (read(imgw_hydro::SOURCE_ID), read(gios::SOURCE_ID));
+    let kinds = if hydro { "meteorologiczne i hydrologiczne" } else { "meteorologiczne" };
     Scenario {
-        label: if hydro {
-            "IMGW-PIB · ostrzeżenia meteorologiczne i hydrologiczne (dane przetworzone)".into()
-        } else {
-            "IMGW-PIB · ostrzeżenia meteorologiczne (dane przetworzone)".into()
-        },
+        label: format!(
+            "IMGW-PIB · ostrzeżenia {kinds}{} (dane przetworzone)",
+            if air { ", GIOŚ · jakość powietrza" } else { "" }
+        ),
         boundaries: String::new(),
         default_time: *clock.last().expect("non-empty"),
         clock,
-        // Hydro joins once its first check is recorded, with its own status.
-        sources: std::iter::once(imgw::source()).chain(hydro.then(imgw_hydro::source)).collect(),
+        // The others join once their first check is recorded, each with its own status.
+        sources: std::iter::once(imgw::source())
+            .chain(hydro.then(imgw_hydro::source))
+            .chain(air.then(gios::source))
+            .collect(),
         areas: Default::default(),
         event_files: vec![],
         events: vec![],

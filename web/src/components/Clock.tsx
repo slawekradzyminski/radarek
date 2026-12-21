@@ -1,6 +1,7 @@
 import { useRef, type ReactNode } from 'react';
 import { LIVE } from '../app/config';
-import { alertsWord, appliesWord, formatDay, formatShortDay, formatTime, spansDays } from '../logic';
+import { alertsWord, appliesWord, formatDay, formatShortDay, formatTime, isStationAlert, spansDays } from '../logic';
+import { airWord } from '../model/panel';
 import type { Snapshot } from '../types';
 
 interface Props {
@@ -15,12 +16,17 @@ export function Clock({ clock, time, snap, health, onPick }: Props) {
   const steps = useRef<(HTMLButtonElement | null)[]>([]);
   // Around midnight the moments fall on two days: each button then names its day.
   const days = spansDays(clock);
-  const active = snap.alerts.filter((a) => a.state === 'active').length;
-  const upcoming = snap.alerts.filter((a) => a.state === 'upcoming').length;
-  const ended = snap.alerts.length - active - upcoming;
+  // Measurements are not alerts in force, so they are counted on their own.
+  const alerts = snap.alerts.filter((a) => !isStationAlert(a));
+  const air = snap.alerts.filter((a) => isStationAlert(a) && a.state === 'active').length;
+  const active = alerts.filter((a) => a.state === 'active').length;
+  const upcoming = alerts.filter((a) => a.state === 'upcoming').length;
+  const ended = alerts.length - active - upcoming;
   const note = [`${active} ${alertsWord(active)} ${appliesWord(active)}`];
   if (ended) note.push(`${ended} ${ended === 1 ? 'odwołany lub zakończony' : 'odwołane lub zakończone'}`);
   if (upcoming) note.push(`${upcoming} ${upcoming === 1 ? 'zaplanowany' : 'zaplanowane'}`);
+
+  if (air) note.push(`${air} ${airWord(air)}`);
 
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
@@ -34,7 +40,7 @@ export function Clock({ clock, time, snap, health, onPick }: Props) {
   return (
     <div className="clock" id="clock" role="group" aria-label="Zegar demonstracyjny">
       <div className="clock__label">
-        <strong>{LIVE ? 'Sprawdzenia IMGW' : 'Zegar demo'}</strong>{' '}
+        <strong>{LIVE ? snap.sources.some((s) => !s.id.startsWith('imgw')) ? 'Sprawdzenia źródeł' : 'Sprawdzenia IMGW' : 'Zegar demo'}</strong>{' '}
         {/* The day of the moment shown, not of the newest check. */}
         <span className="long" id="clock-day-long">{`${formatDay(time)}, czas polski`}</span>
         {/* Phones: day and month only, so the check time and delay fit beside it. */}

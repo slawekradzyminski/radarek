@@ -11,7 +11,7 @@ import { Search } from '../components/Search';
 import { useToast } from '../components/Toast';
 import { useLiveData } from '../hooks/useLiveData';
 import { useMediaQuery } from '../hooks/useMediaQuery';
-import { atNow, coverage as coverageOf, regionalCoverage } from '../logic';
+import { atNow, coverage as coverageOf, regionalCoverage, stationPins } from '../logic';
 import { panelModel, tooltipLines } from '../model/panel';
 import type { AreaInfo, DemoData } from '../types';
 import { DEMO, LIVE, PHONE_QUERY } from './config';
@@ -78,6 +78,7 @@ export function App({ initial, geo }: { initial: DemoData; geo: Geo }) {
   const healthNow = following ? now : new Date(time);
   const cov = useMemo(() => coverageOf(snap, data.sources, categories), [snap, data, categories]);
   const regionalCov = useMemo(() => regionalCoverage(snap, data.sources, categories), [snap, data, categories]);
+  const stations = useMemo(() => stationPins(snap, data.sources, categories), [snap, data, categories]);
   const model = useMemo(() => panelModel(snap, data.sources, selected, categories), [snap, data, selected, categories]);
 
   useEffect(() => writeUrl(selected, time, data.default_time), [selected, time, data.default_time]);
@@ -108,18 +109,18 @@ export function App({ initial, geo }: { initial: DemoData; geo: Geo }) {
 
   const onFilter = (next: Set<string>, picked: string) => {
     setPickedCategories(next.size === available.size ? null : next);
-    // Hydro has no colour on the map: its list is the way in, so show it.
-    if (picked === 'hydro' && next.has('hydro')) revealHydro();
+    // These colour no county: their list is the way in, so show it.
+    if ((picked === 'hydro' || picked === 'air') && next.has(picked)) reveal(picked);
   };
 
-  const revealHydro = () => {
+  const reveal = (category: 'hydro' | 'air') => {
     if (phone) setSheetOpen(true);
-    requestAnimationFrame(() => document.getElementById('regional')?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+    requestAnimationFrame(() => document.getElementById(category === 'hydro' ? 'regional' : 'air')?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
   };
 
-  const showCountryHydro = () => {
+  const showCountry = (category: 'hydro' | 'air') => {
     select(null, false);
-    revealHydro();
+    reveal(category);
   };
 
   const copyLink = async () => {
@@ -145,8 +146,8 @@ export function App({ initial, geo }: { initial: DemoData; geo: Geo }) {
           <BrandMark />
           <span className="brand__name">Radarek</span>
           {LIVE ? (
-            <span className="demo-badge demo-badge--live" title="Ostrzeżenia meteorologiczne i hydrologiczne IMGW-PIB, sprawdzane co 10 minut">
-              Dane IMGW-PIB
+            <span className="demo-badge demo-badge--live" title={`Ostrzeżenia meteorologiczne i hydrologiczne IMGW-PIB, sprawdzane co 10 minut${available.has('air') ? '. Powiadomienia GIOŚ o jakości powietrza, sprawdzane co 30 minut' : ''}`}>
+              Dane IMGW-PIB{available.has('air') && ' i GIOŚ'}
             </span>
           ) : (
             <span className="demo-badge" title="Wszystkie komunikaty w tej wersji są fikcyjne">
@@ -178,6 +179,7 @@ export function App({ initial, geo }: { initial: DemoData; geo: Geo }) {
               voivodeships={geo.voivodeships}
               coverage={cov}
               regional={regionalCov}
+              stations={stations}
               selected={selected}
               phone={phone}
               tooltip={(code) => tooltipLines(snap, data.sources, code, categories)}
@@ -200,7 +202,7 @@ export function App({ initial, geo }: { initial: DemoData; geo: Geo }) {
           onClear={() => select(null, false)}
           onCopyLink={copyLink}
           onShowAll={() => setPickedCategories(null)}
-          onShowCountryHydro={showCountryHydro}
+          onShowCountry={showCountry}
         />
       </div>
       {toast}

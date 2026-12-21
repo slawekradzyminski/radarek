@@ -421,3 +421,52 @@ test.describe('phase 4: IMGW hydro warnings', () => {
     await expect(page.locator('#sources')).toContainText('IMGW-PIB · ostrzeżenia hydrologiczne');
   });
 });
+
+test.describe('phase 5: GIOŚ air quality notices', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.unroute('**/data/imgw.json');
+    await page.route('**/data/imgw.json', (route) => route.fulfill({ contentType: 'application/json', body: fixture('imgw-air') }));
+  });
+
+  test('a county shows the measurement at its station, with the day, the value and a caveat', async ({ page }) => {
+    await page.goto('/?powiat=0210');
+    const air = page.locator('#air');
+    await expect(air).toContainText('jednej stacji nie opisuje całego powiatu');
+    const card = air.locator('article');
+    await expect(card).toHaveCount(1);
+    await expect(card.locator('.state')).toHaveText('Najnowsze powiadomienie');
+    await expect(card).toContainText('PM10: przekroczony poziom informowania');
+    await expect(card).toContainText('Lubań, ul. Ludowa');
+    await expect(card).toContainText('doba 20 grudnia 2026');
+    await expect(card).toContainText('109,8 µg/m³');
+    await expect(card).not.toContainText('Obowiązuje');
+    await expect(page.locator('.panel__summary')).toContainText('Brak obowiązujących alertów');
+  });
+
+  test('stations are marked on the map and the county is not coloured', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('[data-station="20468"]')).toBeVisible();
+    await expect(page.locator('.station-pin[data-station]')).toHaveCount(2);
+    await expect(page.locator('.area-0210')).toHaveAttribute('fill', '#FFFFFF');
+  });
+
+  test('the air filter opens the country list and names its source', async ({ page, isMobile }) => {
+    await page.goto('/?powiat=1263');
+    await page.locator('[data-cat="air"]').click();
+    if (isMobile) await expect(page.locator('#panel')).toHaveClass(/is-open/);
+    await page.locator('#country-air').click();
+    await expect(page.locator('#air article')).toHaveCount(2);
+    await expect(page.locator('.count-pin:not(.legend__pin)')).toHaveCount(0);
+    await expect(page.locator('#attribution-gios')).toContainText('Źródło danych: GIOŚ - EKOINFONET');
+    await expect(page.locator('.leaflet-control-attribution')).toContainText('GIOŚ - EKOINFONET');
+    await expect(page.locator('.demo-badge')).toHaveText('Dane IMGW-PIB i GIOŚ');
+  });
+
+  test('a notice stops being the newest by the clock of an open page', async ({ page }) => {
+    await page.goto('/?powiat=0210');
+    await page.clock.setSystemTime(new Date('2026-12-22T06:05:00Z'));
+    await page.clock.fastForward('01:00');
+    await expect(page.locator('#air .state')).toHaveText('Wcześniejsze powiadomienie');
+    await expect(page.locator('.station-pin[data-station]')).toHaveCount(0);
+  });
+});

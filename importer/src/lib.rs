@@ -3,6 +3,7 @@
 
 pub mod areas;
 pub mod feed;
+pub mod gios;
 pub mod imgw;
 pub mod imgw_hydro;
 pub mod live_view;

@@ -1,10 +1,20 @@
-/** Reading the IMGW list. Kept apart from the wasm so it can be tested in Node. */
+/** Reading the source lists. Kept apart from the wasm so it can be tested in Node. */
 
 export const FEED = 'https://danepubliczne.imgw.pl/api/data/warningsmeteo';
 export const HYDRO_FEED = 'https://danepubliczne.imgw.pl/api/data/warningshydro';
+export const AIR_FEED = 'https://api.gios.gov.pl/pjp-api/v1/rest/levels/getWarnings';
 export const TIMEOUT_MS = 20_000;
 
 export type FetchInput = { body: string } | { failed: string };
+
+/**
+ * GIOŚ allows two reads an hour. The cron runs every 10 minutes, so the list is
+ * read in the cycles of minutes 0-9 and 30-39. A fixed slot, not "30 minutes
+ * since the last check": a cycle that saved nothing must not read again at once.
+ */
+export function airDue(at: Date): boolean {
+  return Math.floor(at.getUTCMinutes() / 10) % 3 === 0;
+}
 
 /**
  * One request to the feed. Only HTTP 200 counts as the full list: a 206

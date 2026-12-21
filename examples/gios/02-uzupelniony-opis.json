@@ -1,0 +1,98 @@
+[
+  {
+    "id": 9001,
+    "param": {
+      "paramCode": "PM10"
+    },
+    "alarmExcType": {
+      "sdValue": "Przekroczenie"
+    },
+    "standard": {
+      "standardType": "Poziom informowania",
+      "comments": "Próg Informowania (PI) - Ochrona Zdrowia (OZ) / S24 > 100 ug/m3"
+    },
+    "sensor": {
+      "stationId": 11254
+    },
+    "areaInfo": null,
+    "timestampValue": 1795993200000,
+    "duration": 24,
+    "maxConcentration": 120.0,
+    "expectedChanges": null,
+    "recommendedPrecaution": null,
+    "populationGroups": null,
+    "restrictionsInfo": null,
+    "additionalInfo": null,
+    "timestampCreated": 1796101337000,
+    "active": true,
+    "reasons": [
+      {
+        "alarmExcReasonType": "Przyczyna testowa (fikcyjna)"
+      }
+    ]
+  },
+  {
+    "id": 9002,
+    "param": {
+      "paramCode": "PM10"
+    },
+    "alarmExcType": {
+      "sdValue": "Przekroczenie"
+    },
+    "standard": {
+      "standardType": "Poziom informowania",
+      "comments": "Próg Informowania (PI) - Ochrona Zdrowia (OZ) / S24 > 100 ug/m3"
+    },
+    "sensor": {
+      "stationId": 20468
+    },
+    "areaInfo": "miasto Lubań (opis fikcyjny)",
+    "timestampValue": 1797721200000,
+    "duration": 24,
+    "maxConcentration": 109.8,
+    "expectedChanges": null,
+    "recommendedPrecaution": null,
+    "populationGroups": null,
+    "restrictionsInfo": null,
+    "additionalInfo": null,
+    "timestampCreated": 1797829337000,
+    "active": true,
+    "reasons": [
+      {
+        "alarmExcReasonType": "Przyczyna testowa (fikcyjna)"
+      }
+    ]
+  },
+  {
+    "id": 9003,
+    "param": {
+      "paramCode": "PM10"
+    },
+    "alarmExcType": {
+      "sdValue": "Przekroczenie"
+    },
+    "standard": {
+      "standardType": "Poziom alarmowy",
+      "comments": "Poziom Alarmowy (PA) - Ochrona Zdrowia (OZ) / S24 > 150 ug/m3"
+    },
+    "sensor": {
+      "stationId": 11254
+    },
+    "areaInfo": null,
+    "timestampValue": 1797721200000,
+    "duration": 24,
+    "maxConcentration": 161.5,
+    "expectedChanges": null,
+    "recommendedPrecaution": "Zalecenie testowe (fikcyjne).",
+    "populationGroups": null,
+    "restrictionsInfo": null,
+    "additionalInfo": null,
+    "timestampCreated": 1797829337000,
+    "active": true,
+    "reasons": [
+      {
+        "alarmExcReasonType": "Przyczyna testowa (fikcyjna)"
+      }
+    ]
+  }
+]

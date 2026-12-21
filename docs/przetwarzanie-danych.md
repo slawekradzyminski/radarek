@@ -1,8 +1,10 @@
-# Jak Radarek przetwarza dane IMGW-PIB
+# Jak Radarek przetwarza dane
 
 Źródłem pochodzenia danych jest Instytut Meteorologii i Gospodarki Wodnej – Państwowy Instytut Badawczy. Dane Instytutu Meteorologii i Gospodarki Wodnej – Państwowego Instytutu Badawczego zostały przetworzone.
 
 Radarek pokazuje na [radarek.pl](https://radarek.pl) ostrzeżenia meteorologiczne i hydrologiczne opublikowane przez IMGW-PIB w publicznym API ([meteo](https://danepubliczne.imgw.pl/api/data/warningsmeteo), [hydro](https://danepubliczne.imgw.pl/api/data/warningshydro)). Serwis nie zastępuje komunikatów IMGW-PIB ani służb. Brak ostrzeżenia na mapie nie oznacza braku zagrożenia.
+
+Radarek pokazuje też powiadomienia GIOŚ o jakości powietrza. Źródło danych: GIOŚ - EKOINFONET ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.pl)). Ich przetwarzanie opisuje [osobna część](#jakość-powietrza-gioś), a pozostałe rozdziały dotyczą IMGW-PIB, chyba że napisano inaczej.
 
 ## Zakres
 
@@ -28,6 +30,16 @@ Przetwarzanie wykonuje adapter w Rust: [`importer/src/imgw.rs`](../importer/src/
    Ostrzeżenia hydrologiczne nie mają kodów TERYT. IMGW podaje województwo, opis i kody zlewni rzek, a zlewnia może przecinać kilka powiatów. Radarek nie ma jeszcze granic zlewni, więc nie przypisuje tych ostrzeżeń do powiatów. Na mapie zaznacza jasnym kolorem całe województwo i podaje liczbę ostrzeżeń, a legenda wyjaśnia, że nie muszą one obejmować każdego powiatu. Pokazuje je też jako osobną listę dla województwa wybranego powiatu, z opisem zlewni od IMGW i informacją, że nie wiadomo, czy ostrzeżenie obejmuje ten powiat. Nazwę województwa łączymy z kodem TERYT województwa. Nazwa spoza listy 16 województw zostaje nieprzypisana.
 4. **Znikanie z listy.** Ostrzeżenie, które zniknie z listy przed końcem terminu, oznaczamy jako „zniknęło z listy wydawcy”. IMGW nie podaje przyczyny, więc nie nazywamy tego odwołaniem. Ostrzeżenie, które znika po terminie, oznaczamy jako zakończone. Gdy ostrzeżenie wróci na listę, porównujemy je z ostatnią wersją opublikowaną przez IMGW. Starsza kopia z opóźnionej odpowiedzi jest odrzucana.
 5. **Stan na teraz.** Ostrzeżenie przed `obowiazuje_od` oznaczamy jako zaplanowane, a po `obowiazuje_do` jako zakończone. W ostrzeżeniach hydrologicznych IMGW wpisuje `9999-12-31` jako koniec ostrzeżenia obowiązującego do odwołania. Pokazujemy to jako „Do odwołania”. Na mapie liczą się tylko ostrzeżenia obowiązujące. Otwarta strona przelicza to według zegara przeglądarki także między odczytami ([`web/src/logic.ts`](../web/src/logic.ts), funkcja `atNow`). Ostrzeżenie po terminie przestaje więc obowiązywać, nawet gdy nowy plik jeszcze nie przyszedł.
+
+## Jakość powietrza GIOŚ
+
+Kod: [`importer/src/gios.rs`](../importer/src/gios.rs). Listę `levels/getWarnings` czytamy dwa razy na godzinę, w cyklach o pełnej godzinie i o wpół do, bo tyle dopuszcza regulamin GIOŚ.
+
+1. **Co to jest.** Powiadomienie mówi, że stacja zmierzyła przekroczenie poziomu informowania lub alarmowego, zwykle jako średnią z poprzedniej doby. Nie jest prognozą ani bieżącym pomiarem. Dane GIOŚ są niezweryfikowane i mogą się zmienić.
+2. **Co pokazujemy.** Wybrane pola: zanieczyszczenie, stężenie, definicję poziomu, okres pomiaru, czas publikacji oraz teksty GIOŚ (obszar, prognoza, zalecenia, grupy wrażliwe, ograniczenia, informacje dodatkowe, przyczyny). Teksty mają brzmienie GIOŚ, a dodajemy do nich tylko etykiety. Tytuł karty układamy z nazwy zanieczyszczenia i poziomu.
+3. **Miejsce.** Numer stacji łączymy ze [spisem](../importer/data/gios-stations.json) zbudowanym z listy stacji GIOŚ. Powiat stacji ustalają nazwy powiatu i województwa, a położenie w granicach PRG to sprawdza. Na mapie zaznaczamy stację. Powiatu nie kolorujemy, bo wynik jednej stacji go nie opisuje. Stacja spoza spisu pozostaje bez powiatu.
+4. **Jak długo.** GIOŚ nie podaje końca, a stare powiadomienia pozostają na liście jako `active`. Nasza zasada: powiadomienie jest oznaczone jako najnowsze przez 25 godzin od publikacji, ale nie dłużej niż 48 godzin po końcu pomiaru. Starszych z listy nie wczytujemy.
+5. **Zmiany.** Wersje, znikanie z listy, odrzucanie odpowiedzi i 90 minut do oznaczenia danych jako nieaktualne działają tak samo jak dla IMGW. Powiadomienie z `active: false` traktujemy jak nieobecne na liście.
 
 ## Błędy źródła
 

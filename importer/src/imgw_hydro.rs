@@ -158,6 +158,7 @@ pub fn to_revision(w: &HydroWarning) -> Result<EventRevision, String> {
         observed_at: None,
         area_notes,
         area_parts,
+        measurement: None,
     })
 }
 

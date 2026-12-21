@@ -1,6 +1,7 @@
 import L from 'leaflet';
 import { useEffect, useImperativeHandle, useRef, type Ref } from 'react';
 import { BASE_FILL, BASE_STROKE, COLORS, LIVE, POLAND_BOUNDS, PROCESSING_DOC, REGIONAL_FILL } from '../app/config';
+import type { StationPin } from '../logic';
 import type { AreaInfo } from '../types';
 
 export interface CoverageInfo {
@@ -21,6 +22,8 @@ interface Props {
   coverage: Map<string, CoverageInfo>;
   /** Voivodeships with regional (hydro) warnings, by two-digit code. */
   regional: Map<string, { count: number; stale: boolean }>;
+  /** GIOŚ stations with a current notice. */
+  stations: StationPin[];
   selected: string | null;
   phone: boolean;
   /** Tooltip lines for a county; called when the tooltip opens. */
@@ -41,7 +44,7 @@ function fillFor(info: CoverageInfo | undefined): string {
  * The county map. Leaflet owns its DOM; React passes in what to show and the
  * effects below apply it. Layers are built once per boundary file.
  */
-export function MapView({ ref, counties, voivodeships, coverage, regional, selected, phone, tooltip, onSelect }: Props) {
+export function MapView({ ref, counties, voivodeships, coverage, regional, stations, selected, phone, tooltip, onSelect }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const layers = useRef(new Map<string, L.Path>());
@@ -120,6 +123,9 @@ export function MapView({ ref, counties, voivodeships, coverage, regional, selec
       m.attributionControl.addAttribution(
         `Ostrzeżenia: <a href="https://danepubliczne.imgw.pl/" target="_blank" rel="noopener">IMGW-PIB</a> (<a href="${PROCESSING_DOC}" target="_blank" rel="noopener">dane przetworzone</a>)`,
       );
+      m.attributionControl.addAttribution(
+        'Powietrze: <a href="https://powietrze.gios.gov.pl/" target="_blank" rel="noopener">GIOŚ - EKOINFONET</a>',
+      );
     }
     L.control.zoom({ position: 'topright', zoomInTitle: 'Przybliż', zoomOutTitle: 'Oddal' }).addTo(m);
 
@@ -164,7 +170,12 @@ export function MapView({ ref, counties, voivodeships, coverage, regional, selec
       const icon = L.divIcon({ className: '', html: `<span class="area-label${a.kind === 'city' ? ' area-label--city' : ''}">${esc(text)}</span>`, iconSize: [0, 0] });
       L.marker([a.ly, a.lx], { icon, interactive: false, keyboard: false }).addTo(labels);
     }
-    const toggleLabels = () => (m.getZoom() >= 8 ? labels.addTo(m) : labels.remove());
+    const toggleLabels = () => {
+      if (m.getZoom() >= 8) labels.addTo(m);
+      else labels.remove();
+      // Far out a station is a dot; closer, it names the pollutant.
+      m.getContainer().classList.toggle('map--far', m.getZoom() < 7.5);
+    };
     m.on('zoomend', toggleLabels);
     pins.current = L.layerGroup().addTo(m);
     fitPoland();
@@ -245,8 +256,16 @@ export function MapView({ ref, counties, voivodeships, coverage, regional, selec
       });
       L.marker(layer.getCenter(), { icon, interactive: false, keyboard: false, zIndexOffset: 1000 }).addTo(group);
     }
+    for (const s of stations) {
+      const icon = L.divIcon({
+        className: '',
+        html: `<span class="station-pin${s.stale ? ' station-pin--stale' : ''}" data-station="${s.id}" aria-hidden="true"><span>${esc(s.label)}</span></span>`,
+        iconSize: [0, 0],
+      });
+      L.marker([s.lat, s.lon], { icon, interactive: false, keyboard: false, zIndexOffset: 1200 }).addTo(group);
+    }
     // styleArea reads the latest props through `latest`.
-  }, [coverage, regional, selected, counties, voivodeships]);
+  }, [coverage, regional, stations, selected, counties, voivodeships]);
 
   // The phone layout changes the paddings: frame Poland again.
   const firstPhone = useRef(true);

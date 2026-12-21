@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { coverage, measuredText, stateLabel, stationPins } from '../logic';
 import type { Alert, Snapshot, Source } from '../types';
-import { hydroWord, panelModel, tooltipLines } from './panel';
+import { airWord, hydroWord, panelModel, tooltipLines } from './panel';
 
 const hydro: Source = { id: 'imgw-hydro', name: 'H', publisher: 'P', category: 'hydro', url: '', stale_after_minutes: 90 };
 const meteo: Source = { ...hydro, id: 'imgw-meteo', category: 'meteo' };
@@ -57,5 +58,51 @@ describe('panel model', () => {
   it.each([[1, 'ostrzeżenie hydrologiczne'], [3, 'ostrzeżenia hydrologiczne'], [5, 'ostrzeżeń hydrologicznych'], [12, 'ostrzeżeń hydrologicznych'], [22, 'ostrzeżenia hydrologiczne']])(
     '%i %s',
     (n, w) => expect(hydroWord(n)).toBe(w),
+  );
+});
+
+describe('phase 5: a measurement at a station is not an alert for the county', () => {
+  const air: Source = { ...hydro, id: 'gios-air', category: 'air' };
+  const measured: Alert = {
+    ...alert('a', 'gios-air', ['1061']),
+    measurement: {
+      station_id: 7, station: 'S', lat: 51.7, lon: 19.4, pollutant: 'PM10', value: 109.8, threshold: 'Poziom informowania',
+      definition: null, from: '2026-12-19T23:00:00Z', hours: 24,
+    },
+  };
+  const withAir: Snapshot = {
+    ...snap,
+    alerts: [...snap.alerts, measured],
+    by_area: { ...snap.by_area, '1061': [...snap.by_area['1061'], { key: 'a', covers_now: true, revisions: [1] }] },
+  };
+  const sources = [meteo, hydro, air];
+  const kinds = new Set(['meteo', 'hydro', 'air']);
+
+  it('is listed and counted apart, and does not colour the county', () => {
+    const m = panelModel(withAir, sources, '1061', kinds);
+    expect([m.active, m.stationsActive, m.own.length, m.stations.length]).toEqual([1, 1, 1, 1]);
+    expect(m.summary).toBe('1 obowiązujący alert · 1 ostrzeżenie hydrologiczne w województwie · 1 powiadomienie o jakości powietrza');
+    expect(coverage(withAir, sources, kinds).get('1061')).toMatchObject({ count: 1, categories: ['meteo'] });
+    expect(coverage(withAir, sources, new Set(['air'])).size).toBe(0);
+    expect(tooltipLines(withAir, sources, '1061', kinds)).toContain('1 powiadomienie o jakości powietrza (lista w panelu)');
+  });
+  it('the air filter alone: no "0 alerts" for the country, a way to the country list from a county without any', () => {
+    expect(panelModel(withAir, sources, null, new Set(['air'])).summary).toMatch(/^1 powiadomienie o jakości powietrza \(filtr ukrywa 3\)/);
+    expect(panelModel(withAir, sources, '0264', new Set(['air']))).toMatchObject({ stationsActive: 0, countryAir: 1 });
+  });
+  it('one pin per station, only for current notices of the shown kinds', () => {
+    const o3: Alert = { ...measured, key: 'b', measurement: { ...measured.measurement!, pollutant: 'O3' } };
+    const old: Alert = { ...measured, key: 'c', state: 'expired', measurement: { ...measured.measurement!, station_id: 8 } };
+    const s: Snapshot = { ...withAir, alerts: [measured, o3, old] };
+    expect(stationPins(s, sources, kinds)).toEqual([{ id: 7, lat: 51.7, lon: 19.4, label: 'O3, PM10', stale: true }]);
+    expect(stationPins(s, sources, new Set(['meteo']))).toEqual([]);
+  });
+  it('never says a past measurement is in force', () => {
+    expect(stateLabel(measured)).toBe('Najnowsze powiadomienie');
+    expect(stateLabel({ ...measured, state: 'expired' })).toBe('Wcześniejsze powiadomienie');
+    expect(measuredText(measured.measurement!)).toBe('doba 20 grudnia 2026');
+  });
+  it.each([[1, 'powiadomienie'], [3, 'powiadomienia'], [12, 'powiadomień'], [22, 'powiadomienia']])('%i %s', (n, w) =>
+    expect(airWord(n)).toBe(`${w} o jakości powietrza`),
   );
 });

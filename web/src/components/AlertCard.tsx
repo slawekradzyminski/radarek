@@ -1,4 +1,4 @@
-import { describeRevision, formatDateTime, formatTime, sourceHealthText, stateLabel, validityText, type AreaCard } from '../logic';
+import { describeRevision, formatDateTime, formatTime, measuredText, sourceHealthText, stateLabel, validityText, type AreaCard } from '../logic';
 import { TextDiff as TextDiffSlot } from './TextDiff';
 import type { Alert, Snapshot, Source } from '../types';
 
@@ -33,14 +33,44 @@ function AreaList({ alert, nameOf }: { alert: Alert; nameOf: (code: string) => s
   );
 }
 
+/** Longer issuer texts fold, so a list of many stations stays readable. */
+const LONG_TEXT = 400;
+
+function MeasurementFacts({ alert }: { alert: Alert }) {
+  const m = alert.measurement!;
+  return (
+    <>
+      <dt>Stacja</dt>
+      <dd>{m.station ?? `nr ${m.station_id} (spoza naszego spisu)`}</dd>
+      <dt>Pomiar</dt>
+      <dd>{measuredText(m)}</dd>
+      <dt>Stężenie</dt>
+      <dd className={m.value === null ? 'missing' : ''}>
+        {m.value === null ? 'Wydawca nie podał wartości' : `${m.pollutant}: ${m.value.toLocaleString('pl-PL')} µg/m³`}
+      </dd>
+      <dt>Poziom</dt>
+      <dd>{m.definition ?? m.threshold}</dd>
+    </>
+  );
+}
+
 export function AlertCard({ card, ctx }: { card: AreaCard; ctx: CardContext }) {
   const a = card.alert;
   const src = ctx.sourceOf(a.source);
   const health = ctx.snap.sources.find((x) => x.id === a.source);
   const v = validityText(a);
-  const stateText = a.state === 'active' && !card.coversNow ? 'Nie obejmuje już obszaru' : stateLabel(a);
+  const stateText = a.state === 'active' && !card.coversNow && !card.station ? 'Nie obejmuje już obszaru' : stateLabel(a);
   const title = a.title ?? `Komunikat ${a.event}`;
   const lastRev = card.history.at(-1)?.revision;
+
+  const text = a.measurement && a.text.length > LONG_TEXT ? (
+      <details className="card__more">
+        <summary>Opis i zalecenia GIOŚ</summary>
+        <p className="card__text">{a.text}</p>
+      </details>
+    ) : (
+      <p className="card__text">{a.text}</p>
+    );
 
   return (
     <article className={`card card--${src.category}${card.coversNow ? '' : ' is-inactive'}`} aria-label={title}>
@@ -51,21 +81,27 @@ export function AlertCard({ card, ctx }: { card: AreaCard; ctx: CardContext }) {
       </div>
       <div className="card__body">
         <h2 className="card__title">{title}</h2>
-        <p className="card__text">{a.text}</p>
+        {!a.measurement && text}
         <dl className="facts">
-          <dt>Obszar</dt>
+          <dt>{a.measurement ? 'Powiat stacji' : 'Obszar'}</dt>
           <dd>
             <AreaList alert={a} nameOf={ctx.nameOf} />
           </dd>
-          <dt>Od</dt>
-          <dd>{v.from}</dd>
-          <dt>Do</dt>
-          <dd className={v.missingEnd ? 'missing' : ''}>{v.until}</dd>
-          <dt>Stopień</dt>
-          <dd>
-            {a.level ? `${a.level} w skali wydawcy` : 'Wydawca nie podał stopnia'}
-            {a.probability ? ` · prawdopodobieństwo ${a.probability}%` : ''}
-          </dd>
+          {a.measurement ? (
+            <MeasurementFacts alert={a} />
+          ) : (
+            <>
+              <dt>Od</dt>
+              <dd>{v.from}</dd>
+              <dt>Do</dt>
+              <dd className={v.missingEnd ? 'missing' : ''}>{v.until}</dd>
+              <dt>Stopień</dt>
+              <dd>
+                {a.level ? `${a.level} w skali wydawcy` : 'Wydawca nie podał stopnia'}
+                {a.probability ? ` · prawdopodobieństwo ${a.probability}%` : ''}
+              </dd>
+            </>
+          )}
           <dt>Wydawca</dt>
           <dd>
             {src.publisher}
@@ -80,6 +116,7 @@ export function AlertCard({ card, ctx }: { card: AreaCard; ctx: CardContext }) {
           <dt>Opublikowano</dt>
           <dd>{formatDateTime(a.issued_at)}</dd>
         </dl>
+        {a.measurement && text}
         <div className="history">
           <h4>Zmiany{ctx.countySelected && !card.regional ? ' dla tego obszaru' : ''}</h4>
           <ol>

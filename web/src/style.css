@@ -16,6 +16,8 @@
   --hydro: #7dd3fc;
   --hydro-ink: #0c4a6e;
   --hydro-band: #e0f2fe;
+  --air-ink: #134e4a;
+  --air-band: #ccfbf1;
   --warn: #b45309;
   --warn-bg: #fffbeb;
   --ok: #15803d;
@@ -220,6 +222,7 @@ a { color: var(--focus); }
 .card--meteo .card__band { background: var(--meteo-band); color: var(--meteo-ink); }
 .card--rcb .card__band { background: var(--rcb-band); color: var(--rcb-ink); }
 .card--hydro .card__band { background: var(--hydro-band); color: var(--hydro-ink); }
+.card--air .card__band { background: var(--air-band); color: var(--air-ink); }
 .card.is-inactive .card__band { background: #f1f5f9; color: var(--ink-2); }
 .card.is-inactive { border-style: dashed; }
 .card.is-inactive .card__title, .card.is-inactive .card__text { color: var(--ink-2); }
@@ -372,3 +375,19 @@ a { color: var(--focus); }
   font-variant-numeric: tabular-nums;
 }
 .region-pin--stale { background: #fff; color: #075985; border: 2px dashed #075985; }
+
+/* Phase 5: GIOŚ measurements, marked at the station and never as a county. */
+.regional--air .regional__title { color: var(--air-ink); }
+.regional--air .regional__note { background: var(--air-band); }
+.card__more summary { cursor: pointer; font-size: 13px; font-weight: 600; width: fit-content; }
+.card__more .card__text { margin-top: 6px; }
+.station-pin {
+  display: block; width: max-content; transform: translate(-50%, -50%); padding: 3px 7px; border-radius: 999px;
+  background: #115e59; color: #fff; font: 700 11px/1.2 'Inter Variable', Inter, sans-serif;
+  border: 2px solid #fff; box-shadow: 0 2px 6px rgba(15, 23, 42, .35); pointer-events: none;
+}
+.map--far .station-pin, .station-pin--dot { width: 14px; height: 14px; padding: 0; }
+.map--far .station-pin > span { display: none; }
+.station-pin--stale { background: #fff; color: #115e59; border: 2px dashed #115e59; }
+.legend__station { display: grid; place-items: center; width: 18px; flex: none; }
+.legend__station .station-pin { transform: none; }

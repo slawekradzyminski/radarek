@@ -61,6 +61,32 @@ pub struct EventRevision {
     /// sorted. Part of the content, so a changed basin makes a new version.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub area_parts: BTreeMap<String, Vec<String>>,
+    /// Set when the notice reports a measurement at one station (GIOŚ). Such a
+    /// notice says nothing about the rest of the county the station is in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub measurement: Option<Measurement>,
+}
+
+/// What one station measured, as the issuer reports it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Measurement {
+    pub station_id: i64,
+    /// Name and place from the station index; None for a station not in it.
+    pub station: Option<String>,
+    pub lat: Option<f64>,
+    pub lon: Option<f64>,
+    /// Issuer's code, e.g. "PM10".
+    pub pollutant: String,
+    /// Highest concentration in µg/m³.
+    pub value: Option<f64>,
+    /// Exceeded level, e.g. "Poziom informowania".
+    pub threshold: String,
+    /// Issuer's definition of that level.
+    pub definition: Option<String>,
+    /// Start and length of the measured period.
+    pub from: DateTime<Utc>,
+    pub hours: Option<u32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

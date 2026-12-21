@@ -11,7 +11,8 @@ export function Legend({ sources, phone }: { sources: Source[]; phone: boolean }
   }, [phone]);
   // Hydro marks whole voivodeships, not counties, so it has its own row.
   const hydro = sources.some((s) => s.category === 'hydro');
-  const coloured = [...new Set(sources.map((s) => s.category))].filter((c) => c !== 'hydro');
+  const coloured = [...new Set(sources.map((s) => s.category))].filter((c) => c !== 'hydro' && c !== 'air');
+  const air = sources.some((s) => s.category === 'air');
   return (
     <details className="legend" id="legend" ref={ref}>
       <summary>Legenda</summary>
@@ -39,6 +40,14 @@ export function Legend({ sources, phone }: { sources: Source[]; phone: boolean }
               2
             </span>
             Hydro: ostrzeżenia w województwie
+          </div>
+        )}
+        {air && (
+          <div className="legend__row">
+            <span className="legend__station">
+              <span className="station-pin station-pin--dot" />
+            </span>
+            Stacja z przekroczeniem (GIOŚ)
           </div>
         )}
         <p className="legend__note">

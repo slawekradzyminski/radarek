@@ -4,8 +4,8 @@
 use chrono::{DateTime, Utc};
 use radarek_importer::areas::Boundaries;
 use radarek_importer::imgw::{self, FeedState, Fetch};
-use radarek_importer::imgw_hydro;
 use radarek_importer::write_atomic;
+use radarek_importer::{gios, imgw_hydro};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -21,6 +21,8 @@ const USAGE: &str =
   --hydro-fetch      also read the live hydro feed once
   --hydro-file FILE  also apply a saved hydro response
   --hydro-fail TEXT  also record a failed hydro check
+  --air-fetch, --air-file FILE, --air-fail TEXT
+                     the same for the GIOŚ air quality notices
   --at TIME          time of the check (RFC 3339); default now";
 
 fn main() -> ExitCode {
@@ -37,6 +39,7 @@ fn run() -> Result<(), String> {
     let (mut state_path, mut boundaries, mut out, mut at) = (None, None, None, None);
     let mut fetch: Option<Box<dyn FnOnce() -> Result<Fetch, String>>> = None;
     let mut hydro: Option<Box<dyn FnOnce() -> Result<Fetch, String>>> = None;
+    let mut air: Option<Box<dyn FnOnce() -> Result<Fetch, String>>> = None;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         let mut value = || args.next().ok_or(format!("{a} needs a value"));
@@ -70,6 +73,17 @@ fn run() -> Result<(), String> {
                 let e = value()?;
                 hydro = Some(Box::new(move || Ok(Fetch::Failed(e))))
             }
+            "--air-fetch" => air = Some(Box::new(|| Ok(imgw::fetch(gios::FEED_URL, 20)))),
+            "--air-file" => {
+                let p = PathBuf::from(value()?);
+                air = Some(Box::new(move || {
+                    std::fs::read_to_string(&p).map(Fetch::Body).map_err(|e| format!("{}: {e}", p.display()))
+                }))
+            }
+            "--air-fail" => {
+                let e = value()?;
+                air = Some(Box::new(move || Ok(Fetch::Failed(e))))
+            }
             "-h" | "--help" => {
                 println!("{USAGE}");
                 return Ok(());
@@ -101,16 +115,17 @@ fn run() -> Result<(), String> {
             applied.withdrawn.len()
         ),
     }
-    if let Some(hydro) = hydro {
-        let h = imgw_hydro::apply(&mut state, at, hydro()?);
-        match &h.rejected {
-            Some(why) => eprintln!("hydro: response rejected: {why}"),
+    let hydro = hydro.map(|f| f().map(|f| ("hydro", imgw_hydro::apply(&mut state, at, f)))).transpose()?;
+    let air = air.map(|f| f().map(|f| ("air", gios::apply(&mut state, at, f)))).transpose()?;
+    for (name, a) in hydro.into_iter().chain(air) {
+        match &a.rejected {
+            Some(why) => eprintln!("{name}: response rejected: {why}"),
             None => eprintln!(
-                "hydro: new {}, updated {}, unchanged {}, withdrawn {}",
-                h.new.len(),
-                h.updated.len(),
-                h.unchanged,
-                h.withdrawn.len()
+                "{name}: new {}, updated {}, unchanged {}, withdrawn {}",
+                a.new.len(),
+                a.updated.len(),
+                a.unchanged,
+                a.withdrawn.len()
             ),
         }
     }

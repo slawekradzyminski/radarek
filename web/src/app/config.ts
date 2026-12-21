@@ -1,7 +1,7 @@
 import L from 'leaflet';
 
 /**
- * IMGW warnings by default (served by the Worker from KV, or in dev from
+ * IMGW and GIOŚ data by default (served by the Worker from KV, or in dev from
  * data/imgw/view.json); the fictional demo with `?dane=demo`.
  */
 export const DEMO = new URLSearchParams(location.search).get('dane') === 'demo';
@@ -25,6 +25,7 @@ export const COLORS: Record<string, { fill: string; stroke: string }> = {
   meteo: { fill: '#FBBF24', stroke: '#92400E' },
   rcb: { fill: '#C4B5FD', stroke: '#5B21B6' },
   hydro: { fill: '#7DD3FC', stroke: '#075985' },
+  air: { fill: '#5EEAD4', stroke: '#115E59' },
 };
 /** Counties of a voivodeship with hydro warnings: paler than a county's own alert. */
 export const REGIONAL_FILL = '#DDF1FD';

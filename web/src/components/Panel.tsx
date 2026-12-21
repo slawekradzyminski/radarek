@@ -1,12 +1,13 @@
 import { useLayoutEffect, useRef, type PointerEvent, type ReactNode } from 'react';
 import { LIVE } from '../app/config';
 import { areaKindLabel, filterName, hiddenText, sourceHealthText } from '../logic';
-import { hydroWord, type PanelModel } from '../model/panel';
+import { airWord, hydroWord, type PanelModel } from '../model/panel';
 import type { AreaInfo, DemoData, Snapshot } from '../types';
 import { AlertCard, type CardContext } from './AlertCard';
 import { Attribution } from './Attribution';
 import { CloseIcon, LinkIcon } from './Icons';
 import { RegionalSection } from './RegionalSection';
+import { StationSection } from './StationSection';
 
 interface Props {
   data: DemoData;
@@ -21,7 +22,7 @@ interface Props {
   onClear: () => void;
   onCopyLink: () => void;
   onShowAll: () => void;
-  onShowCountryHydro: () => void;
+  onShowCountry: (category: 'hydro' | 'air') => void;
 }
 
 /** Peek height of the closed sheet on phones, in px. */
@@ -105,7 +106,7 @@ function PanelHead({ model, area, onClear, onCopyLink }: Pick<Props, 'model' | '
   );
 }
 
-function CardList({ data, snap, model, area, categories, ctx, onShowAll, onShowCountryHydro }: Props) {
+function CardList({ data, snap, model, area, categories, ctx, onShowAll, onShowCountry }: Props) {
   const showAll = (
     <button className="btn" type="button" data-show-all onClick={onShowAll}>
       Pokaż wszystkie rodzaje
@@ -149,6 +150,7 @@ function CardList({ data, snap, model, area, categories, ctx, onShowAll, onShowC
         {model.own.map((c) => (
           <AlertCard key={c.alert.key} card={c} ctx={ctx} />
         ))}
+        <StationSection cards={model.stations} county={!!area} ctx={ctx} />
         <RegionalSection
           cards={model.regional}
           county={area?.teryt ?? null}
@@ -165,8 +167,16 @@ function CardList({ data, snap, model, area, categories, ctx, onShowAll, onShowC
       {model.countryHydro > model.regionalActive && (
         <div className="filter-note">
           {model.regionalActive ? 'To ostrzeżenia tylko dla tego województwa.' : 'W tym województwie nie ma ostrzeżeń hydrologicznych.'}
-          <button className="btn" type="button" id="country-hydro" onClick={onShowCountryHydro}>
+          <button className="btn" type="button" id="country-hydro" onClick={() => onShowCountry('hydro')}>
             Cała Polska: {model.countryHydro} {hydroWord(model.countryHydro)}
+          </button>
+        </div>
+      )}
+      {model.countryAir > model.stationsActive && (
+        <div className="filter-note">
+          {model.stationsActive ? 'To powiadomienia tylko dla stacji w tym powiecie.' : 'Dla stacji w tym powiecie nie ma nowych powiadomień.'}
+          <button className="btn" type="button" id="country-air" onClick={() => onShowCountry('air')}>
+            Cała Polska: {model.countryAir} {airWord(model.countryAir)}
           </button>
         </div>
       )}

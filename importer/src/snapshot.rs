@@ -1,7 +1,7 @@
 //! State of every alert and source at one moment of the controlled clock.
 
 use crate::areas::Resolver;
-use crate::model::{Check, EventRevision, IssuerStatus, Source};
+use crate::model::{Check, EventRevision, IssuerStatus, Measurement, Source};
 use crate::store::Store;
 use chrono::{DateTime, Duration, Utc};
 use serde::Serialize;
@@ -91,6 +91,8 @@ pub struct Alert {
     /// Issuer's description per area of the current revision, by TERYT code.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub area_notes: BTreeMap<String, String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub measurement: Option<Measurement>,
     /// TERYT codes of the current revision.
     pub areas: Vec<String>,
     /// Source identifiers that could not be matched to a county.
@@ -264,6 +266,7 @@ pub fn snapshot(
             issued_by: current.issued_by.clone(),
             comment: current.comment.clone(),
             area_notes: notes_by_code(resolver, current),
+            measurement: current.measurement.clone(),
             areas,
             unassigned,
             history,

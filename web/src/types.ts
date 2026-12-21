@@ -41,6 +41,21 @@ export interface HistoryEntry {
   change: Change | null;
 }
 
+/** What one station measured (GIOŚ), as in importer/src/model.rs. */
+export interface Measurement {
+  station_id: number;
+  station: string | null;
+  lat: number | null;
+  lon: number | null;
+  pollutant: string;
+  /** µg/m³ */
+  value: number | null;
+  threshold: string;
+  definition: string | null;
+  from: string;
+  hours: number | null;
+}
+
 export interface Alert {
   key: string;
   source: string;
@@ -58,6 +73,7 @@ export interface Alert {
   comment?: string | null;
   /** Issuer's description per area (IMGW hydro: the river basin), by code. */
   area_notes?: Record<string, string>;
+  measurement?: Measurement;
   areas: string[];
   unassigned: string[];
   history: HistoryEntry[];

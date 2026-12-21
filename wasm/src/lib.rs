@@ -29,6 +29,9 @@ pub struct Input {
     /// The hydro feed read in the same cycle, when the host reads it.
     #[serde(default)]
     pub hydro: Option<FetchInput>,
+    /// The GIOŚ list, in the cycles that read it (twice an hour).
+    #[serde(default)]
+    pub air: Option<FetchInput>,
     pub at: DateTime<Utc>,
     /// The data file currently served; its earlier moments are kept as they were.
     #[serde(default)]
@@ -42,6 +45,8 @@ pub struct Output {
     pub applied: Applied,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub applied_hydro: Option<Applied>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub applied_air: Option<Applied>,
 }
 
 #[derive(Serialize)]
@@ -58,9 +63,10 @@ pub fn process(input: &str) -> Result<Output, String> {
     };
     let applied = state.apply(input.at, to_fetch(input.fetch));
     let applied_hydro = input.hydro.map(|h| radarek_importer::imgw_hydro::apply(&mut state, input.at, to_fetch(h)));
+    let applied_air = input.air.map(|a| radarek_importer::gios::apply(&mut state, input.at, to_fetch(a)));
     state.prune(input.at);
     let view = imgw::view_keeping(&state, Boundaries::from_index(INDEX)?, input.at, input.previous_view.as_ref())?;
-    Ok(Output { state, view, applied, applied_hydro })
+    Ok(Output { state, view, applied, applied_hydro, applied_air })
 }
 
 /// Reserves `len` bytes for the host to write the input into.
