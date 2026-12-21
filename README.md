@@ -79,7 +79,7 @@ Uproszczone granice PRG (GUGiK) leżą w `web/public/geo/`. Pochodzenie, datę i
 
 ### Publiczne demo
 
-Demo działa jako Worker Cloudflare z samymi plikami statycznymi, pod adresem `*.workers.dev`, bez własnej domeny. Konfiguracja: [`web/cloudflare.config.ts`](web/cloudflare.config.ts). Wdrożenie (wymaga `cf auth login`):
+Demo działa jako Worker Cloudflare z samymi plikami statycznymi, pod adresami radarek.pl, www.radarek.pl i `*.workers.dev`. Strefa radarek.pl jest w Cloudflare (serwery nazw `adele.ns.cloudflare.com` i `damian.ns.cloudflare.com`). Poczta zostaje w OVH: rekordy MX i SPF są przepisane do strefy ręcznie. Konfiguracja: [`web/cloudflare.config.ts`](web/cloudflare.config.ts). Wdrożenie (wymaga `cf auth login`):
 
 ```bash
 cd web && npm run build && npx cf deploy ./dist
