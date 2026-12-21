@@ -11,6 +11,7 @@
     "test": "npm run data && vitest run",
     "typecheck": "tsc --noEmit",
     "test:e2e": "playwright test",
+    "check": "cargo test -q --manifest-path ../Cargo.toml && cargo clippy -q --manifest-path ../Cargo.toml --all-targets -- -D warnings && npm test && playwright test",
     "wasm": "cd .. && RUSTC=\"$(rustup which rustc)\" cargo build --quiet --release -p radarek-wasm --target wasm32-unknown-unknown && cp target/wasm32-unknown-unknown/release/radarek_wasm.wasm web/worker/",
     "deploy": "npm run build && cf deploy"
   },

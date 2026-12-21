@@ -55,6 +55,14 @@ cargo run -q -p radarek-importer -- --scenario examples/demo/scenario.json --at 
 
 ### Testy
 
+Wszystkie testy (Rust, Clippy, Vitest, Playwright na telefonie i desktopie) jednym poleceniem, ok. 10 s:
+
+```bash
+npm --prefix web run check
+```
+
+Pojedynczo:
+
 ```bash
 cargo test
 ```
