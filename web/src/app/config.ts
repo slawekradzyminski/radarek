@@ -8,6 +8,8 @@ export const DEMO = new URLSearchParams(location.search).get('dane') === 'demo';
 export const LIVE = !DEMO;
 export const DATA_URL = LIVE ? '/data/imgw.json' : '/data/demo.json';
 
+export const HISTORY_URL = '/data/history.json';
+
 export const PROCESSING_DOC = 'https://github.com/slawekradzyminski/radarek/blob/main/docs/przetwarzanie-danych.md';
 
 /** The Worker checks IMGW every 10 minutes; the page asks for its file every 5. */

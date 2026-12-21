@@ -32,6 +32,10 @@ interface Props {
   onShowAll: () => void;
   onSelect: (code: string) => void;
   onShowCountry: (category: 'hydro' | 'air' | 'rcb') => void;
+  /** The history list shown instead of the alerts; null: the present. */
+  history: ReactNode | null;
+  /** Null in the demo, which has no history. */
+  onMode: ((history: boolean) => void) | null;
 }
 
 /** Peek height of the closed sheet on phones, in px. */
@@ -83,15 +87,15 @@ function useSheetDrag(panel: React.RefObject<HTMLElement | null>, open: boolean,
   };
 }
 
-type HeadProps = Pick<Props, 'model' | 'area' | 'home' | 'onToggleHome' | 'onSelect' | 'onClear' | 'onCopyLink'>;
+type HeadProps = Pick<Props, 'history' | 'model' | 'area' | 'home' | 'onToggleHome' | 'onSelect' | 'onClear' | 'onCopyLink'>;
 
-function PanelHead({ model, area, home, onToggleHome, onSelect, onClear, onCopyLink }: HeadProps) {
+function PanelHead({ history, model, area, home, onToggleHome, onSelect, onClear, onCopyLink }: HeadProps) {
   const isHome = !!area && home?.code === area.teryt;
   if (!area) {
     return (
       <>
         <div className="panel__title-row">
-          <h1 tabIndex={-1}>Teraz w Polsce</h1>
+          <h1 tabIndex={-1}>{history ? 'Historia w Polsce' : 'Teraz w Polsce'}</h1>
           {home && (
             <button className="btn btn--home" id="go-home" type="button" onClick={(e) => (e.stopPropagation(), onSelect(home.code))}>
               <StarIcon filled />
@@ -99,7 +103,7 @@ function PanelHead({ model, area, home, onToggleHome, onSelect, onClear, onCopyL
             </button>
           )}
         </div>
-        <p className="panel__summary">{model.summary}</p>
+        {!history && <p className="panel__summary">{model.summary}</p>}
       </>
     );
   }
@@ -128,7 +132,7 @@ function PanelHead({ model, area, home, onToggleHome, onSelect, onClear, onCopyL
           <CloseIcon />
         </button>
       </div>
-      <p className="panel__summary">{model.summary}</p>
+      {!history && <p className="panel__summary">{model.summary}</p>}
     </>
   );
 }
@@ -294,9 +298,19 @@ export function Panel(props: Props) {
         }}
       >
         <PanelHead {...props} />
+        {props.onMode && (
+          <div className="tabs" role="group" aria-label="Widok">
+            <button type="button" aria-pressed={!props.history} onClick={() => props.onMode!(false)}>
+              Teraz
+            </button>
+            <button type="button" aria-pressed={!!props.history} onClick={() => props.onMode!(true)}>
+              Historia
+            </button>
+          </div>
+        )}
       </div>
       <div className="panel__scroll" id="panel-scroll" ref={scroll} inert={hidden}>
-        <CardList {...props} />
+        {props.history ?? <CardList {...props} />}
         <p className="disclaimer">
           Radarek pokazuje opublikowane ostrzeżenia i nie zastępuje komunikatów służb. Brak danych nie oznacza braku zagrożeń.
         </p>

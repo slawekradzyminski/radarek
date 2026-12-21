@@ -423,3 +423,37 @@ details[open] > .card__head::after { transform: rotate(-135deg); margin-top: 10p
 .history__seen { color: var(--ink-3); font-size: 12px; }
 /* Far out, the colour already says "one alert"; 80 pins with "1" would hide it. */
 .map--far .count-pin--one { display: none; }
+
+/* Present or history. */
+.tabs { display: flex; gap: 4px; padding: 4px; margin-top: 6px; border-radius: 14px; background: #e8edf2; }
+.tabs button { flex: 1; min-height: 40px; border: 0; border-radius: 10px; background: transparent; color: var(--ink-3); font-size: 15px; font-weight: 600; }
+.tabs button[aria-pressed='true'] { background: #fff; color: var(--ink); }
+.clock--past { padding-left: 14px; font-size: 15px; }
+.past { padding-top: 16px; }
+.past__days { display: flex; gap: 3px; }
+.past__days button {
+  flex: 1; min-width: 0; height: 80px; padding: 0 0 2px; border: 0; border-radius: 6px; background: transparent; color: var(--ink-3);
+  display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; gap: 6px; font-size: 13px; text-align: center;
+}
+.past__days button:hover:enabled { background: #f1f5f9; }
+.past__days button:disabled { cursor: default; color: #64748b; }
+.past__days button:disabled .past__bar { visibility: hidden; }
+.past__bar { border-radius: 4px; background: #cbd5e1; }
+.past__days [aria-pressed='true'] { color: var(--ink); font-weight: 700; }
+.past__days [aria-pressed='true'] .past__bar { background: var(--ink); }
+.past__title { margin: 18px 0 10px; font-family: 'Space Grotesk', sans-serif; font-size: 21px; font-weight: 600; }
+.past__list { margin: 0; padding: 0; list-style: none; }
+.past__list button {
+  display: grid; grid-template-columns: 46px 12px minmax(0, 1fr); gap: 12px; width: 100%; padding: 11px 0;
+  border: 0; border-top: 1px solid var(--line); background: #fff; text-align: left; font-size: 15px; line-height: 1.4;
+}
+.past__list button:hover { background: #f8fafc; }
+.past__list button[aria-pressed='true'] { background: #e8edf2; }
+.past__list time { font-weight: 600; font-variant-numeric: tabular-nums; }
+.past__list .card__swatch { margin-top: 4px; }
+.past__swatch--meteo { background: var(--meteo); }
+.past__swatch--rcb { background: #7c3aed; }
+.past__swatch--hydro { background: var(--hydro); }
+.past__swatch--air { background: #0f766e; }
+.past__swatch--exercise { background: #94a3b8; }
+.clock__announced { display: block; font-size: 13px; color: var(--ink-3); }

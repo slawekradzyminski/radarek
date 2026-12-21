@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { HISTORY_KEY } from './history';
 import { ARCHIVE_PREFIX, ARCHIVE_TTL_S, HOLD_KEY, MAX_CYCLE_MS, STATE_KEY, VIEW_KEY, refresh, type Applied, type ArchiveMeta, type Deps, type ProcessOut, type Store } from './refresh';
 
 /** KV in memory, keeping the options of each write. */
@@ -50,6 +51,17 @@ describe('phase 3: each refresh keeps a version that can be restored', () => {
         sources: { 'imgw-meteo': 'ok' },
       },
     });
+  });
+
+  it('keeps the alerts in the history, and a broken history costs neither the data nor the archive', async () => {
+    const kv = memory();
+    const one = { key: 'x', state: 'active', valid_until: null, history: [{ time: '2026-12-21T18:00:00Z' }] };
+    const out = { ...ok(1), view: { snapshots: [{ alerts: [one] }] } } as ProcessOut;
+    await refresh(kv, deps(out), at);
+    expect(JSON.parse(kv.data.get(HISTORY_KEY)!.value).alerts).toMatchObject([{ key: 'x' }]);
+    await kv.put(HISTORY_KEY, '{broken');
+    expect(await refresh(kv, deps(out), at)).toMatchObject({ archived: true });
+    expect(kv.data.get(HISTORY_KEY)!.value).toBe('{broken');
   });
 
   it('passes the stored state and the served page file to the adapter', async () => {

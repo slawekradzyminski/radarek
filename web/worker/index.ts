@@ -9,6 +9,7 @@
  */
 import wasm from './radarek_wasm.wasm?module';
 import { readFeed } from './feed';
+import { HISTORY_KEY } from './history';
 import { readRcb } from './rcb';
 import { VIEW_KEY, refresh, type ProcessOut } from './refresh';
 
@@ -62,6 +63,13 @@ export default {
         );
       }
       return new Response(view, {
+        headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=60' },
+      });
+    }
+    if (url.pathname === '/data/history.json') {
+      const history = await env.RADAREK.get(HISTORY_KEY);
+      if (!history) return Response.json({ error: 'no_data_yet: no history stored yet' }, { status: 503, headers: { 'cache-control': 'no-store' } });
+      return new Response(history, {
         headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=60' },
       });
     }

@@ -64,6 +64,13 @@ Każde źródło ma własny status. Błąd jednego (np. hydro) nie zmienia danyc
 
 W Cloudflare KV trzymamy stan adaptera, czyli odczyty i wersje ostrzeżeń z ostatnich 48 godzin, oraz gotowy plik dla strony. Po każdym cyklu, w którym udał się odczyt przynajmniej jednego źródła, zapisujemy też kopię stanu i pliku strony, przechowywaną 48 godzin. Opis kopii podaje wynik każdego źródła ([`web/worker/refresh.ts`](../web/worker/refresh.ts)). Nie zbieramy danych o odwiedzających.
 
+Osobny plik `/data/history.json` zawiera alerty z ostatnich 14 dni w ich ostatniej znanej postaci, razem z wersjami ([`web/worker/history.ts`](../web/worker/history.ts)). Alert znika z niego 14 dni po zakończeniu lub odwołaniu. Zakładka „Historia” odtwarza z niego listę zmian w danym dniu i mapę z wybranej chwili. Zasady:
+
+- Godzina zmiany to czas podany przez wydawcę. Gdy wydawca zmienił ostrzeżenie bez nowego czasu publikacji, jest to godzina naszego odczytu. Mapa z przeszłości pokazuje więc stan według wydawcy, a nie to, co strona wyświetlała w tamtej chwili.
+- „Koniec terminu” wpisujemy tylko wtedy, gdy koniec podał wydawca. Przy alertach RCB bez końca i pomiarach GIOŚ tego nie robimy.
+- Wybrane ostrzeżenie, które w danej chwili jeszcze nie obowiązywało, jest na mapie z dopiskiem „Zapowiedź”.
+- Zapis zaczął się 21 grudnia 2026. Wcześniejsze dni są oznaczone jako brak zapisu. Historia nie podaje przerw w działaniu źródeł.
+
 ## Wycofanie błędnej wersji
 
 Jeśli strona pokaże błędne dane, na przykład po błędzie w adapterze, przywracamy kopię z wybranego odczytu ([`web/scripts/imgw-data.mjs`](../web/scripts/imgw-data.mjs)). Do czasu wznowienia odczyty są wstrzymane, a dane się nie zmieniają. Strona pokazuje wtedy czas ostatniego odczytu i jego wiek, a po 90 minutach od tego odczytu oznacza dane jako nieaktualne. Przywrócić można tylko kopię z udanego odczytu. Przed przywróceniem czekamy, aż zakończy się każdy cykl, który mógł nie zauważyć wstrzymania. Każdy cykl kończy zapis najpóźniej 30 sekund po sprawdzeniu wstrzymania, a w przeciwnym razie niczego nie zapisuje. Nie poprawiamy treści ostrzeżeń ręcznie.

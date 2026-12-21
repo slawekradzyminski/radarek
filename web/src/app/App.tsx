@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Banner, HealthLine } from '../components/Health';
 import { Clock } from '../components/Clock';
 import { Filters } from '../components/Filters';
+import { HistoryView } from '../components/HistoryView';
 import { BrandMark } from '../components/Icons';
 import { Legend } from '../components/Legend';
 import { MapView, type MapHandle } from '../components/MapView';
@@ -12,8 +13,11 @@ import { useToast } from '../components/Toast';
 import { readHome, useHomeCounty } from '../hooks/useHomeCounty';
 import { useLiveData } from '../hooks/useLiveData';
 import { useMediaQuery } from '../hooks/useMediaQuery';
+import { useHistoryFile } from '../hooks/useHistoryFile';
 import { atNow } from '../model/ageing';
 import { coverage as coverageOf, regionalCoverage, stationPins } from '../model/alerts';
+import { formatDateTime } from '../model/format';
+import { announcedStart, dayKey, endOfDay, historyEvents, snapshotAt, type HistoryEvent } from '../model/history';
 import { panelModel, tooltipLines } from '../model/panel';
 import type { AreaInfo, DemoData, Source } from '../types';
 import { DEMO, LIVE, PHONE_QUERY } from './config';
@@ -77,7 +81,6 @@ export function App({ initial, geo }: { initial: DemoData; geo: Geo }) {
     return (id: string): Source =>
       byId.get(id) ?? { id, name: id, publisher: id, category: '', url: '', stale_after_minutes: 90 };
   }, [data]);
-  const nameOf = (code: string) => areaByCode.get(code)?.label ?? data.areas[code]?.label ?? code;
 
   // Only the followed snapshot is aged by the clock; a picked moment shows
   // exactly what was known then.
@@ -86,9 +89,23 @@ export function App({ initial, geo }: { initial: DemoData; geo: Geo }) {
     return following ? atNow(raw, data.sources, now) : raw;
   }, [data, time, following, now]);
   const healthNow = following ? now : new Date(time);
-  const cov = useMemo(() => coverageOf(snap, data.sources, categories), [snap, data, categories]);
-  const regionalCov = useMemo(() => regionalCoverage(snap, data.sources, categories), [snap, data, categories]);
-  const stations = useMemo(() => stationPins(snap, data.sources, categories), [snap, data, categories]);
+
+  // The history is another way to look at the map: the same filters and county,
+  // at the moment of a picked change or at the end of a picked day.
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [pickedDay, setPickedDay] = useState<string | null>(null);
+  const [pickedEvent, setPickedEvent] = useState<HistoryEvent | null>(null);
+  const { file: historyFile, failed: historyFailed } = useHistoryFile(historyOpen, data.default_time);
+  const nameOf = (code: string) => areaByCode.get(code)?.label ?? data.areas[code]?.label ?? historyFile?.areas[code]?.label ?? code;
+  const day = pickedDay ?? dayKey(now);
+  const moment = pickedEvent?.at ?? endOfDay(day, now);
+  const past = useMemo(() => (historyOpen && historyFile ? snapshotAt(historyFile, data.sources, moment, pickedEvent?.alert.key) : null), [historyOpen, historyFile, data, moment, pickedEvent]);
+  const announced = past && pickedEvent ? announcedStart(past, pickedEvent.alert.key) : null;
+  const events = historyOpen && historyFile ? historyEvents(historyFile, data.sources, selected, categories, nameOf, now) : [];
+  const shown = past ?? snap;
+  const cov = useMemo(() => coverageOf(shown, data.sources, categories), [shown, data, categories]);
+  const regionalCov = useMemo(() => regionalCoverage(shown, data.sources, categories), [shown, data, categories]);
+  const stations = useMemo(() => stationPins(shown, data.sources, categories), [shown, data, categories]);
   const model = useMemo(() => panelModel(snap, data.sources, selected, categories), [snap, data, selected, categories]);
 
   useEffect(() => writeUrl(selected, time, data.default_time), [selected, time, data.default_time]);
@@ -120,7 +137,7 @@ export function App({ initial, geo }: { initial: DemoData; geo: Geo }) {
   const onFilter = (next: Set<string>, picked: string) => {
     setPickedCategories(next.size === available.size ? null : next);
     // These colour no county: their list is the way in, so show it.
-    if ((picked === 'hydro' || picked === 'air') && next.has(picked)) reveal(picked);
+    if (!historyOpen && (picked === 'hydro' || picked === 'air') && next.has(picked)) reveal(picked);
   };
 
   const reveal = (category: 'hydro' | 'air' | 'rcb') => {
@@ -131,6 +148,13 @@ export function App({ initial, geo }: { initial: DemoData; geo: Geo }) {
   const showCountry = (category: 'hydro' | 'air' | 'rcb') => {
     select(null, false);
     reveal(category);
+  };
+
+  const setMode = (history: boolean) => {
+    setHistoryOpen(history);
+    setPickedDay(null);
+    setPickedEvent(null);
+    if (phone && history) setSheetOpen(true);
   };
 
   const copyLink = async () => {
@@ -182,8 +206,8 @@ export function App({ initial, geo }: { initial: DemoData; geo: Geo }) {
 
       <div className="layout">
         <main className="stage">
-          <Filters snap={snap} sourceOf={sourceOf} available={available} categories={categories} onChange={onFilter} />
-          <Banner snap={snap} sourceOf={sourceOf} healthNow={healthNow} />
+          <Filters snap={shown} sourceOf={sourceOf} available={available} categories={categories} onChange={onFilter} />
+          {!historyOpen && <Banner snap={snap} sourceOf={sourceOf} healthNow={healthNow} />}
           <div className="map-frame">
             <MapView
               ref={mapRef}
@@ -194,11 +218,23 @@ export function App({ initial, geo }: { initial: DemoData; geo: Geo }) {
               stations={stations}
               selected={selected}
               phone={phone}
-              tooltip={(code) => tooltipLines(snap, data.sources, code, categories)}
+              tooltip={(code) => tooltipLines(shown, data.sources, code, categories)}
               onSelect={(code) => select(code, false)}
             />
             <Legend sources={data.sources} />
-            <Clock clock={data.clock} time={time} sources={data.sources} health={health} onPick={(t) => setPickedTime(t === data.default_time ? null : t)} />
+            {historyOpen ? (
+              <div className="clock clock--past" id="past-moment" role="status">
+                <span>
+                  Mapa z: <strong>{formatDateTime(moment)}</strong>
+                  {announced && <span className="clock__announced">Zapowiedź, od {formatDateTime(announced)}</span>}
+                </span>
+                <button className="btn" type="button" onClick={() => setMode(false)}>
+                  Wróć do teraz
+                </button>
+              </div>
+            ) : (
+              <Clock clock={data.clock} time={time} sources={data.sources} health={health} onPick={(t) => setPickedTime(t === data.default_time ? null : t)} />
+            )}
           </div>
         </main>
         <Panel
@@ -218,6 +254,28 @@ export function App({ initial, geo }: { initial: DemoData; geo: Geo }) {
           onShowAll={() => setPickedCategories(null)}
           onSelect={(code) => select(code, true)}
           onShowCountry={showCountry}
+          onMode={LIVE ? setMode : null}
+          history={
+            historyOpen ? (
+              <HistoryView
+                file={historyFile}
+                failed={historyFailed}
+                events={events}
+                day={day}
+                picked={pickedEvent?.id ?? null}
+                now={now}
+                county={!!selected}
+                sourceOf={sourceOf}
+                nameOf={nameOf}
+                onDay={(d) => (setPickedDay(d), setPickedEvent(null))}
+                onEvent={(e) => {
+                  setPickedEvent(e);
+                  // On a phone the list covers the map it just changed.
+                  if (phone) setSheetOpen(false);
+                }}
+              />
+            ) : null
+          }
         />
       </div>
       {toast}

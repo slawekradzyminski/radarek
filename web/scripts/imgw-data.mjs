@@ -10,7 +10,8 @@
  *
  * `rollback` stops the cron (imgw/hold), waits until no cycle that missed the
  * hold can still write, puts back the state and page file saved after the
- * successful check at <at>, then marks the hold as restored. `status` says
+ * successful check at <at>, drops later alerts from the 14-day history, then
+ * marks the hold as restored. `status` says
  * whether a rollback finished and matches the page file. `resume` removes the
  * hold once the restored state has reached every location; the next cron run
  * continues from it. Add `--local`
@@ -20,6 +21,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { HISTORY_KEY, rollbackHistory } from '../worker/history.ts';
 
 const STATE_KEY = 'imgw/state';
 const VIEW_KEY = 'imgw/view';
@@ -146,6 +148,8 @@ async function rollback() {
   await sleep(HOLD_WAIT_S);
   put(STATE_KEY, JSON.stringify(state));
   put(VIEW_KEY, JSON.stringify(view));
+  const history = get(HISTORY_KEY);
+  if (history) put(HISTORY_KEY, JSON.stringify(rollbackHistory(JSON.parse(history), view, at)));
   // The hold doubles as the record of a finished restore; status checks it against the page file.
   put(HOLD_KEY, JSON.stringify({ ...hold, phase: 'restored', restored_at: new Date().toISOString(), view_time: view.default_time }));
   console.log(`Restored the version of ${pl(at)}. The page shows it within about a minute.`);

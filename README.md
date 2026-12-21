@@ -102,7 +102,7 @@ https://radarek.pl pokazuje [ostrzeżenia meteorologiczne](https://danepubliczne
 
 ### Wdrożenie
 
-Strona to Worker Cloudflare: pliki statyczne z buildu Vite oraz kod z [`web/worker/index.ts`](web/worker/index.ts). Co 10 minut cron czyta listy IMGW, a dwa razy na godzinę także listę GIOŚ. Adapter w Rust, skompilowany do WebAssembly ([`wasm/`](wasm/)), przetwarza odpowiedź, a Worker zapisuje stan i plik dla strony w KV. Strona czyta ten plik pod `/data/imgw.json`. Konfiguracja: [`web/cloudflare.config.ts`](web/cloudflare.config.ts). Adresy: radarek.pl, www.radarek.pl i https://radarek-demo.slawomir-radzyminski.workers.dev. Strefa radarek.pl jest w Cloudflare (serwery nazw `adele.ns.cloudflare.com` i `damian.ns.cloudflare.com`). Poczta zostaje w OVH: rekordy MX i SPF są przepisane do strefy ręcznie.
+Strona to Worker Cloudflare: pliki statyczne z buildu Vite oraz kod z [`web/worker/index.ts`](web/worker/index.ts). Co 10 minut cron czyta listy IMGW, a dwa razy na godzinę także listę GIOŚ. Adapter w Rust, skompilowany do WebAssembly ([`wasm/`](wasm/)), przetwarza odpowiedź, a Worker zapisuje stan i plik dla strony w KV. Strona czyta ten plik pod `/data/imgw.json`, a 14-dniową historię pod `/data/history.json`. Konfiguracja: [`web/cloudflare.config.ts`](web/cloudflare.config.ts). Adresy: radarek.pl, www.radarek.pl i https://radarek-demo.slawomir-radzyminski.workers.dev. Strefa radarek.pl jest w Cloudflare (serwery nazw `adele.ns.cloudflare.com` i `damian.ns.cloudflare.com`). Poczta zostaje w OVH: rekordy MX i SPF są przepisane do strefy ręcznie.
 
 Wdrożenie wymaga `cf auth login` oraz rustup z celem `wasm32-unknown-unknown`:
 
@@ -145,7 +145,7 @@ npm --prefix web run dane -- rollback 2026-12-21T18:20:24.985Z --reason "błędn
 npm --prefix web run dane -- resume
 ```
 
-`list` pokazuje zapisane wersje z liczbą obowiązujących ostrzeżeń i zmian. `rollback` przyjmuje tylko wersje z udanych odczytów. Wstrzymuje cron, czeka 100 s (60 s na dotarcie wstrzymania do wszystkich lokalizacji KV i 30 s na zakończenie cyklu, który mógł go nie widzieć) i przywraca wybraną wersję. `status` pokazuje, czy cron jest wstrzymany, czy wycofanie zostało dokończone i czy plik strony zgadza się z przywróconą wersją. `resume` wznawia cron najwcześniej 70 s po przywróceniu, gdy przywrócony stan dotarł już wszędzie. Kod Workera wycofuje się osobno, przez wersje w Cloudflare.
+`list` pokazuje zapisane wersje z liczbą obowiązujących ostrzeżeń i zmian. `rollback` przyjmuje tylko wersje z udanych odczytów. Wstrzymuje cron, czeka 100 s (60 s na dotarcie wstrzymania do wszystkich lokalizacji KV i 30 s na zakończenie cyklu, który mógł go nie widzieć) i przywraca wybraną wersję. Z 14-dniowej historii usuwa alerty zapisane po tej wersji. `status` pokazuje, czy cron jest wstrzymany, czy wycofanie zostało dokończone i czy plik strony zgadza się z przywróconą wersją. `resume` wznawia cron najwcześniej 70 s po przywróceniu, gdy przywrócony stan dotarł już wszędzie. Kod Workera wycofuje się osobno, przez wersje w Cloudflare.
 
 Z `--local` polecenia działają na lokalnym KV z `vite preview`. Lokalny cron uruchamia:
 

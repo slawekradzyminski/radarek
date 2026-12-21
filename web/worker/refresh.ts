@@ -5,9 +5,11 @@
  *   imgw/state            adapter state (checks and versions, 48 h)
  *   imgw/view             the page's data file
  *   imgw/archive/<at>     state and view after each successful cycle, kept 48 h
+ *   imgw/history          alerts of the last 14 days (worker/history.ts)
  *   imgw/hold             set by a rollback: the cron leaves the data alone
  */
 import { FEEDS, type Feed, type FetchInput } from './feed';
+import { HISTORY_KEY, mergeHistory, type HistoryView } from './history';
 
 export const STATE_KEY = 'imgw/state';
 export const VIEW_KEY = 'imgw/view';
@@ -96,6 +98,7 @@ export async function refresh(
   }
   await kv.put(STATE_KEY, JSON.stringify(out.state));
   await kv.put(VIEW_KEY, JSON.stringify(out.view));
+  await keepHistory(kv, out.view as HistoryView, at.toISOString());
   const { applied } = out;
   // A cycle where at least one source was read is a version worth restoring;
   // one where every source failed only repeats the previous data and would
@@ -117,4 +120,15 @@ export async function refresh(
     metadata: meta,
   });
   return { applied, archived: true };
+}
+
+/** An extra: a failure here must not cost the archive copy or the cycle. */
+async function keepHistory(kv: Store, view: HistoryView, at: string): Promise<void> {
+  try {
+    const before = await kv.get(HISTORY_KEY);
+    const after = JSON.stringify(mergeHistory(before ? JSON.parse(before) : null, view, at));
+    if (after !== before) await kv.put(HISTORY_KEY, after);
+  } catch (err) {
+    console.error(`history: ${err}`);
+  }
 }
