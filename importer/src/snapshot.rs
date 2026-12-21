@@ -181,8 +181,7 @@ pub fn snapshot(
     resolver: &Resolver,
     at: DateTime<Utc>,
 ) -> Snapshot {
-    let mut statuses: Vec<SourceStatus> =
-        sources.iter().map(|s| source_status(s, checks, at)).collect();
+    let mut statuses: Vec<SourceStatus> = sources.iter().map(|s| source_status(s, checks, at)).collect();
     let mut alerts = Vec::new();
     let mut by_area: BTreeMap<String, Vec<AreaAlert>> = BTreeMap::new();
 

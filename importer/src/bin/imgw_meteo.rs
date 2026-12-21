@@ -3,13 +3,14 @@
 
 use chrono::{DateTime, Utc};
 use radarek_importer::areas::Boundaries;
-use radarek_importer::imgw::{self, Fetch, FeedState};
+use radarek_importer::imgw::{self, FeedState, Fetch};
 use radarek_importer::imgw_hydro;
 use radarek_importer::write_atomic;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-const USAGE: &str = "imgw-meteo --state FILE --boundaries FILE --out FILE (--fetch | --file FILE | --fail TEXT) [--at TIME]
+const USAGE: &str =
+    "imgw-meteo --state FILE --boundaries FILE --out FILE (--fetch | --file FILE | --fail TEXT) [--at TIME]
 
   --state FILE       adapter state (created if missing; a broken file stops the run)
   --boundaries FILE  county GeoJSON (web/public/geo/powiaty.geojson)
@@ -76,8 +77,7 @@ fn run() -> Result<(), String> {
             other => return Err(format!("unknown argument {other}\n\n{USAGE}")),
         }
     }
-    let (Some(state_path), Some(boundaries), Some(out), Some(fetch)) = (state_path, boundaries, out, fetch)
-    else {
+    let (Some(state_path), Some(boundaries), Some(out), Some(fetch)) = (state_path, boundaries, out, fetch) else {
         return Err(USAGE.into());
     };
     let geo = std::fs::read_to_string(&boundaries).map_err(|e| format!("{}: {e}", boundaries.display()))?;
@@ -105,7 +105,13 @@ fn run() -> Result<(), String> {
         let h = imgw_hydro::apply(&mut state, at, hydro()?);
         match &h.rejected {
             Some(why) => eprintln!("hydro: response rejected: {why}"),
-            None => eprintln!("hydro: new {}, updated {}, unchanged {}, withdrawn {}", h.new.len(), h.updated.len(), h.unchanged, h.withdrawn.len()),
+            None => eprintln!(
+                "hydro: new {}, updated {}, unchanged {}, withdrawn {}",
+                h.new.len(),
+                h.updated.len(),
+                h.unchanged,
+                h.withdrawn.len()
+            ),
         }
     }
     state.prune(at);

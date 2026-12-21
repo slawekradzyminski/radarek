@@ -35,8 +35,8 @@ fn alert<'a>(s: &'a Snapshot, key: &str) -> &'a radarek_importer::snapshot::Aler
 }
 
 fn covering(s: &Snapshot, code: &str) -> Vec<String> {
-    let mut v: Vec<String> = s.by_area.get(code).into_iter().flatten()
-        .filter(|a| a.covers_now).map(|a| a.key.clone()).collect();
+    let mut v: Vec<String> =
+        s.by_area.get(code).into_iter().flatten().filter(|a| a.covers_now).map(|a| a.key.clone()).collect();
     v.sort();
     v
 }
@@ -45,12 +45,15 @@ fn covering(s: &Snapshot, code: &str) -> Vec<String> {
 fn scenario_variant(name: &str, tweak: impl FnOnce(&mut serde_json::Value)) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("radarek-test-{name}-{}", std::process::id()));
     fs::create_dir_all(&dir).unwrap();
-    let mut v: serde_json::Value =
-        serde_json::from_str(&fs::read_to_string(scenario_path()).unwrap()).unwrap();
+    let mut v: serde_json::Value = serde_json::from_str(&fs::read_to_string(scenario_path()).unwrap()).unwrap();
     let demo_dir = root().join("examples/demo");
     v["boundaries"] = demo_dir.join(v["boundaries"].as_str().unwrap()).display().to_string().into();
-    let files: Vec<serde_json::Value> = v["event_files"].as_array().unwrap().iter()
-        .map(|f| demo_dir.join(f.as_str().unwrap()).display().to_string().into()).collect();
+    let files: Vec<serde_json::Value> = v["event_files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| demo_dir.join(f.as_str().unwrap()).display().to_string().into())
+        .collect();
     v["event_files"] = files.into();
     tweak(&mut v);
     let p = dir.join("scenario.json");
@@ -110,9 +113,7 @@ fn at_11_00_cancellation_does_not_close_the_other_event() {
 fn recipient_in_b_sees_only_update_and_cancellation() {
     let d = demo();
     let s = at(&d, "11:00");
-    let rev_for = |code: &str| {
-        s.by_area[code].iter().find(|a| a.key == "demo/test-1").unwrap().revisions.clone()
-    };
+    let rev_for = |code: &str| s.by_area[code].iter().find(|a| a.key == "demo/test-1").unwrap().revisions.clone();
     assert_eq!(rev_for(TARNOWSKI), [1, 2, 3]);
     assert_eq!(rev_for(KRAKOWSKI), [2, 3]);
 }
@@ -174,8 +175,8 @@ fn stale_source_keeps_last_valid_set_and_says_so() {
 #[test]
 fn source_never_read_has_no_alerts_and_is_not_current() {
     let p = scenario_variant("never", |v| {
-        let checks: Vec<serde_json::Value> = v["checks"].as_array().unwrap().iter()
-            .filter(|c| c["source"] != "demo-rcb").cloned().collect();
+        let checks: Vec<serde_json::Value> =
+            v["checks"].as_array().unwrap().iter().filter(|c| c["source"] != "demo-rcb").cloned().collect();
         v["checks"] = checks.into();
     });
     let d = build(load(&p).unwrap());
@@ -233,9 +234,8 @@ fn area_name_fixtures_resolve_only_when_unambiguous() {
     let b = Boundaries::from_geojson(&text).unwrap();
     let mapping = BTreeMap::new();
     let r = Resolver { boundaries: &b, mapping: &mapping };
-    let fx: serde_json::Value = serde_json::from_str(
-        &fs::read_to_string(root().join("examples/demo/area-names.json")).unwrap(),
-    ).unwrap();
+    let fx: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(root().join("examples/demo/area-names.json")).unwrap()).unwrap();
     for case in fx["cases"].as_array().unwrap() {
         let input = case["input"].as_str().unwrap();
         let expected = case["expected"].as_str().map(str::to_owned);

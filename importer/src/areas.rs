@@ -20,19 +20,13 @@ pub struct Boundaries {
 impl Boundaries {
     /// Reads the properties of `web/public/geo/powiaty.geojson`; geometry is ignored.
     pub fn from_geojson(text: &str) -> Result<Self, String> {
-        let doc: serde_json::Value =
-            serde_json::from_str(text).map_err(|e| format!("boundaries: {e}"))?;
-        let features = doc["features"]
-            .as_array()
-            .ok_or("boundaries: no features array")?;
+        let doc: serde_json::Value = serde_json::from_str(text).map_err(|e| format!("boundaries: {e}"))?;
+        let features = doc["features"].as_array().ok_or("boundaries: no features array")?;
         let mut b = Boundaries::default();
         for f in features {
             let p = &f["properties"];
-            let get = |k: &str| {
-                p[k].as_str()
-                    .map(str::to_owned)
-                    .ok_or_else(|| format!("boundaries: feature without {k}"))
-            };
+            let get =
+                |k: &str| p[k].as_str().map(str::to_owned).ok_or_else(|| format!("boundaries: feature without {k}"));
             let code = get("teryt")?;
             if code.len() != 4 || !code.bytes().all(|c| c.is_ascii_digit()) {
                 return Err(format!("boundaries: bad TERYT code {code:?}"));

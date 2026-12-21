@@ -2,13 +2,13 @@
 
 use chrono::{DateTime, NaiveDateTime, Utc};
 use radarek_importer::areas::Boundaries;
-use radarek_importer::imgw::{self, Fetch, FeedState};
+use radarek_importer::imgw::{self, FeedState, Fetch};
 use radarek_importer::model::IssuerStatus;
 use radarek_importer::snapshot::{AlertState, SourceState};
 use radarek_importer::DemoData;
+use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::net::TcpListener;
-use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 const FOG: &str = "Fk20261221090500001";
@@ -23,8 +23,7 @@ fn fixture(name: &str) -> Fetch {
 }
 
 fn boundaries() -> Boundaries {
-    Boundaries::from_geojson(&std::fs::read_to_string(root().join("web/public/geo/powiaty.geojson")).unwrap())
-        .unwrap()
+    Boundaries::from_geojson(&std::fs::read_to_string(root().join("web/public/geo/powiaty.geojson")).unwrap()).unwrap()
 }
 
 fn t(s: &str) -> DateTime<Utc> {
@@ -278,10 +277,7 @@ fn warning_missing_after_its_end_simply_expires() {
     let r = s.apply(t("2026-12-23T07:30:00Z"), fixture("pusta-lista.json"));
     assert_eq!((r.withdrawn.len(), r.rejected), (0, None));
     let data = view(&s, "2026-12-23T07:30:00Z");
-    assert_eq!(
-        alerts(&data),
-        vec![(FOG.into(), 1, AlertState::Expired), (FROST.into(), 1, AlertState::Expired)]
-    );
+    assert_eq!(alerts(&data), vec![(FOG.into(), 1, AlertState::Expired), (FROST.into(), 1, AlertState::Expired)]);
 }
 
 #[test]
@@ -343,7 +339,9 @@ fn fetch_reports_http_errors_and_timeouts() {
     assert!(matches!(imgw::fetch(&url, 1), Fetch::Failed(e) if e.starts_with("timeout:")));
     assert!(started.elapsed() < std::time::Duration::from_secs(4));
 
-    let url = serve(Some("HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n[]"));
+    let url = serve(Some(
+        "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n[]",
+    ));
     assert!(matches!(imgw::fetch(&url, 5), Fetch::Body(b) if b == "[]"));
 
     // Review 2: a partial response is not the full list, even with a valid body.
@@ -456,7 +454,12 @@ fn cycle(s: &mut FeedState, previous: &mut Option<serde_json::Value>, at: &str, 
 
 fn moment<'a>(view: &'a serde_json::Value, at: &str) -> &'a serde_json::Value {
     let at = t(at).to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true);
-    view["snapshots"].as_array().unwrap().iter().find(|s| s["at"] == at.as_str()).unwrap_or_else(|| panic!("no moment {at}"))
+    view["snapshots"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["at"] == at.as_str())
+        .unwrap_or_else(|| panic!("no moment {at}"))
 }
 
 #[test]
@@ -480,7 +483,8 @@ fn review_3_state_from_before_observed_at_does_not_rewrite_an_earlier_moment() {
     cycle(&mut s, &mut v, "2026-12-21T15:00:00Z", fixture("01-dwa-ostrzezenia.json"));
     cycle(&mut s, &mut v, "2026-12-21T15:10:00Z", fixture("02-aktualizacja.json"));
     let fog_at_15 = |v: &serde_json::Value| {
-        moment(v, "2026-12-21T15:00:00Z")["alerts"].as_array().unwrap().iter().find(|a| a["event"] == FOG).unwrap()["areas"]
+        moment(v, "2026-12-21T15:00:00Z")["alerts"].as_array().unwrap().iter().find(|a| a["event"] == FOG).unwrap()
+            ["areas"]
             .as_array()
             .unwrap()
             .len()

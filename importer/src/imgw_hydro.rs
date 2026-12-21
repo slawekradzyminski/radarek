@@ -10,8 +10,10 @@
 //! State, versions, disappearance and delayed copies are handled by
 //! [`FeedState::apply_source`], exactly as for meteo.
 
-use crate::imgw::{parse_local, real_comment, text_or_number, Fetch, FeedState, Applied};
+use crate::feed::{text_or_number, Applied, FeedState, Fetch};
+use crate::imgw::real_comment;
 use crate::model::{EventRevision, IssuerStatus, Source};
+use crate::polish_time::parse_local;
 use chrono::{DateTime, Datelike, Utc};
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};

@@ -2,9 +2,12 @@
 //! to PRG counties and writes one JSON file with the state at each clock time.
 
 pub mod areas;
+pub mod feed;
 pub mod imgw;
 pub mod imgw_hydro;
+pub mod live_view;
 pub mod model;
+pub mod polish_time;
 pub mod snapshot;
 pub mod store;
 
@@ -67,8 +70,8 @@ pub fn parse_events(text: &str, origin: &str) -> Result<Vec<EventRevision>, Stri
 /// validation error fails the whole import, so the previous output stays.
 pub fn load(scenario_path: &Path) -> Result<Loaded, String> {
     let base: PathBuf = scenario_path.parent().unwrap_or(Path::new(".")).to_path_buf();
-    let scenario: Scenario = serde_json::from_str(&read(scenario_path)?)
-        .map_err(|e| format!("{}: {e}", scenario_path.display()))?;
+    let scenario: Scenario =
+        serde_json::from_str(&read(scenario_path)?).map_err(|e| format!("{}: {e}", scenario_path.display()))?;
     if !scenario.clock.contains(&scenario.default_time) {
         return Err("default_time must be one of the clock times".into());
     }
@@ -85,11 +88,7 @@ pub fn load(scenario_path: &Path) -> Result<Loaded, String> {
 
 /// Builds the store from a scenario and revisions already read, e.g. by a
 /// live source adapter that keeps its own state.
-pub fn from_parts(
-    scenario: Scenario,
-    boundaries: Boundaries,
-    all: Vec<EventRevision>,
-) -> Result<Loaded, String> {
+pub fn from_parts(scenario: Scenario, boundaries: Boundaries, all: Vec<EventRevision>) -> Result<Loaded, String> {
     let mut store = Store::new(scenario.sources.iter().map(|s| s.id.clone()));
     let mut report = ImportReport { added: 0, duplicates: 0, conflicts: vec![] };
     for rev in all {

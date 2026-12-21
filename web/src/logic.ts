@@ -382,6 +382,5 @@ export function wordDiff(before: string, after: string): DiffPart[] {
     else if (j < b.length && (i === a.length || lcs[i * w + j + 1] >= lcs[(i + 1) * w + j])) push('add', b[j++]);
     else push('del', a[i++]);
   }
-  // Whitespace alone between two changes reads better inside the change.
-  return out.filter((p) => p.text.length > 0);
+  return out;
 }

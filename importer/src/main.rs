@@ -53,21 +53,13 @@ fn run() -> Result<(), String> {
     }
 
     if let Some(t) = at {
-        let snap = data
-            .snapshots
-            .iter()
-            .find(|s| s.at == t)
-            .ok_or(format!("{t} is not on the demo clock"))?;
+        let snap = data.snapshots.iter().find(|s| s.at == t).ok_or(format!("{t} is not on the demo clock"))?;
         println!("Stan o {}", t.format("%Y-%m-%d %H:%M UTC"));
         for s in &snap.sources {
             println!("  źródło {}: {:?}, ostatnio poprawnie {:?}", s.id, s.state, s.last_success);
         }
         for a in &snap.alerts {
-            let names: Vec<String> = a
-                .areas
-                .iter()
-                .map(|c| format!("{c} {}", data.areas[c].label))
-                .collect();
+            let names: Vec<String> = a.areas.iter().map(|c| format!("{c} {}", data.areas[c].label)).collect();
             let state = match a.state {
                 AlertState::Active => "obowiązuje",
                 AlertState::Cancelled => "odwołane",

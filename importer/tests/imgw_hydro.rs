@@ -21,7 +21,8 @@ fn t(s: &str) -> DateTime<Utc> {
     s.parse().unwrap()
 }
 fn view(s: &FeedState, at: &str) -> DemoData {
-    let b = Boundaries::from_geojson(&std::fs::read_to_string(root().join("web/public/geo/powiaty.geojson")).unwrap()).unwrap();
+    let b = Boundaries::from_geojson(&std::fs::read_to_string(root().join("web/public/geo/powiaty.geojson")).unwrap())
+        .unwrap();
     imgw::view(s, b, t(at)).unwrap()
 }
 fn by_title<'a>(d: &'a DemoData, title: &str) -> &'a radarek_importer::snapshot::Alert {
@@ -182,7 +183,12 @@ fn review4_p2_clock_is_ordered_by_time_not_by_recording() {
     let mut s = FeedState::default();
     s.apply(t("2026-12-21T15:00:00Z"), meteo("01-dwa-ostrzezenia.json"));
     // Recorded out of order (as an old state could hold it).
-    s.checks.push(radarek_importer::model::Check { source: "imgw-hydro".into(), at: t("2026-12-21T14:00:00Z"), ok: true, error: None });
+    s.checks.push(radarek_importer::model::Check {
+        source: "imgw-hydro".into(),
+        at: t("2026-12-21T14:00:00Z"),
+        ok: true,
+        error: None,
+    });
     let d = view(&s, "2026-12-21T15:00:00Z");
     assert_eq!(d.default_time, t("2026-12-21T15:00:00Z"));
     assert_eq!(d.clock, [t("2026-12-21T14:00:00Z"), t("2026-12-21T15:00:00Z")]);

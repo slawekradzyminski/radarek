@@ -191,7 +191,7 @@ export function MapView({ ref, counties, voivodeships, coverage, selected, phone
       m.remove();
       map.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- built once per boundary file
+    // Built once per boundary file; the callbacks read `latest`.
   }, [counties, voivodeships]);
 
   // Colours, outlines and count pins follow coverage and selection.
@@ -215,7 +215,7 @@ export function MapView({ ref, counties, voivodeships, coverage, selected, phone
       });
       L.marker([a.ly, a.lx], { icon, interactive: false, keyboard: false }).addTo(group);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- styleArea reads latest
+    // styleArea reads the latest props through `latest`.
   }, [coverage, selected, counties]);
 
   // The phone layout changes the paddings: frame Poland again.
@@ -227,7 +227,6 @@ export function MapView({ ref, counties, voivodeships, coverage, selected, phone
     }
     map.current?.invalidateSize();
     fitPoland();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phone]);
 
   return <div id="map" ref={el} aria-label="Mapa powiatów Polski. Kliknij powiat, aby zobaczyć alerty." />;
