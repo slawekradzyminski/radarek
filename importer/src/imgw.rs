@@ -37,6 +37,7 @@ pub fn source() -> Source {
         category: "meteo".into(),
         url: "https://meteo.imgw.pl/".into(),
         stale_after_minutes: 90,
+        counties: vec![],
     }
 }
 

@@ -33,7 +33,6 @@ pub(crate) fn text_or_number<'de, D: Deserializer<'de>>(d: D) -> Result<Option<S
 
 /// Everything the adapters know, kept between runs.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct FeedState {
     pub checks: Vec<Check>,
     pub revisions: Vec<EventRevision>,
@@ -71,14 +70,23 @@ pub struct Applied {
     pub updated: Vec<String>,
     pub unchanged: usize,
     pub withdrawn: Vec<String>,
+    /// Entries the adapter left out on purpose, for the logs.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub skipped: Vec<String>,
     /// Why the response was not used, if it was not.
     pub rejected: Option<String>,
 }
 
 /// Same content apart from the adapter's revision number and status.
 fn same_content(a: &EventRevision, b: &EventRevision) -> bool {
-    let strip =
-        |r: &EventRevision| EventRevision { revision: 0, status: IssuerStatus::Active, observed_at: None, ..r.clone() };
+    let strip = |r: &EventRevision| EventRevision {
+        revision: 0,
+        status: IssuerStatus::Active,
+        observed_at: None,
+        // The end of a measurement is our display rule, not the issuer's text.
+        valid_until: r.valid_until.filter(|_| r.measurement.is_none()),
+        ..r.clone()
+    };
     strip(a) == strip(b)
 }
 

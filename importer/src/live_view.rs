@@ -3,7 +3,7 @@
 
 use crate::areas::Boundaries;
 use crate::feed::FeedState;
-use crate::model::{Scenario, Source};
+use crate::model::{EventRevision, Scenario, Source};
 use crate::sources::ADAPTERS;
 use crate::{build, from_parts, imgw, DemoData};
 use chrono::{DateTime, Duration, Utc};
@@ -56,7 +56,11 @@ pub fn view_scenario(state: &FeedState, at: DateTime<Utc>) -> Scenario {
 
 /// Data file for the page: the state at each of the recent checks.
 pub fn view(state: &FeedState, boundaries: Boundaries, at: DateTime<Utc>) -> Result<DemoData, String> {
-    Ok(build(from_parts(view_scenario(state, at), boundaries.with_voivodeships(), state.revisions.clone())?))
+    let scenario = view_scenario(state, at);
+    // A source this build does not know (state from a newer one) is left out.
+    let known = |r: &&EventRevision| scenario.sources.iter().any(|s| s.id == r.source);
+    let revisions = state.revisions.iter().filter(known).cloned().collect();
+    Ok(build(from_parts(scenario, boundaries.with_voivodeships(), revisions)?))
 }
 
 /// Like [`view`], but a moment the previous data file already showed keeps

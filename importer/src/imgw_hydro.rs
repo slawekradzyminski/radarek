@@ -29,6 +29,7 @@ pub fn source() -> Source {
         category: "hydro".into(),
         url: "https://hydro.imgw.pl/".into(),
         stale_after_minutes: 90,
+        counties: vec![],
     }
 }
 

@@ -23,9 +23,10 @@ use std::sync::OnceLock;
 pub const SOURCE_ID: &str = "gios-air";
 pub const FEED_URL: &str = "https://api.gios.gov.pl/pjp-api/v1/rest/levels/getWarnings";
 
-/// Daily notices come out about 6:00. This keeps one on the page until the
-/// next day's have been read.
-const SHOWN_AFTER_PUBLICATION_HOURS: i64 = 25;
+/// Daily notices come out about 6:00 and are read within half an hour. This
+/// keeps one on the page until then, also when the clocks go back or one read
+/// fails. A newer notice of the station ends it sooner (snapshot.rs).
+const SHOWN_AFTER_PUBLICATION_HOURS: i64 = 27;
 /// A notice published long after the measurement is not news.
 const SHOWN_AFTER_MEASUREMENT_HOURS: i64 = 48;
 
@@ -38,6 +39,7 @@ pub fn source() -> Source {
         url: "https://powietrze.gios.gov.pl/pjp/warnings".into(),
         // Read twice an hour at most (GIOŚ terms), so this is two missed reads.
         stale_after_minutes: 90,
+        counties: stations().values().map(|s| s.teryt.clone()).collect::<BTreeSet<_>>().into_iter().collect(),
     }
 }
 
@@ -50,15 +52,13 @@ struct Station {
     lon: f64,
 }
 
-fn station(id: i64) -> Option<&'static Station> {
+fn stations() -> &'static BTreeMap<i64, Station> {
     static INDEX: OnceLock<BTreeMap<i64, Station>> = OnceLock::new();
-    INDEX
-        .get_or_init(|| {
-            let list: Vec<Station> =
-                serde_json::from_str(include_str!("../data/gios-stations.json")).expect("valid station index");
-            list.into_iter().map(|s| (s.id, s)).collect()
-        })
-        .get(&id)
+    INDEX.get_or_init(|| {
+        let list: Vec<Station> =
+            serde_json::from_str(include_str!("../data/gios-stations.json")).expect("valid station index");
+        list.into_iter().map(|s| (s.id, s)).collect()
+    })
 }
 
 #[derive(Debug, Deserialize)]
@@ -93,24 +93,31 @@ struct Reason {
     alarm_exc_reason_type: String,
 }
 
-/// One notice as the API writes it. Unknown fields are ignored.
+/// What decides whether a notice is shown at all. Read first, so an old entry
+/// with a broken detail, which GIOŚ keeps for weeks, does not block new ones.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Notice {
+struct Head {
     id: i64,
-    param: Param,
-    alarm_exc_type: Kind,
-    standard: Standard,
-    sensor: Sensor,
+    active: bool,
     /// Start of the measured period, ms since the epoch.
     timestamp_value: i64,
     /// Length of the measured period in hours.
     duration: Option<u32>,
-    /// µg/m³
-    max_concentration: Option<f64>,
     /// Publication, ms since the epoch.
     timestamp_created: i64,
-    active: bool,
+}
+
+/// The rest of a notice, as the API writes it. Unknown fields are ignored.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Notice {
+    param: Param,
+    alarm_exc_type: Kind,
+    standard: Standard,
+    sensor: Sensor,
+    /// µg/m³
+    max_concentration: Option<f64>,
     #[serde(default, deserialize_with = "text_or_number")]
     area_info: Option<String>,
     #[serde(default, deserialize_with = "text_or_number")]
@@ -131,7 +138,7 @@ fn time(ms: i64) -> Result<DateTime<Utc>, String> {
     DateTime::from_timestamp_millis(ms).ok_or(format!("time out of range: {ms}"))
 }
 
-/// Radarek's rule, not the issuer's: a notice is shown for 25 hours after its
+/// Radarek's rule, not the issuer's: a notice is shown for 27 hours after its
 /// publication, but no longer than 48 hours after the measured period.
 fn shown_until(published: DateTime<Utc>, measured_to: DateTime<Utc>) -> DateTime<Utc> {
     (published + Duration::hours(SHOWN_AFTER_PUBLICATION_HOURS))
@@ -172,38 +179,27 @@ fn text(n: &Notice) -> String {
     }
 }
 
-/// `Ok(None)`: switched off by the issuer, or past its display time.
-fn to_revision(n: &Notice, at: DateTime<Utc>) -> Result<Option<EventRevision>, String> {
-    let published = time(n.timestamp_created)?;
-    let from = time(n.timestamp_value)?;
-    let measured_to = from + Duration::hours(n.duration.unwrap_or(0).into());
-    let until = shown_until(published, measured_to);
-    if !n.active || until <= at {
-        return Ok(None);
-    }
+/// The kind of notice Radarek describes: a level exceeded by a measurement.
+const EXCEEDED: &str = "Przekroczenie";
+
+fn to_revision(h: &Head, n: &Notice, until: DateTime<Utc>) -> Result<EventRevision, String> {
+    let from = time(h.timestamp_value)?;
     let pollutant = n.param.param_code.trim();
     let threshold = n.standard.standard_type.trim();
-    let kind = n.alarm_exc_type.sd_value.trim();
-    if pollutant.is_empty() || threshold.is_empty() || kind.is_empty() {
-        return Err("no pollutant, level or kind".into());
+    if pollutant.is_empty() || threshold.is_empty() {
+        return Err("no pollutant or level".into());
     }
-    let title = if kind == "Przekroczenie" {
-        format!("{pollutant}: przekroczony {}", threshold.to_lowercase())
-    } else {
-        // Another kind of notice (e.g. a risk): the issuer's own words.
-        format!("{pollutant}: {kind} ({threshold})")
-    };
-    let known = station(n.sensor.station_id);
-    Ok(Some(EventRevision {
+    let known = stations().get(&n.sensor.station_id);
+    Ok(EventRevision {
         source: SOURCE_ID.into(),
-        event: n.id.to_string(),
+        event: h.id.to_string(),
         revision: 1,
-        time: published,
+        time: time(h.timestamp_created)?,
         status: IssuerStatus::Active,
         // A station missing from the index stays unassigned, never guessed.
         areas: vec![known.map_or_else(|| format!("stacja GIOŚ {}", n.sensor.station_id), |s| s.teryt.clone())],
         text: text(n),
-        title: Some(title),
+        title: Some(format!("{pollutant}: przekroczony {}", threshold.to_lowercase())),
         level: None,
         valid_from: Some(from),
         valid_until: Some(until),
@@ -223,27 +219,55 @@ fn to_revision(n: &Notice, at: DateTime<Utc>) -> Result<Option<EventRevision>, S
             threshold: threshold.into(),
             definition: n.standard.comments.clone(),
             from,
-            hours: n.duration,
+            hours: h.duration,
         }),
-    }))
+    })
 }
 
-/// Parses a whole response and keeps the notices still shown at `at`. Any
-/// problem rejects the response.
-pub fn parse_feed(body: &str, at: DateTime<Utc>) -> Result<Vec<EventRevision>, String> {
-    let notices: Vec<Notice> = serde_json::from_str(body).map_err(|e| format!("invalid JSON: {e}"))?;
+/// Notices shown at the time of the check, and why others were left out.
+#[derive(Debug, Default, PartialEq)]
+pub struct Parsed {
+    pub shown: Vec<EventRevision>,
+    pub skipped: Vec<String>,
+}
+
+/// Parses a response and keeps the notices still shown at `at`. A problem with
+/// one of those, or with the list itself, rejects the response.
+pub fn parse_feed(body: &str, at: DateTime<Utc>) -> Result<Parsed, String> {
+    let list: Vec<serde_json::Value> = serde_json::from_str(body).map_err(|e| format!("invalid JSON: {e}"))?;
     let mut ids = BTreeSet::new();
-    let mut out = Vec::new();
-    for n in &notices {
-        if !ids.insert(n.id) {
-            return Err(format!("{}: notice repeated in one response", n.id));
+    let mut out = Parsed::default();
+    for entry in list {
+        let h = Head::deserialize(&entry).map_err(|e| format!("notice without id or times: {e}"))?;
+        if !ids.insert(h.id) {
+            return Err(format!("{}: notice repeated in one response", h.id));
         }
-        out.extend(to_revision(n, at).map_err(|e| format!("{}: {e}", n.id))?);
+        let err = |e: String| format!("{}: {e}", h.id);
+        let measured_to = time(h.timestamp_value).map_err(err)? + Duration::hours(h.duration.unwrap_or(0).into());
+        let until = shown_until(time(h.timestamp_created).map_err(err)?, measured_to);
+        if !h.active || until <= at {
+            continue;
+        }
+        let n = Notice::deserialize(&entry).map_err(|e| err(e.to_string()))?;
+        let kind = n.alarm_exc_type.sd_value.trim();
+        if kind != EXCEEDED {
+            // Never seen so far. The page speaks of measured exceedances, so
+            // anything else (e.g. a risk) must not be shown as one.
+            out.skipped.push(format!("{}: kind {kind:?}", h.id));
+            continue;
+        }
+        out.shown.push(to_revision(&h, &n, until).map_err(err)?);
     }
     Ok(out)
 }
 
 /// Records one check of the GIOŚ list made at `at`.
 pub fn apply(state: &mut FeedState, at: DateTime<Utc>, fetch: Fetch) -> Applied {
-    state.apply_source(SOURCE_ID, at, fetch, |body| parse_feed(body, at))
+    let mut skipped = Vec::new();
+    let applied = state.apply_source(SOURCE_ID, at, fetch, |body| {
+        let parsed = parse_feed(body, at)?;
+        skipped = parsed.skipped;
+        Ok(parsed.shown)
+    });
+    Applied { skipped, ..applied }
 }

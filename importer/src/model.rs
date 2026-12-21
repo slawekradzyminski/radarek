@@ -18,8 +18,9 @@ pub enum IssuerStatus {
 
 /// One published revision of an alert, in the format of `examples/history.json`.
 /// Optional fields may be missing; the interface says so instead of guessing.
+/// Unknown fields are ignored here and in the other stored types: the state in
+/// KV may come from a newer build, after its code was rolled back.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct EventRevision {
     pub source: String,
     pub event: String,
@@ -69,7 +70,6 @@ pub struct EventRevision {
 
 /// What one station measured, as the issuer reports it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Measurement {
     pub station_id: i64,
     /// Name and place from the station index; None for a station not in it.
@@ -100,11 +100,14 @@ pub struct Source {
     pub url: String,
     /// After this many minutes without a successful check, data is not current.
     pub stale_after_minutes: i64,
+    /// Counties where the source measures at all (GIOŚ stations). Empty: not
+    /// limited to places, so no notice in a county means what it says.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub counties: Vec<String>,
 }
 
 /// One attempt to read a source, successful or not.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Check {
     pub source: String,
     pub at: DateTime<Utc>,

@@ -32,14 +32,14 @@ const EVENING: &str = "2026-12-21T19:30:00Z";
 
 #[test]
 fn a_notice_becomes_a_measurement_at_its_station() {
-    let revs = gios::parse_feed(&example("01-dwa-powiadomienia.json"), t(EVENING)).unwrap();
+    let revs = gios::parse_feed(&example("01-dwa-powiadomienia.json"), t(EVENING)).unwrap().shown;
     assert_eq!(revs.iter().map(|r| r.event.as_str()).collect::<Vec<_>>(), ["9002", "9003"], "the old one is left out");
     let r = &revs[0];
     assert_eq!(r.title.as_deref(), Some("PM10: przekroczony poziom informowania"));
     assert_eq!(r.areas, ["0210"], "Lubań lies in powiat lubański");
     assert_eq!(r.time, t("2026-12-21T05:02:17Z"));
-    // 25 hours after publication, Radarek's own rule.
-    assert_eq!(r.valid_until, Some(t("2026-12-22T06:02:17Z")));
+    // 27 hours after publication, Radarek's own rule.
+    assert_eq!(r.valid_until, Some(t("2026-12-22T08:02:17Z")));
     let m = r.measurement.as_ref().unwrap();
     assert_eq!((m.station.as_deref(), m.value, m.hours), (Some("Lubań, ul. Ludowa"), Some(109.8), Some(24)));
     // Midnight in Poland, 20 December.
@@ -62,7 +62,7 @@ fn every_station_in_the_index_has_a_county_from_prg() {
 fn a_notice_ends_by_the_display_rule_and_is_not_withdrawn() {
     let mut state = FeedState::default();
     gios::apply(&mut state, t(EVENING), body("01-dwa-powiadomienia.json"));
-    let later = "2026-12-22T06:30:00Z";
+    let later = "2026-12-22T08:30:00Z";
     let out = gios::apply(&mut state, t(later), body("01-dwa-powiadomienia.json"));
     assert_eq!((out.new.len(), out.withdrawn.len(), out.rejected), (0, 0, None));
     let data = page(&state, later);
@@ -74,7 +74,7 @@ fn a_notice_published_late_is_not_shown_as_news() {
     let mut list: serde_json::Value = serde_json::from_str(&example("03-bez-jednego.json")).unwrap();
     // The day measured is five days before the publication.
     list[1]["timestampValue"] = serde_json::json!(1797721200000i64 - 5 * 86_400_000);
-    assert_eq!(gios::parse_feed(&list.to_string(), t(EVENING)).unwrap(), vec![]);
+    assert_eq!(gios::parse_feed(&list.to_string(), t(EVENING)).unwrap().shown, vec![]);
 }
 
 #[test]
@@ -125,4 +125,84 @@ fn a_broken_response_changes_nothing_and_each_source_keeps_its_status() {
         states,
         [("imgw-meteo", SourceState::Never), ("imgw-hydro", SourceState::Current), ("gios-air", SourceState::Stale)]
     );
+}
+
+const DAY_MS: i64 = 86_400_000;
+
+fn json(name: &str) -> serde_json::Value {
+    serde_json::from_str(&example(name)).unwrap()
+}
+
+#[test]
+fn the_next_days_notice_replaces_the_stations_older_one() {
+    let mut state = FeedState::default();
+    gios::apply(&mut state, t(EVENING), body("01-dwa-powiadomienia.json"));
+    let mut next = json("01-dwa-powiadomienia.json");
+    let mut newer = next[1].clone();
+    newer["id"] = 9010.into();
+    for key in ["timestampValue", "timestampCreated"] {
+        newer[key] = (newer[key].as_i64().unwrap() + DAY_MS).into();
+    }
+    next.as_array_mut().unwrap().push(newer);
+    // 6:30 in Poland: yesterday's notice is still within its 27 hours.
+    let at = "2026-12-22T05:30:00Z";
+    gios::apply(&mut state, t(at), Fetch::Body(next.to_string()));
+    let data = page(&state, at);
+    let snap = data.snapshots.last().unwrap();
+    let states: Vec<_> = snap.alerts.iter().map(|a| (a.event.as_str(), a.state)).collect();
+    assert_eq!(states, [("9002", AlertState::Expired), ("9003", AlertState::Active), ("9010", AlertState::Active)]);
+    assert_eq!(snap.sources.iter().find(|s| s.id == "gios-air").unwrap().alert_count, 2);
+    assert_eq!(snap.by_area["0210"].iter().filter(|a| a.covers_now).count(), 1);
+    // The page ages alerts by `valid_until`, so it holds the moment of replacement.
+    assert_eq!(snap.alerts[0].valid_until, Some(t("2026-12-22T05:02:17Z")));
+}
+
+#[test]
+fn a_broken_old_entry_does_not_block_new_ones_but_a_broken_new_one_does() {
+    let mut list = json("01-dwa-powiadomienia.json");
+    list[0]["sensor"] = serde_json::Value::Null;
+    assert_eq!(gios::parse_feed(&list.to_string(), t(EVENING)).unwrap().shown.len(), 2);
+    list[1]["sensor"] = serde_json::Value::Null;
+    assert!(gios::parse_feed(&list.to_string(), t(EVENING)).unwrap_err().starts_with("9002: "));
+}
+
+#[test]
+fn another_kind_of_notice_is_left_out_and_logged() {
+    let mut state = FeedState::default();
+    let mut list = json("01-dwa-powiadomienia.json");
+    list[1]["alarmExcType"]["sdValue"] = "Ryzyko przekroczenia".into();
+    let out = gios::apply(&mut state, t(EVENING), Fetch::Body(list.to_string()));
+    assert_eq!(
+        (out.new, out.skipped),
+        (vec!["9003".to_string()], vec!["9002: kind \"Ryzyko przekroczenia\"".to_string()])
+    );
+}
+
+#[test]
+fn a_changed_value_is_named_and_dated_by_the_check() {
+    let mut state = FeedState::default();
+    gios::apply(&mut state, t("2026-12-21T19:00:00Z"), body("01-dwa-powiadomienia.json"));
+    let mut list = json("01-dwa-powiadomienia.json");
+    list[1]["maxConcentration"] = 104.2.into();
+    gios::apply(&mut state, t(EVENING), Fetch::Body(list.to_string()));
+    let data = page(&state, EVENING);
+    let last = data.snapshots.last().unwrap().alerts[0].history.last().unwrap();
+    let change = &last.change.as_ref().unwrap().fields[..];
+    assert_eq!(change.len(), 1);
+    assert_eq!(
+        (change[0].field, change[0].from.as_deref(), change[0].to.as_deref()),
+        ("value", Some("109.8"), Some("104.2"))
+    );
+    assert_eq!(last.observed_at, Some(t(EVENING)));
+}
+
+#[test]
+fn state_from_a_newer_build_is_still_readable() {
+    let mut state = FeedState::default();
+    gios::apply(&mut state, t(EVENING), body("01-dwa-powiadomienia.json"));
+    let mut json = serde_json::to_value(&state).unwrap();
+    json["revisions"][0]["added_later"] = true.into();
+    json["revisions"][1]["source"] = "added-later".into();
+    let state: FeedState = serde_json::from_value(json).unwrap();
+    assert_eq!(page(&state, EVENING).snapshots[0].alerts.len(), 1);
 }

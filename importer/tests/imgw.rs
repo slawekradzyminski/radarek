@@ -511,3 +511,20 @@ fn review_3_publication_up_to_15_minutes_ahead_is_tolerated_not_more() {
     assert_eq!(ahead("2026-12-21 16:15:00").rejected, None);
     assert!(ahead("2026-12-21 16:15:01").rejected.unwrap().starts_with("future_publication:"));
 }
+
+#[test]
+fn a_raised_level_is_named_in_the_history() {
+    let text =
+        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../examples/imgw/01-dwa-ostrzezenia.json"))
+            .unwrap();
+    let mut list: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let mut s = FeedState::default();
+    s.apply(t("2026-12-21T15:00:00Z"), Fetch::Body(list.to_string()));
+    list[0]["stopien"] = "3".into();
+    s.apply(t("2026-12-21T15:10:00Z"), Fetch::Body(list.to_string()));
+    let data = view(&s, "2026-12-21T15:10:00Z");
+    let id = list[0]["id"].as_str().unwrap();
+    let alert = data.snapshots.last().unwrap().alerts.iter().find(|a| a.event == id).unwrap();
+    let change = &alert.history[1].change.as_ref().unwrap().fields;
+    assert_eq!((change[0].field, change[0].to.as_deref(), change.len()), ("level", Some("3"), 1));
+}

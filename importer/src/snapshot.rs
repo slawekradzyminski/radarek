@@ -5,7 +5,7 @@ use crate::model::{Check, EventRevision, IssuerStatus, Measurement, Source};
 use crate::store::Store;
 use chrono::{DateTime, Duration, Utc};
 use serde::Serialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Whether an alert applies, judged from the issuer's data only.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -46,12 +46,67 @@ pub struct SourceStatus {
     pub alert_count: usize,
 }
 
+/// One changed field: `level` 1 → 3. Times are RFC 3339, None is "not given".
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct FieldChange {
+    pub field: &'static str,
+    pub from: Option<String>,
+    pub to: Option<String>,
+}
+
+fn field_changes(a: &EventRevision, b: &EventRevision) -> Vec<FieldChange> {
+    let fields = |r: &EventRevision| {
+        let time = |t: Option<DateTime<Utc>>| t.map(|t| t.to_rfc3339());
+        let measured = r.measurement.as_ref();
+        [
+            ("title", r.title.clone()),
+            ("level", r.level.clone()),
+            ("probability", r.probability.clone()),
+            ("valid_from", time(r.valid_from)),
+            // For a measurement this is our display rule, not the issuer's.
+            ("valid_until", time(r.valid_until.filter(|_| measured.is_none()))),
+            ("value", measured.and_then(|m| m.value).map(|v| v.to_string())),
+            ("comment", r.comment.clone()),
+            ("issued_by", r.issued_by.clone()),
+        ]
+    };
+    let changed =
+        |((field, from), (_, to)): ((&'static str, _), (_, _))| (from != to).then_some(FieldChange { field, from, to });
+    fields(a).into_iter().zip(fields(b)).filter_map(changed).collect()
+}
+
+/// A station's notice stops being its newest once a later measurement of the
+/// same pollutant is published, so it is never listed twice as the newest.
+fn end_superseded(alerts: &mut [Alert]) {
+    let newer: Vec<(i64, String, DateTime<Utc>, DateTime<Utc>)> = alerts
+        .iter()
+        .filter(|a| a.state != AlertState::Withdrawn)
+        .filter_map(|a| a.measurement.as_ref().map(|m| (m.station_id, m.pollutant.clone(), m.from, a.issued_at)))
+        .collect();
+    for a in alerts.iter_mut().filter(|a| a.state == AlertState::Active) {
+        let Some(m) = &a.measurement else { continue };
+        let replaced = newer
+            .iter()
+            .filter(|(id, p, from, _)| *id == m.station_id && *p == m.pollutant && *from > m.from)
+            .map(|(.., published)| *published)
+            .min();
+        if let Some(t) = replaced {
+            // The page ages alerts by this end too, so it must agree.
+            a.valid_until = Some(a.valid_until.map_or(t, |u| u.min(t)));
+            a.state = AlertState::Expired;
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct Change {
     pub added: Vec<String>,
     pub removed: Vec<String>,
     pub status_from: Option<IssuerStatus>,
     pub text_changed: bool,
+    /// Other fields that differ, with both values as published.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub fields: Vec<FieldChange>,
     /// The issuer's description or sub-areas of an area changed (hydro basins).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub notes_changed: bool,
@@ -61,6 +116,9 @@ pub struct Change {
 pub struct HistoryEntry {
     pub revision: u32,
     pub time: DateTime<Utc>,
+    /// The check that first read this revision (live sources).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub observed_at: Option<DateTime<Utc>>,
     pub status: IssuerStatus,
     pub areas: Vec<String>,
     pub text: String,
@@ -207,11 +265,13 @@ pub fn snapshot(
                 removed: pa.iter().filter(|a| !areas.contains(a)).cloned().collect(),
                 status_from: (p.status != rev.status).then_some(p.status),
                 text_changed: p.text != rev.text,
+                fields: field_changes(p, rev),
                 notes_changed: p.area_notes != rev.area_notes || p.area_parts != rev.area_parts,
             });
             history.push(HistoryEntry {
                 revision: rev.revision,
                 time: rev.time,
+                observed_at: rev.observed_at,
                 status: rev.status,
                 areas: areas.clone(),
                 text: rev.text.clone(),
@@ -244,12 +304,6 @@ pub fn snapshot(
                 revisions,
             });
         }
-        if state == AlertState::Active {
-            if let Some(s) = statuses.iter_mut().find(|s| s.id == source) {
-                s.alert_count += 1;
-            }
-        }
-
         alerts.push(Alert {
             key,
             source,
@@ -271,6 +325,16 @@ pub fn snapshot(
             unassigned,
             history,
         });
+    }
+
+    end_superseded(&mut alerts);
+    let active: BTreeSet<&str> =
+        alerts.iter().filter(|a| a.state == AlertState::Active).map(|a| a.key.as_str()).collect();
+    for aa in by_area.values_mut().flatten() {
+        aa.covers_now &= active.contains(aa.key.as_str());
+    }
+    for s in &mut statuses {
+        s.alert_count = alerts.iter().filter(|a| a.source == s.id && a.state == AlertState::Active).count();
     }
 
     Snapshot { at, sources: statuses, alerts, by_area }
