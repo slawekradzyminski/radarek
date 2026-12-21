@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { coverage, measuredText, stateLabel, stationPins } from '../logic';
-import type { Alert, Snapshot, Source } from '../types';
-import { airWord, hydroWord, panelModel, tooltipLines } from './panel';
+import { airWord, coverage, describeRevision, hydroWord, measuredText, revisionMoment, sourceHealthText, stateLabel, stationPins } from '../logic';
+import type { Alert, HistoryEntry, Snapshot, Source } from '../types';
+import { panelModel, tooltipLines } from './panel';
 
 const hydro: Source = { id: 'imgw-hydro', name: 'H', publisher: 'P', category: 'hydro', url: '', stale_after_minutes: 90 };
 const meteo: Source = { ...hydro, id: 'imgw-meteo', category: 'meteo' };
@@ -103,6 +103,17 @@ describe('phase 5: a measurement at a station is not an alert for the county', (
     expect(panelModel(s, sources, null, kinds).stations.map((c) => c.alert.key)).toEqual(['z', 'a']);
     expect(stationPins(s, sources, kinds).map((p) => p.alarm)).toEqual([false, true]);
   });
+  it('the summary counts the alert level, and hydro in force comes before past measurements', () => {
+    const alarm: Alert = { ...measured, measurement: { ...measured.measurement!, threshold: 'Poziom alarmowy' } };
+    const m = panelModel({ ...withAir, alerts: [alarm, ...snap.alerts] }, sources, null, kinds);
+    expect(m.summary).toContain('1 powiadomienie o jakości powietrza, w tym 1 o poziomie alarmowym');
+  });
+  it('hidden by a filter, a measurement is neither an alert nor in force', () => {
+    const only: Snapshot = { ...withAir, alerts: [measured], by_area: { '1061': [{ key: 'a', covers_now: true, revisions: [1] }] } };
+    const m = panelModel(only, sources, '1061', new Set(['meteo']));
+    expect(m.summary).toBe('Brak obowiązujących alertów · filtr ukrywa 1');
+    expect(m.gap).toMatchObject({ total: 1, inForce: 0 });
+  });
   it('never says a past measurement is in force', () => {
     expect(stateLabel(measured)).toBe('Najnowsze powiadomienie');
     expect(stateLabel({ ...measured, state: 'expired' })).toBe('Wcześniejsze powiadomienie');
@@ -111,4 +122,34 @@ describe('phase 5: a measurement at a station is not an alert for the county', (
   it.each([[1, 'powiadomienie'], [3, 'powiadomienia'], [12, 'powiadomień'], [22, 'powiadomienia']])('%i %s', (n, w) =>
     expect(airWord(n)).toBe(`${w} o jakości powietrza`),
   );
+});
+
+describe('review 5: what changed and when it was seen', () => {
+  const entry = (revision: number, extra: Partial<HistoryEntry>): HistoryEntry => ({
+    revision, time: '2026-12-21T05:02:00Z', status: 'updated', areas: ['1061'], text: 't',
+    change: { added: [], removed: [], status_from: null, text_changed: false }, ...extra,
+  });
+  const words = (fields: NonNullable<HistoryEntry['change']>['fields']) =>
+    describeRevision(entry(2, { change: { added: [], removed: [], status_from: null, text_changed: false, fields } }), String, false);
+
+  it('names the changed fields with both values', () => {
+    expect(words([{ field: 'level', from: '1', to: '3' }, { field: 'probability', from: '60', to: null }])).toBe(
+      'Stopień 1 → 3; prawdopodobieństwo 60% → nie podano',
+    );
+    expect(words([{ field: 'valid_until', from: '2026-12-21T17:00:00+00:00', to: '2026-12-22T05:00:00+00:00' }])).toBe(
+      'Koniec 21 grudnia 18:00 → 22 grudnia 06:00',
+    );
+    expect(words([{ field: 'value', from: '161.5', to: '109' }])).toBe('Stężenie w µg/m³ 161,5 → 109');
+  });
+  it('a change without a new publication time is dated by our check', () => {
+    const first = entry(1, { observed_at: '2026-12-21T05:30:00Z' });
+    const second = entry(2, { observed_at: '2026-12-21T14:00:00Z' });
+    expect(revisionMoment(first, undefined)).toEqual({ at: first.time, seen: false });
+    expect(revisionMoment(second, first)).toEqual({ at: '2026-12-21T14:00:00Z', seen: true });
+    expect(revisionMoment({ ...second, time: '2026-12-21T13:55:00Z' }, first).seen).toBe(false);
+  });
+  it('a failed newest check is told before the source goes stale', () => {
+    const st = { id: 'imgw-meteo', state: 'current' as const, last_check: null, last_success: '2026-12-21T14:00:00Z', last_error: 'http: HTTP 500', alert_count: 0 };
+    expect(sourceHealthText(st, meteo, new Date('2026-12-21T15:00:00Z'))).toMatch(/^H: ostatni odczyt 15:00, kolejna próba nieudana \(/);
+  });
 });

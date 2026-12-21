@@ -2,6 +2,7 @@
 // country. Pure, so the panel and the tooltip count the same way.
 
 import {
+  airWord,
   alertsWord,
   appliesWord,
   cardsFor,
@@ -9,23 +10,13 @@ import {
   filterGap,
   filterName,
   hiddenText,
+  hydroWord,
+  isAlarmLevel,
+  plural,
   type AreaCard,
   type FilterGap,
 } from '../logic';
 import type { Snapshot, Source } from '../types';
-
-/** "1 ostrzeżenie hydrologiczne", "2 ostrzeżenia …", "5 ostrzeżeń …". */
-export function hydroWord(n: number): string {
-  if (n === 1) return 'ostrzeżenie hydrologiczne';
-  const few = n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20);
-  return few ? 'ostrzeżenia hydrologiczne' : 'ostrzeżeń hydrologicznych';
-}
-
-/** "1 powiadomienie o jakości powietrza", "2 powiadomienia …", "5 powiadomień …". */
-export function airWord(n: number): string {
-  const few = n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20);
-  return `${n === 1 ? 'powiadomienie' : few ? 'powiadomienia' : 'powiadomień'} o jakości powietrza`;
-}
 
 export interface PanelModel {
   /** Alerts placed on the county (or, for the country, on counties). */
@@ -61,6 +52,10 @@ export function panelModel(
   const active = own.filter((c) => c.coversNow).length;
   const regionalActive = regional.filter((c) => c.coversNow).length;
   const stationsActive = stations.filter((c) => c.coversNow).length;
+  const alarms = stations.filter((c) => c.coversNow && isAlarmLevel(c.alert.measurement)).length;
+  const airText = stationsActive
+    ? `${stationsActive} ${airWord(stationsActive)}${alarms ? `, w tym ${alarms} o poziomie alarmowym` : ''}`
+    : '';
   const gap = filterGap(snap, sources, code, categories);
   const only = categories.size === 1 ? [...categories][0] : null;
   const countryHydro =
@@ -77,7 +72,7 @@ export function panelModel(
         ? `${active} ${alertsWord(active)} ${appliesWord(active)} w ${counties} ${counties === 1 ? 'powiecie' : 'powiatach'}`
         : '',
       regionalActive ? `${regionalActive} ${hydroWord(regionalActive)} w województwach` : '',
-      stationsActive ? `${stationsActive} ${airWord(stationsActive)}` : '',
+      airText,
     ].filter(Boolean);
     const summary = `${parts.join(', ')}${gap.total ? ` (filtr ukrywa ${gap.total})` : ''}. Kliknij obszar na mapie lub wyszukaj nazwę.`;
     return { ...base, summary };
@@ -90,7 +85,7 @@ export function panelModel(
   const left = own.length - active - cancelled - expired - upcoming;
   const bits = [
     active
-      ? `${active} ${active === 1 ? 'obowiązujący alert' : active <= 4 ? 'obowiązujące alerty' : 'obowiązujących alertów'}`
+      ? `${active} ${plural(active, 'obowiązujący alert', 'obowiązujące alerty', 'obowiązujących alertów')}`
       : regionalActive || stationsActive
         ? // With the county's own alerts hidden, only the hydro count is certain.
           gap.inForce
@@ -100,7 +95,7 @@ export function panelModel(
           ? `Brak wyników dla filtra ${filterName(categories)}`
           : 'Brak obowiązujących alertów',
     regionalActive ? `${regionalActive} ${hydroWord(regionalActive)} w województwie` : '',
-    stationsActive ? `${stationsActive} ${airWord(stationsActive)}` : '',
+    airText,
     cancelled ? `${cancelled} ${cancelled === 1 ? 'odwołany' : 'odwołane'}` : '',
     expired ? `${expired} ${expired === 1 ? 'wygasły' : 'wygasłe'}` : '',
     upcoming ? `${upcoming} ${upcoming === 1 ? 'zaplanowany' : 'zaplanowane'}` : '',

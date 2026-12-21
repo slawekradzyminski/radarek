@@ -32,7 +32,7 @@ export function Legend({ sources, phone }: { sources: Source[]; phone: boolean }
           Dane nieaktualne
         </div>
         <div className="legend__row">
-          <span className="count-pin legend__pin">2</span>Liczba obowiązujących alertów
+          <span className="count-pin legend__pin">2</span>Kilka obowiązujących alertów
         </div>
         {hydro && (
           <div className="legend__row">

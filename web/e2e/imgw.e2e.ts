@@ -350,12 +350,15 @@ test.describe('phase 4: IMGW hydro warnings', () => {
     await expect(page.locator('.panel__summary')).toContainText('Brak obowiązujących alertów dla powiatu · 1 ostrzeżenie hydrologiczne w województwie');
     await page.locator('.area-1001').hover();
     const tip = page.locator('.area-tip');
+    // The map still settles under the pointer: tooltips of counties passed on the way fade out first.
+    await expect(tip).toHaveCount(1);
     await expect(tip).toContainText('Brak alertów dla powiatu w podłączonych źródłach');
     await expect(tip).toContainText('1 ostrzeżenie hydrologiczne w województwie (lista w panelu)');
     // Hydro hidden by the filter: no claim about it either way.
     await page.getByRole('button', { name: /^Meteo/ }).click();
     await expect(tip).toHaveCount(0);
     await page.locator('.area-1001').hover({ force: true });
+    await expect(tip).toHaveCount(1);
     await expect(tip).toContainText('Brak alertów dla powiatu');
     await expect(tip).not.toContainText('hydro');
   });
@@ -476,4 +479,41 @@ test.describe('phase 5: GIOŚ air quality notices', () => {
     await expect(page.locator('#air .state')).toHaveText('Wcześniejsze powiadomienie');
     await expect(page.locator('.station-pin[data-station]')).toHaveCount(0);
   });
+});
+
+test.describe('review 5', () => {
+  test('a failing source is named in the header while others are fresh', async ({ page, isMobile }) => {
+    const data = JSON.parse(fixture('imgw-air'));
+    const now = Date.parse(data.default_time);
+    const meteo = data.snapshots.at(-1).sources.find((s: { id: string }) => s.id === 'imgw-meteo');
+    Object.assign(meteo, { state: 'current', last_success: new Date(now - 40 * 60_000).toISOString(), last_error: 'http: HTTP 500' });
+    await page.clock.install({ time: new Date(now + 30_000) });
+    await page.unroute('**/data/imgw.json');
+    await page.route('**/data/imgw.json', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) }));
+    await page.goto('/');
+    const health = page.locator(isMobile ? '#clock-health' : '#health');
+    await expect(health).toContainText('Meteo:');
+    await expect(health).toContainText('40 min temu');
+    await expect(page.locator('#sources')).toContainText('kolejna próba nieudana');
+  });
+
+  test('the counties are not tab stops and the clock is not called a demo', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('path.area').first()).toBeAttached();
+    expect(await page.locator('path.area:not([tabindex="-1"])').count()).toBe(0);
+    await expect(page.locator('#clock')).toHaveAttribute('aria-label', 'Sprawdzenia źródeł');
+  });
+});
+
+test('a warning for many counties folds its list, and far out its "1" does not cover the colour', async ({ page }) => {
+  const data = JSON.parse(view);
+  const snap = data.snapshots.at(-1);
+  const alert = snap.alerts[0];
+  alert.areas = ['0201', '0202', '0203', '0204', '0205', '0206', '0207', '0208', '0209', '0210', '0211', '0212', '0213', '0214'];
+  for (const code of alert.areas) snap.by_area[code] = [{ key: alert.key, covers_now: true, revisions: [alert.revision] }];
+  await page.unroute('**/data/imgw.json');
+  await page.route('**/data/imgw.json', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) }));
+  await page.goto('/');
+  await expect(page.locator('#cards summary', { hasText: '14 powiatów' })).toHaveCount(1);
+  await expect(page.locator('.count-pin--one').first()).toBeHidden();
 });

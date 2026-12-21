@@ -133,7 +133,7 @@ export function App({ initial, geo }: { initial: DemoData; geo: Geo }) {
     }
   };
 
-  const health = <HealthLine snap={snap} following={following} now={now} />;
+  const health = <HealthLine snap={snap} sourceOf={sourceOf} following={following} now={now} />;
   const ctx = { snap, sourceOf, nameOf, healthNow, countySelected: !!selected };
 
   return (

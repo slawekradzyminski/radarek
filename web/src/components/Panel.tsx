@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, type PointerEvent, type ReactNode } from 'react';
 import { LIVE } from '../app/config';
-import { areaKindLabel, filterName, hiddenText, sourceHealthText } from '../logic';
-import { airWord, hydroWord, type PanelModel } from '../model/panel';
+import { airWord, areaKindLabel, filterName, hiddenText, hydroWord, sourceHealthText } from '../logic';
+import type { PanelModel } from '../model/panel';
 import type { AreaInfo, DemoData, Snapshot } from '../types';
 import { AlertCard, type CardContext } from './AlertCard';
 import { Attribution } from './Attribution';
@@ -116,6 +116,9 @@ function CardList({ data, snap, model, area, categories, ctx, onShowAll, onShowC
   const { gap } = model;
   // Sources of the shown kinds without current data: an empty list is then not "no alerts".
   const unread = snap.sources.filter((x) => x.state !== 'current' && categories.has(ctx.sourceOf(x.id).category));
+  // No station in the county: no notice then says nothing about its air.
+  const measured = data.sources.find((s) => s.category === 'air')?.counties;
+  const unmeasured = !!area && !!measured && !measured.includes(area.teryt);
   let body: ReactNode;
   if (model.empty && gap.total) {
     body = (
@@ -151,13 +154,13 @@ function CardList({ data, snap, model, area, categories, ctx, onShowAll, onShowC
         {model.own.map((c) => (
           <AlertCard key={c.alert.key} card={c} ctx={ctx} />
         ))}
-        <StationSection cards={model.stations} county={!!area} ctx={ctx} onSelect={onSelect} />
         <RegionalSection
           cards={model.regional}
           county={area?.teryt ?? null}
           voivodeship={area ? (data.areas[area.teryt.slice(0, 2)]?.label ?? null) : null}
           ctx={ctx}
         />
+        <StationSection cards={model.stations} county={!!area} ctx={ctx} onSelect={onSelect} />
       </>
     );
   }
@@ -175,7 +178,11 @@ function CardList({ data, snap, model, area, categories, ctx, onShowAll, onShowC
       )}
       {model.countryAir > model.stationsActive && (
         <div className="filter-note">
-          {model.stationsActive ? 'To powiadomienia tylko dla stacji w tym powiecie.' : 'Dla stacji w tym powiecie nie ma nowych powiadomień.'}
+          {model.stationsActive
+            ? 'To powiadomienia tylko dla stacji w tym powiecie.'
+            : unmeasured
+              ? 'W tym powiecie nie ma stacji GIOŚ z naszego spisu, więc nie wiemy, jakie jest tu powietrze.'
+              : 'Dla stacji w tym powiecie nie ma nowych powiadomień.'}
           <button className="btn" type="button" id="country-air" onClick={() => onShowCountry('air')}>
             Cała Polska: {model.countryAir} {airWord(model.countryAir)}
           </button>
@@ -238,7 +245,7 @@ export function Panel(props: Props) {
       <footer className="panel__foot" id="sources">
         {snap.sources.map((x) => (
           <div key={x.id}>
-            <span className={`dot${x.state === 'current' ? '' : ' dot--warn'}`} />
+            <span className={`dot${x.state === 'current' && !x.last_error ? '' : ' dot--warn'}`} />
             {sourceHealthText(x, ctx.sourceOf(x.id), ctx.healthNow)}
           </div>
         ))}

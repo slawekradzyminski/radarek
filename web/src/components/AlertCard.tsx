@@ -1,4 +1,19 @@
-import { describeRevision, formatDateTime, formatTime, measuredText, sourceHealthText, stateLabel, validityText, type AreaCard } from '../logic';
+import {
+  describeRevision,
+  formatDateTime,
+  formatShortDay,
+  formatTime,
+  isCounty,
+  MANY_AREAS,
+  measuredText,
+  plural,
+  revisionMoment,
+  sourceHealthText,
+  spansDays,
+  stateLabel,
+  validityText,
+  type AreaCard,
+} from '../logic';
 import { TextDiff as TextDiffSlot } from './TextDiff';
 import type { Alert, Snapshot, Source } from '../types';
 
@@ -14,7 +29,7 @@ export interface CardContext {
 
 function AreaList({ alert, nameOf }: { alert: Alert; nameOf: (code: string) => string }) {
   const notes = alert.area_notes ?? {};
-  return (
+  const names = (
     <>
       {alert.areas.map((x, i) => (
         <span key={x}>
@@ -30,6 +45,15 @@ function AreaList({ alert, nameOf }: { alert: Alert; nameOf: (code: string) => s
         </>
       )}
     </>
+  );
+  if (alert.areas.length <= MANY_AREAS || !alert.areas.every(isCounty)) return names;
+  return (
+    <details className="card__more">
+      <summary>
+        {alert.areas.length} {plural(alert.areas.length, 'powiat', 'powiaty', 'powiatów')}
+      </summary>
+      {names}
+    </details>
   );
 }
 
@@ -54,6 +78,33 @@ function MeasurementFacts({ alert }: { alert: Alert }) {
   );
 }
 
+function History({ card, ctx }: { card: AreaCard; ctx: CardContext }) {
+  const a = card.alert;
+  const rows = card.history.map((h) => ({ h, ...revisionMoment(h, a.history.find((x) => x.revision === h.revision - 1)) }));
+  // An hour alone would be read as today: name the day unless all are the shown one.
+  const days = spansDays([...rows.map((r) => r.at), ctx.snap.at]);
+  return (
+    <div className={`history${days ? ' history--days' : ''}`}>
+      <h4>Zmiany{ctx.countySelected && !card.regional ? ' dla tego obszaru' : ''}</h4>
+      <ol>
+        {rows.map(({ h, at, seen }, i) => (
+          <li key={h.revision} className={i === rows.length - 1 ? 'is-current' : ''}>
+            <time dateTime={at}>
+              {days && `${formatShortDay(at)} `}
+              {formatTime(at)}
+            </time>
+            <span>
+              {describeRevision(h, ctx.nameOf, h.revision === a.history[0].revision)}
+              {seen && <span className="history__seen"> (godzina naszego odczytu)</span>}
+              <TextDiffSlot alert={a} entry={h} />
+            </span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
 export function AlertCard({ card, ctx }: { card: AreaCard; ctx: CardContext }) {
   const a = card.alert;
   const src = ctx.sourceOf(a.source);
@@ -61,9 +112,9 @@ export function AlertCard({ card, ctx }: { card: AreaCard; ctx: CardContext }) {
   const v = validityText(a);
   const stateText = a.state === 'active' && !card.coversNow && !card.station ? 'Nie obejmuje już obszaru' : stateLabel(a);
   const title = a.title ?? `Komunikat ${a.event}`;
-  const lastRev = card.history.at(-1)?.revision;
 
-  const text = a.measurement && a.text.length > LONG_TEXT ? (
+  const text =
+    a.measurement && a.text.length > LONG_TEXT ? (
       <details className="card__more">
         <summary>Opis i zalecenia GIOŚ</summary>
         <p className="card__text">{a.text}</p>
@@ -118,20 +169,7 @@ export function AlertCard({ card, ctx }: { card: AreaCard; ctx: CardContext }) {
         </dl>
         {a.measurement && text}
         {/* One version of a measurement has no changes to tell. */}
-        {!(a.measurement && card.history.length === 1) && <div className="history">
-          <h4>Zmiany{ctx.countySelected && !card.regional ? ' dla tego obszaru' : ''}</h4>
-          <ol>
-            {card.history.map((h) => (
-              <li key={h.revision} className={h.revision === lastRev ? 'is-current' : ''}>
-                <time dateTime={h.time}>{formatTime(h.time)}</time>
-                <span>
-                  {describeRevision(h, ctx.nameOf, h.revision === a.history[0].revision)}
-                  <TextDiffSlot alert={a} entry={h} />
-                </span>
-              </li>
-            ))}
-          </ol>
-        </div>}
+        {!(a.measurement && card.history.length === 1) && <History card={card} ctx={ctx} />}
         {health && health.state === 'current' ? (
           <p className="card__health">
             <span className="dot" />

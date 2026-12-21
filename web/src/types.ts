@@ -11,6 +11,8 @@ export interface Source {
   category: string;
   url: string;
   stale_after_minutes: number;
+  /** Counties where the source measures at all; missing: not limited to places. */
+  counties?: string[];
 }
 
 export interface SourceStatus {
@@ -22,6 +24,13 @@ export interface SourceStatus {
   alert_count: number;
 }
 
+/** Both values as published; times are RFC 3339, null is "not given". */
+export interface FieldChange {
+  field: 'title' | 'level' | 'probability' | 'valid_from' | 'valid_until' | 'value' | 'comment' | 'issued_by';
+  from: string | null;
+  to: string | null;
+}
+
 export interface Change {
   added: string[];
   removed: string[];
@@ -29,11 +38,14 @@ export interface Change {
   text_changed: boolean;
   /** The issuer's area description or sub-areas changed (hydro basins). */
   notes_changed?: boolean;
+  fields?: FieldChange[];
 }
 
 export interface HistoryEntry {
   revision: number;
   time: string;
+  /** The check that first read this version (live sources). */
+  observed_at?: string;
   status: IssuerStatus;
   areas: string[];
   text: string;

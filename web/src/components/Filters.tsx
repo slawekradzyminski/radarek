@@ -1,6 +1,5 @@
 import { COLORS } from '../app/config';
-import { CATEGORY_LABEL, KNOWN_CATEGORIES, alertsWord } from '../logic';
-import { airWord } from '../model/panel';
+import { CATEGORY_LABEL, KNOWN_CATEGORIES, airWord, alertsWord } from '../logic';
 import type { Snapshot, Source } from '../types';
 
 interface Props {

@@ -134,12 +134,14 @@ a { color: var(--focus); }
   border: 2px solid #fff; box-shadow: 0 2px 6px rgba(15, 23, 42, .35); pointer-events: none;
   font-variant-numeric: tabular-nums;
 }
+/* Centred on the count pin: a county's name below it, a city's above, as the two often share a place. */
 .area-label {
+  display: inline-block;
   font: 500 11px/1.2 'Inter Variable', Inter, sans-serif; color: #475569; white-space: nowrap;
   text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff; pointer-events: none;
   transform: translate(-50%, 14px); text-align: center;
 }
-.area-label--city { color: #1e293b; font-weight: 600; transform: translate(-50%, -50%); }
+.area-label--city { color: #1e293b; font-weight: 600; transform: translate(-50%, calc(-100% - 13px)); }
 .count-pin--stale { background: #fff; color: var(--ink); border: 2px dashed var(--ink); }
 
 .banner {
@@ -406,3 +408,8 @@ a { color: var(--focus); }
 .station-row small { color: var(--ink-2); font-size: 12px; }
 .station-row > :nth-child(even) { text-align: right; white-space: nowrap; }
 .station-row .is-alarm { color: #9f1239; font-weight: 700; }
+.station-earlier > :not(summary) { margin-top: 10px; }
+.history--days li { grid-template-columns: 84px minmax(0, 1fr); }
+.history__seen { color: var(--ink-3); font-size: 12px; }
+/* Far out, the colour already says "one alert"; 80 pins with "1" would hide it. */
+.map--far .count-pin--one { display: none; }

@@ -180,6 +180,10 @@ export function MapView({ ref, counties, voivodeships, coverage, regional, stati
     pins.current = L.layerGroup().addTo(m);
     fitPoland();
     toggleLabels();
+    // Leaflet's tooltip listens for focus, which makes every county a tab stop:
+    // 380 of them, unnamed. The search and the panel are the way in by keyboard.
+    // Only here: the paths exist once the map has a view.
+    for (const path of layers.current.values()) path.getElement()?.setAttribute('tabindex', '-1');
 
     // The banner and the phone header change the map's size; keep the view centred.
     const resize = new ResizeObserver(() => {
@@ -238,7 +242,7 @@ export function MapView({ ref, counties, voivodeships, coverage, regional, stati
       if (!a) continue;
       const icon = L.divIcon({
         className: '',
-        html: `<span class="count-pin${info.staleOnly ? ' count-pin--stale' : ''}" aria-hidden="true">${info.count}</span>`,
+        html: `<span class="count-pin${info.count === 1 ? ' count-pin--one' : ''}${info.staleOnly ? ' count-pin--stale' : ''}" aria-hidden="true">${info.count}</span>`,
         iconSize: [26, 26],
         iconAnchor: [13, 13],
       });
@@ -256,13 +260,14 @@ export function MapView({ ref, counties, voivodeships, coverage, regional, stati
       });
       L.marker(layer.getCenter(), { icon, interactive: false, keyboard: false, zIndexOffset: 1000 }).addTo(group);
     }
+    // Below the numbers: a count of warnings in force matters more than a past day's dot.
     for (const s of stations) {
       const icon = L.divIcon({
         className: '',
         html: `<span class="station-pin${s.alarm ? ' station-pin--alarm' : ''}${s.stale ? ' station-pin--stale' : ''}" data-station="${s.id}" aria-hidden="true"><span>${esc(s.label)}</span></span>`,
         iconSize: [0, 0],
       });
-      L.marker([s.lat, s.lon], { icon, interactive: false, keyboard: false, zIndexOffset: 1200 }).addTo(group);
+      L.marker([s.lat, s.lon], { icon, interactive: false, keyboard: false, zIndexOffset: -1000 }).addTo(group);
     }
     // styleArea reads the latest props through `latest`.
   }, [coverage, regional, stations, selected, counties, voivodeships]);
@@ -278,5 +283,5 @@ export function MapView({ ref, counties, voivodeships, coverage, regional, stati
     fitPoland();
   }, [phone]);
 
-  return <div id="map" ref={el} aria-label="Mapa powiatów Polski. Kliknij powiat, aby zobaczyć alerty." />;
+  return <div id="map" ref={el} role="region" aria-label="Mapa powiatów Polski. Kliknij powiat, aby zobaczyć alerty, albo znajdź go wyszukiwarką." />;
 }

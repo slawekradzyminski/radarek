@@ -1,7 +1,6 @@
 import { useRef, type ReactNode } from 'react';
 import { LIVE } from '../app/config';
-import { alertsWord, appliesWord, formatDay, formatShortDay, formatTime, isStationAlert, spansDays } from '../logic';
-import { airWord } from '../model/panel';
+import { airWord, alertsWord, appliesWord, formatDay, formatShortDay, formatTime, isStationAlert, plural, spansDays } from '../logic';
 import type { Snapshot } from '../types';
 
 interface Props {
@@ -23,9 +22,8 @@ export function Clock({ clock, time, snap, health, onPick }: Props) {
   const upcoming = alerts.filter((a) => a.state === 'upcoming').length;
   const ended = alerts.length - active - upcoming;
   const note = [`${active} ${alertsWord(active)} ${appliesWord(active)}`];
-  if (ended) note.push(`${ended} ${ended === 1 ? 'odwołany lub zakończony' : 'odwołane lub zakończone'}`);
-  if (upcoming) note.push(`${upcoming} ${upcoming === 1 ? 'zaplanowany' : 'zaplanowane'}`);
-
+  if (ended) note.push(`${ended} ${plural(ended, 'odwołany lub zakończony', 'odwołane lub zakończone', 'odwołanych lub zakończonych')}`);
+  if (upcoming) note.push(`${upcoming} ${plural(upcoming, 'zaplanowany', 'zaplanowane', 'zaplanowanych')}`);
   if (air) note.push(`${air} ${airWord(air)}`);
 
   const onKey = (e: React.KeyboardEvent) => {
@@ -38,7 +36,7 @@ export function Clock({ clock, time, snap, health, onPick }: Props) {
   };
 
   return (
-    <div className="clock" id="clock" role="group" aria-label="Zegar demonstracyjny">
+    <div className="clock" id="clock" role="group" aria-label={LIVE ? 'Sprawdzenia źródeł' : 'Zegar demonstracyjny'}>
       <div className="clock__label">
         <strong>{LIVE ? snap.sources.some((s) => !s.id.startsWith('imgw')) ? 'Sprawdzenia źródeł' : 'Sprawdzenia IMGW' : 'Zegar demo'}</strong>{' '}
         {/* The day of the moment shown, not of the newest check. */}

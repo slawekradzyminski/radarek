@@ -123,6 +123,8 @@ E2E_BASE_URL=https://radarek.pl npm --prefix web run test:e2e
 
 ### Wycofanie błędnej wersji danych
 
+To wycofuje dane, nie kod. Wersje kodu od etapu 5.1 pomijają nieznane pola stanu, więc można je cofać. Wersje sprzed GIOŚ odrzucą obecny stan i przestaną zapisywać dane, także IMGW.
+
 Po każdym udanym odczycie Worker zapisuje w KV kopię stanu i pliku strony na 48 godzin. Polecenia używają `cf kv` i Twojego logowania do Cloudflare. Strona nie ma panelu administracyjnego.
 
 ```bash
@@ -174,7 +176,7 @@ Testy na fikcyjnych odpowiedziach w kształcie API są w [`importer/tests/imgw.r
 
 - Worker czyta [listę powiadomień](https://api.gios.gov.pl/pjp-api/v1/rest/levels/getWarnings) w cyklach o pełnej godzinie i o wpół do, bo regulamin pozwala na dwa odczyty na godzinę.
 - Adapter [`importer/src/gios.rs`](importer/src/gios.rs) łączy stację z powiatem według [`importer/data/gios-stations.json`](importer/data/gios-stations.json). Spis powstaje z listy stacji GIOŚ (CC BY 4.0). Nowa stacja spoza spisu jest pokazywana bez powiatu i bez znacznika na mapie.
-- Powiadomienie opisuje pomiar z jednej stacji, więc nie koloruje powiatu i nie liczy się jako obowiązujący alert. Jest najnowsze przez 25 godzin od publikacji, ale nie dłużej niż 48 godzin po pomiarze. To nasza zasada, bo GIOŚ nie podaje końca.
+- Powiadomienie opisuje pomiar z jednej stacji, więc nie koloruje powiatu i nie liczy się jako obowiązujący alert. Jest najnowsze do następnego pomiaru z tej stacji, najwyżej 27 godzin od publikacji i 48 godzin po pomiarze. To nasza zasada, bo GIOŚ nie podaje końca.
 
 Odświeżenie spisu stacji:
 
