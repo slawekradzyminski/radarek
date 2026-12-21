@@ -1,0 +1,5 @@
+[
+  {"source":"demo","event":"test-1","revision":1,"time":"2026-01-01T10:00:00Z","status":"active","areas":["A"],"text":"Ćwiczenie. Komunikat dla obszaru A."},
+  {"source":"demo","event":"test-1","revision":2,"time":"2026-01-01T10:30:00Z","status":"updated","areas":["A","B"],"text":"Ćwiczenie. Rozszerzenie komunikatu na obszar B."},
+  {"source":"demo","event":"test-1","revision":3,"time":"2026-01-01T11:00:00Z","status":"cancelled","areas":["A","B"],"text":"Ćwiczenie. Odwołanie komunikatu dla obu obszarów."}
+]
