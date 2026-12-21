@@ -25,7 +25,7 @@ export function HealthLine({ snap, sourceOf, following, now }: LineProps) {
         <span className="dot dot--warn" />
         <span>
           <span className="long">{bad.length === 1 ? '1 źródło' : `${bad.length} źródła`} bez aktualnych danych</span>
-          <span className="short">{bad.length === 1 ? `${kind(bad[0].id)}: brak danych` : `Brak danych: ${bad.length} źródła`}</span>
+          <span className="short">{bad.length === 1 ? `${kind(bad[0].id)}: nieaktualne` : `Nieaktualne źródła: ${bad.length}`}</span>
         </span>
       </>
     );
