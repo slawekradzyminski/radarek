@@ -33,11 +33,14 @@ export interface ProcessOut {
   state?: unknown;
   view?: { snapshots?: { alerts?: { state: string }[] }[] };
   applied?: Applied;
+  applied_hydro?: Applied;
   error?: string;
 }
 
 export interface Deps {
   readFeed(): Promise<FetchInput>;
+  /** The hydro feed, read in the same cycle; each source keeps its own status. */
+  readHydro?(): Promise<FetchInput>;
   process(input: unknown): Promise<ProcessOut>;
 }
 
@@ -52,7 +55,7 @@ export interface ArchiveMeta {
   withdrawn: number;
 }
 
-export type Outcome = { held: unknown } | { applied: Applied; archived: boolean };
+export type Outcome = { held: unknown } | { applied: Applied; applied_hydro?: Applied; archived: boolean };
 
 /**
  * Longest time from the hold check to the last write. A rollback waits for
@@ -74,10 +77,11 @@ export async function refresh(
     return { held: JSON.parse(hold) };
   }
   const [rawState, rawView] = await Promise.all([kv.get(STATE_KEY), kv.get(VIEW_KEY)]);
-  const fetchResult = await deps.readFeed();
+  const [fetchResult, hydro] = await Promise.all([deps.readFeed(), deps.readHydro?.()]);
   const out = await deps.process({
     state: rawState ? JSON.parse(rawState) : null,
     fetch: fetchResult,
+    ...(hydro ? { hydro } : {}),
     at: at.toISOString(),
     // Earlier moments on the clock keep what this file showed for them.
     previous_view: rawView ? JSON.parse(rawView) : null,
@@ -94,7 +98,8 @@ export async function refresh(
   const a = out.applied;
   // Only a successful check is a version worth restoring; a failed one only
   // repeats the previous data and would hide how old it is.
-  if (a.rejected !== null) return { applied: a, archived: false };
+  const hydroPart = out.applied_hydro ? { applied_hydro: out.applied_hydro } : {};
+  if (a.rejected !== null) return { applied: a, ...hydroPart, archived: false };
   const meta: ArchiveMeta = {
     at: at.toISOString(),
     last_success: at.toISOString(),
@@ -107,5 +112,5 @@ export async function refresh(
     expirationTtl: ARCHIVE_TTL_S,
     metadata: meta,
   });
-  return { applied: a, archived: true };
+  return { applied: a, ...hydroPart, archived: true };
 }

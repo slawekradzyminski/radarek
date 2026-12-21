@@ -1,0 +1,59 @@
+[
+ {
+  "opublikowano": "2026-12-21 09:10:00",
+  "stopień": "-1",
+  "data_od": "2026-12-21 09:12:00",
+  "data_do": "9999-12-31 23:59:59",
+  "prawdopodobienstwo": "90",
+  "numer": "301",
+  "biuro": "Biuro testowe A (fikcyjne)",
+  "zdarzenie": "Susza hydrologiczna",
+  "przebieg": "Fikcyjny komunikat testowy: przepływy w zlewni rzeki A utrzymują się poniżej SNQ.",
+  "komentarz": "Brak.",
+  "obszary": [
+   {
+    "wojewodztwo": "opolskie",
+    "opis": "opolskie, zlewnia rzeki A (fikcyjna)",
+    "kod_zlewni": [
+     "Z_TEST_OP_1"
+    ]
+   },
+   {
+    "wojewodztwo": "łódzkie",
+    "opis": "łódzkie, zlewnia rzeki A (fikcyjna)",
+    "kod_zlewni": [
+     "Z_TEST_LD_1",
+     "Z_TEST_LD_2"
+    ]
+   }
+  ]
+ },
+ {
+  "opublikowano": "2026-12-21 13:00:00",
+  "stopień": "2",
+  "data_od": "2026-12-21 10:00:00",
+  "data_do": "2026-12-23 12:00:00",
+  "prawdopodobienstwo": "80",
+  "numer": "77",
+  "biuro": "Biuro testowe B (fikcyjne)",
+  "zdarzenie": "Wezbranie z przekroczeniem stanów ostrzegawczych",
+  "przebieg": "Fikcyjny komunikat testowy: dalszy wzrost stanów wody w zlewni rzeki B, możliwe przekroczenie stanów alarmowych.",
+  "komentarz": "Komentarz testowy.",
+  "obszary": [
+   {
+    "wojewodztwo": "lubelskie",
+    "opis": "lubelskie, zlewnia rzeki B (fikcyjna)",
+    "kod_zlewni": [
+     "Z_TEST_LU_1"
+    ]
+   },
+   {
+    "wojewodztwo": "podkarpackie",
+    "opis": "podkarpackie, zlewnia rzeki B (fikcyjna)",
+    "kod_zlewni": [
+     "Z_TEST_PK_1"
+    ]
+   }
+  ]
+ }
+]

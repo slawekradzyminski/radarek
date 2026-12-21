@@ -53,6 +53,10 @@ pub struct EventRevision {
     /// successful check at or after its publication time.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub observed_at: Option<DateTime<Utc>>,
+    /// The issuer's own description of an area, keyed like `areas`: for
+    /// IMGW hydro the river basin within a voivodeship.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub area_notes: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

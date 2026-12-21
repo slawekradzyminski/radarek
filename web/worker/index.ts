@@ -7,7 +7,7 @@
  * static asset.
  */
 import wasm from './radarek_wasm.wasm?module';
-import { readFeed } from './feed';
+import { HYDRO_FEED, readFeed } from './feed';
 import { VIEW_KEY, refresh, type ProcessOut } from './refresh';
 
 interface Env {
@@ -44,7 +44,7 @@ async function process(input: unknown): Promise<ProcessOut> {
 }
 
 async function cycle(env: Env, at = new Date()): Promise<void> {
-  const out = await refresh(env.RADAREK, { readFeed: () => readFeed(), process }, at);
+  const out = await refresh(env.RADAREK, { readFeed: () => readFeed(), readHydro: () => readFeed(fetch, HYDRO_FEED), process }, at);
   console.log(JSON.stringify({ at: at.toISOString(), ...out }));
 }
 

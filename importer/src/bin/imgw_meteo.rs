@@ -1,9 +1,10 @@
-//! Reads the IMGW meteo feed once (or a saved response), updates the adapter
-//! state and writes a data file for the local page.
+//! Reads the IMGW meteo feed once (or a saved response), optionally the hydro
+//! feed too, updates the adapter state and writes a data file for the local page.
 
 use chrono::{DateTime, Utc};
 use radarek_importer::areas::Boundaries;
 use radarek_importer::imgw::{self, Fetch, FeedState};
+use radarek_importer::imgw_hydro;
 use radarek_importer::write_atomic;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -16,6 +17,9 @@ const USAGE: &str = "imgw-meteo --state FILE --boundaries FILE --out FILE (--fet
   --fetch            read the live feed once (local check only, do not publish)
   --file FILE        use a saved response instead of the network
   --fail TEXT        record a failed check, e.g. \"HTTP 500\"
+  --hydro-fetch      also read the live hydro feed once
+  --hydro-file FILE  also apply a saved hydro response
+  --hydro-fail TEXT  also record a failed hydro check
   --at TIME          time of the check (RFC 3339); default now";
 
 fn main() -> ExitCode {
@@ -31,6 +35,7 @@ fn main() -> ExitCode {
 fn run() -> Result<(), String> {
     let (mut state_path, mut boundaries, mut out, mut at) = (None, None, None, None);
     let mut fetch: Option<Box<dyn FnOnce() -> Result<Fetch, String>>> = None;
+    let mut hydro: Option<Box<dyn FnOnce() -> Result<Fetch, String>>> = None;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         let mut value = || args.next().ok_or(format!("{a} needs a value"));
@@ -52,6 +57,17 @@ fn run() -> Result<(), String> {
             "--fail" => {
                 let e = value()?;
                 fetch = Some(Box::new(move || Ok(Fetch::Failed(e))))
+            }
+            "--hydro-fetch" => hydro = Some(Box::new(|| Ok(imgw::fetch(imgw_hydro::FEED_URL, 20)))),
+            "--hydro-file" => {
+                let p = PathBuf::from(value()?);
+                hydro = Some(Box::new(move || {
+                    std::fs::read_to_string(&p).map(Fetch::Body).map_err(|e| format!("{}: {e}", p.display()))
+                }))
+            }
+            "--hydro-fail" => {
+                let e = value()?;
+                hydro = Some(Box::new(move || Ok(Fetch::Failed(e))))
             }
             "-h" | "--help" => {
                 println!("{USAGE}");
@@ -84,6 +100,13 @@ fn run() -> Result<(), String> {
             applied.unchanged,
             applied.withdrawn.len()
         ),
+    }
+    if let Some(hydro) = hydro {
+        let h = imgw_hydro::apply(&mut state, at, hydro()?);
+        match &h.rejected {
+            Some(why) => eprintln!("hydro: odpowiedź odrzucona: {why}"),
+            None => eprintln!("hydro: nowe {}, zmienione {}, bez zmian {}", h.new.len(), h.updated.len(), h.unchanged),
+        }
     }
     state.prune(at);
     write_atomic(&state_path, &state)?;

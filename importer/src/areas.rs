@@ -60,6 +60,20 @@ impl Boundaries {
         Self::from_geojson(&wrapped.to_string())
     }
 
+    /// Adds the 16 voivodeships (two-digit TERYT codes), so a source that
+    /// names a voivodeship resolves to it. A voivodeship has no county layer
+    /// on the map, so it is never coloured as if the whole of it were covered.
+    pub fn with_voivodeships(mut self) -> Self {
+        for (code, name) in VOIVODESHIPS {
+            let area = Area { label: format!("województwo {name}"), kind: "voivodeship".into() };
+            for n in [name.to_string(), area.label.clone()] {
+                self.by_name.entry(n).or_default().push(code.to_string());
+            }
+            self.by_code.insert(code.to_string(), area);
+        }
+        self
+    }
+
     pub fn get(&self, code: &str) -> Option<&Area> {
         self.by_code.get(code)
     }
@@ -81,6 +95,26 @@ impl Boundaries {
         }
     }
 }
+
+/// TERYT codes and names of the voivodeships (PRG).
+pub const VOIVODESHIPS: [(&str, &str); 16] = [
+    ("02", "dolnośląskie"),
+    ("04", "kujawsko-pomorskie"),
+    ("06", "lubelskie"),
+    ("08", "lubuskie"),
+    ("10", "łódzkie"),
+    ("12", "małopolskie"),
+    ("14", "mazowieckie"),
+    ("16", "opolskie"),
+    ("18", "podkarpackie"),
+    ("20", "podlaskie"),
+    ("22", "pomorskie"),
+    ("24", "śląskie"),
+    ("26", "świętokrzyskie"),
+    ("28", "warmińsko-mazurskie"),
+    ("30", "wielkopolskie"),
+    ("32", "zachodniopomorskie"),
+];
 
 /// Resolves the identifiers a source uses to TERYT codes.
 pub struct Resolver<'a> {

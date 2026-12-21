@@ -4,7 +4,7 @@
 
 Radarek to niezależny projekt open source. Chcemy, by po wybraniu miejsca na mapie każdy mógł szybko sprawdzić, jakie alerty obowiązują w okolicy, jakiego obszaru dotyczą i do kiedy są ważne.
 
-**Mapa działa na [radarek.pl](https://radarek.pl) z jednym źródłem: ostrzeżeniami meteorologicznymi IMGW-PIB.** Alert RCB i ostrzeżenia hydrologiczne są dopiero planowane. Radarek nie zastępuje oficjalnych komunikatów, które publikują m.in. [Rządowe Centrum Bezpieczeństwa](https://www.gov.pl/web/rcb) i [IMGW-PIB](https://meteo.imgw.pl/).
+**Mapa działa na [radarek.pl](https://radarek.pl) z ostrzeżeniami meteorologicznymi i hydrologicznymi IMGW-PIB.** Ostrzeżenia hydrologiczne są wydawane dla zlewni rzek, więc na razie pokazujemy je jako listę dla województwa, bez koloru na mapie. Alert RCB jest dopiero planowany. Radarek nie zastępuje oficjalnych komunikatów, które publikują m.in. [Rządowe Centrum Bezpieczeństwa](https://www.gov.pl/web/rcb) i [IMGW-PIB](https://meteo.imgw.pl/).
 
 ## Co znajdziesz na mapie
 
@@ -85,9 +85,9 @@ Testy Rust sprawdzają przebieg zegara, historię widoczną z obszaru B, ponowny
 
 Uproszczone granice PRG (GUGiK) leżą w `web/public/geo/`. Pochodzenie, datę i sposób przetworzenia opisuje [`ZRODLO.md`](web/public/geo/ZRODLO.md). Odświeżenie: `scripts/prg/fetch.sh` (pobiera ok. 60 MB z usługi WFS).
 
-## Ostrzeżenia IMGW meteo
+## Ostrzeżenia IMGW meteo i hydro
 
-https://radarek.pl pokazuje [ostrzeżenia meteorologiczne IMGW-PIB](https://danepubliczne.imgw.pl/api/data/warningsmeteo). Źródłem pochodzenia danych jest Instytut Meteorologii i Gospodarki Wodnej – Państwowy Instytut Badawczy. Dane Instytutu Meteorologii i Gospodarki Wodnej – Państwowego Instytutu Badawczego zostały przetworzone. Sposób przetwarzania opisuje [`docs/przetwarzanie-danych.md`](docs/przetwarzanie-danych.md).
+https://radarek.pl pokazuje [ostrzeżenia meteorologiczne](https://danepubliczne.imgw.pl/api/data/warningsmeteo) i [hydrologiczne](https://danepubliczne.imgw.pl/api/data/warningshydro) IMGW-PIB. Źródłem pochodzenia danych jest Instytut Meteorologii i Gospodarki Wodnej – Państwowy Instytut Badawczy. Dane Instytutu Meteorologii i Gospodarki Wodnej – Państwowego Instytutu Badawczego zostały przetworzone. Sposób przetwarzania opisuje [`docs/przetwarzanie-danych.md`](docs/przetwarzanie-danych.md).
 
 ### Wdrożenie
 
@@ -140,10 +140,10 @@ curl -X POST -H 'content-type: application/json' -d '{"cron":"*/10 * * * *"}' 'h
 Program `imgw-meteo` robi to samo z linii poleceń. Zapisuje stan w `data/imgw/state.json`, a plik dla strony w `data/imgw/view.json`. Katalog `data/` jest poza repozytorium.
 
 ```bash
-cargo run -q -p radarek-importer --bin imgw-meteo -- --state data/imgw/state.json --boundaries web/public/geo/powiaty.geojson --out data/imgw/view.json --fetch
+cargo run -q -p radarek-importer --bin imgw-meteo -- --state data/imgw/state.json --boundaries web/public/geo/powiaty.geojson --out data/imgw/view.json --fetch --hydro-fetch
 ```
 
-Serwer deweloperski (`npm --prefix web run dev`) podaje ten plik pod `/data/imgw.json`, więc http://127.0.0.1:5173 pokazuje lokalny odczyt. Zamiast `--fetch` można podać zapisaną odpowiedź (`--file examples/imgw/02-aktualizacja.json`) albo nieudane sprawdzenie (`--fail "HTTP 500"`), a `--at` ustala czas sprawdzenia.
+Serwer deweloperski (`npm --prefix web run dev`) podaje ten plik pod `/data/imgw.json`, więc http://127.0.0.1:5173 pokazuje lokalny odczyt. Zamiast `--fetch` można podać zapisaną odpowiedź (`--file examples/imgw/02-aktualizacja.json`) albo nieudane sprawdzenie (`--fail "HTTP 500"`), a `--at` ustala czas sprawdzenia. Ostrzeżenia hydrologiczne dochodzą z `--hydro-fetch`, `--hydro-file` (np. `examples/imgw-hydro/01-dwa-ostrzezenia.json`) albo `--hydro-fail`.
 
 Zasady adaptera:
 
@@ -151,9 +151,10 @@ Zasady adaptera:
 - **Wersje.** IMGW nie numeruje wersji. Nowa wersja powstaje tylko wtedy, gdy zmieni się treść, stopień, termin lub zbiór kodów TERYT danego `id`. Ta sama odpowiedź pobrana ponownie nic nie dodaje, także wtedy, gdy IMGW poda te same kody w innej kolejności.
 - **Obszary.** Kody TERYT są sprawdzane z granicami PRG. Kod spoza PRG jest raportowany jako nieprzypisany, nigdy zgadywany.
 - **Odrzucanie odpowiedzi.** Odpowiedź jest odrzucana w całości i zapisywana jako nieudane sprawdzenie, gdy: zwróci HTTP 500, minie limit czasu (20 s), JSON jest uszkodzony, kod nie jest czterocyfrowym TERYT, odpowiedź jest starsza niż znana wersja albo czas publikacji wypada po czasie sprawdzenia. Strona pokazuje wtedy ostatni poprawny zestaw, a po 90 minutach bez udanego odczytu oznacza go jako nieaktualny.
+- **Hydro.** Adapter [`importer/src/imgw_hydro.rs`](importer/src/imgw_hydro.rs) korzysta z tych samych reguł wersji, znikania i odrzucania co meteo, ale każde źródło ma własne sprawdzenia i status. Ostrzeżenie rozpoznaje po numerze i biurze prognoz, bo feed nie ma `id`. Obszarem jest województwo z opisem zlewni. Data `9999-12-31` oznacza „do odwołania”.
 - **Znikające ostrzeżenia.** Ostrzeżenie, które znika z listy przed końcem terminu, dostaje stan „zniknęło z listy wydawcy”. To nie jest ani odwołanie, ani upływ terminu. Ostrzeżenie, które znika po terminie, po prostu wygasa. Poprawna pusta lista to inny przypadek niż brak danych.
 
-Testy na fikcyjnych odpowiedziach w kształcie API są w [`importer/tests/imgw.rs`](importer/tests/imgw.rs), a same odpowiedzi w [`examples/imgw/`](examples/imgw/).
+Testy na fikcyjnych odpowiedziach w kształcie API są w [`importer/tests/imgw.rs`](importer/tests/imgw.rs) i [`importer/tests/imgw_hydro.rs`](importer/tests/imgw_hydro.rs), a same odpowiedzi w [`examples/imgw/`](examples/imgw/) i [`examples/imgw-hydro/`](examples/imgw-hydro/).
 
 ## Źródła do sprawdzenia
 

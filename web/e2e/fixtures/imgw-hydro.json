@@ -1,0 +1,609 @@
+{
+  "areas": {
+    "0201": {
+      "kind": "county",
+      "label": "powiat bolesławiecki"
+    },
+    "0261": {
+      "kind": "city",
+      "label": "Jelenia Góra"
+    },
+    "06": {
+      "kind": "voivodeship",
+      "label": "województwo lubelskie"
+    },
+    "10": {
+      "kind": "voivodeship",
+      "label": "województwo łódzkie"
+    },
+    "1201": {
+      "kind": "county",
+      "label": "powiat bocheński"
+    },
+    "1216": {
+      "kind": "county",
+      "label": "powiat tarnowski"
+    },
+    "1263": {
+      "kind": "city",
+      "label": "Tarnów"
+    },
+    "16": {
+      "kind": "voivodeship",
+      "label": "województwo opolskie"
+    },
+    "18": {
+      "kind": "voivodeship",
+      "label": "województwo podkarpackie"
+    },
+    "3064": {
+      "kind": "city",
+      "label": "Poznań"
+    }
+  },
+  "clock": [
+    "2026-12-21T15:20:00Z",
+    "2026-12-21T15:30:00Z"
+  ],
+  "default_time": "2026-12-21T15:30:00Z",
+  "generated_by": "radarek-importer 0.1.0",
+  "import": {
+    "added": 5,
+    "conflicts": [],
+    "duplicates": 0
+  },
+  "label": "IMGW-PIB · ostrzeżenia meteorologiczne (dane przetworzone)",
+  "snapshots": [
+    {
+      "alerts": [
+        {
+          "area_notes": {
+            "10": "łódzkie, zlewnia rzeki A (fikcyjna)",
+            "16": "opolskie, zlewnia rzeki A (fikcyjna)"
+          },
+          "areas": [
+            "16",
+            "10"
+          ],
+          "comment": null,
+          "event": "H301-0e978002",
+          "history": [
+            {
+              "areas": [
+                "16",
+                "10"
+              ],
+              "change": null,
+              "revision": 1,
+              "status": "active",
+              "text": "Fikcyjny komunikat testowy: przepływy w zlewni rzeki A utrzymują się poniżej SNQ.",
+              "time": "2026-12-21T08:10:00Z"
+            }
+          ],
+          "issued_at": "2026-12-21T08:10:00Z",
+          "issued_by": "Biuro testowe A (fikcyjne)",
+          "key": "imgw-hydro/H301-0e978002",
+          "level": "-1",
+          "probability": "90",
+          "revision": 1,
+          "source": "imgw-hydro",
+          "state": "active",
+          "text": "Fikcyjny komunikat testowy: przepływy w zlewni rzeki A utrzymują się poniżej SNQ.",
+          "title": "Susza hydrologiczna",
+          "unassigned": [],
+          "valid_from": "2026-12-21T08:12:00Z",
+          "valid_until": null
+        },
+        {
+          "area_notes": {
+            "06": "lubelskie, zlewnia rzeki B (fikcyjna)"
+          },
+          "areas": [
+            "06"
+          ],
+          "comment": "Komentarz testowy.",
+          "event": "H77-1eecd4dd",
+          "history": [
+            {
+              "areas": [
+                "06"
+              ],
+              "change": null,
+              "revision": 1,
+              "status": "active",
+              "text": "Fikcyjny komunikat testowy: wzrost stanów wody w zlewni rzeki B.",
+              "time": "2026-12-21T09:00:00Z"
+            }
+          ],
+          "issued_at": "2026-12-21T09:00:00Z",
+          "issued_by": "Biuro testowe B (fikcyjne)",
+          "key": "imgw-hydro/H77-1eecd4dd",
+          "level": "2",
+          "probability": "80",
+          "revision": 1,
+          "source": "imgw-hydro",
+          "state": "active",
+          "text": "Fikcyjny komunikat testowy: wzrost stanów wody w zlewni rzeki B.",
+          "title": "Wezbranie z przekroczeniem stanów ostrzegawczych",
+          "unassigned": [],
+          "valid_from": "2026-12-21T09:00:00Z",
+          "valid_until": "2026-12-23T11:00:00Z"
+        },
+        {
+          "areas": [
+            "1201",
+            "1216",
+            "1263"
+          ],
+          "comment": null,
+          "event": "Fk20261221090500001",
+          "history": [
+            {
+              "areas": [
+                "1201",
+                "1216",
+                "1263"
+              ],
+              "change": null,
+              "revision": 1,
+              "status": "active",
+              "text": "Fikcyjne ostrzeżenie testowe. Prognozuje się gęste mgły ograniczające widzialność miejscami poniżej 200 m.",
+              "time": "2026-12-21T09:05:00Z"
+            }
+          ],
+          "issued_at": "2026-12-21T09:05:00Z",
+          "issued_by": "Biuro testowe (fikcyjne)",
+          "key": "imgw-meteo/Fk20261221090500001",
+          "level": "1",
+          "probability": "80",
+          "revision": 1,
+          "source": "imgw-meteo",
+          "state": "active",
+          "text": "Fikcyjne ostrzeżenie testowe. Prognozuje się gęste mgły ograniczające widzialność miejscami poniżej 200 m.",
+          "title": "Gęsta mgła",
+          "unassigned": [],
+          "valid_from": "2026-12-21T15:00:00Z",
+          "valid_until": "2026-12-22T09:00:00Z"
+        },
+        {
+          "areas": [
+            "0201",
+            "0261",
+            "3064"
+          ],
+          "comment": "Fikcyjny komentarz: najniższa temperatura w dolinach.",
+          "event": "Fk20261221091000002",
+          "history": [
+            {
+              "areas": [
+                "0201",
+                "0261",
+                "3064"
+              ],
+              "change": null,
+              "revision": 1,
+              "status": "active",
+              "text": "Fikcyjne ostrzeżenie testowe. Prognozuje się temperaturę minimalną od -22°C do -18°C.",
+              "time": "2026-12-21T09:10:00Z"
+            }
+          ],
+          "issued_at": "2026-12-21T09:10:00Z",
+          "issued_by": "Biuro testowe (fikcyjne)",
+          "key": "imgw-meteo/Fk20261221091000002",
+          "level": "2",
+          "probability": "90",
+          "revision": 1,
+          "source": "imgw-meteo",
+          "state": "upcoming",
+          "text": "Fikcyjne ostrzeżenie testowe. Prognozuje się temperaturę minimalną od -22°C do -18°C.",
+          "title": "Silny mróz",
+          "unassigned": [],
+          "valid_from": "2026-12-21T19:00:00Z",
+          "valid_until": "2026-12-23T07:00:00Z"
+        }
+      ],
+      "at": "2026-12-21T15:20:00Z",
+      "by_area": {
+        "0201": [
+          {
+            "covers_now": false,
+            "key": "imgw-meteo/Fk20261221091000002",
+            "revisions": [
+              1
+            ]
+          }
+        ],
+        "0261": [
+          {
+            "covers_now": false,
+            "key": "imgw-meteo/Fk20261221091000002",
+            "revisions": [
+              1
+            ]
+          }
+        ],
+        "06": [
+          {
+            "covers_now": true,
+            "key": "imgw-hydro/H77-1eecd4dd",
+            "revisions": [
+              1
+            ]
+          }
+        ],
+        "10": [
+          {
+            "covers_now": true,
+            "key": "imgw-hydro/H301-0e978002",
+            "revisions": [
+              1
+            ]
+          }
+        ],
+        "1201": [
+          {
+            "covers_now": true,
+            "key": "imgw-meteo/Fk20261221090500001",
+            "revisions": [
+              1
+            ]
+          }
+        ],
+        "1216": [
+          {
+            "covers_now": true,
+            "key": "imgw-meteo/Fk20261221090500001",
+            "revisions": [
+              1
+            ]
+          }
+        ],
+        "1263": [
+          {
+            "covers_now": true,
+            "key": "imgw-meteo/Fk20261221090500001",
+            "revisions": [
+              1
+            ]
+          }
+        ],
+        "16": [
+          {
+            "covers_now": true,
+            "key": "imgw-hydro/H301-0e978002",
+            "revisions": [
+              1
+            ]
+          }
+        ],
+        "3064": [
+          {
+            "covers_now": false,
+            "key": "imgw-meteo/Fk20261221091000002",
+            "revisions": [
+              1
+            ]
+          }
+        ]
+      },
+      "sources": [
+        {
+          "alert_count": 1,
+          "id": "imgw-meteo",
+          "last_check": "2026-12-21T15:20:00Z",
+          "last_error": null,
+          "last_success": "2026-12-21T15:20:00Z",
+          "state": "current"
+        },
+        {
+          "alert_count": 2,
+          "id": "imgw-hydro",
+          "last_check": "2026-12-21T15:20:00Z",
+          "last_error": null,
+          "last_success": "2026-12-21T15:20:00Z",
+          "state": "current"
+        }
+      ]
+    },
+    {
+      "alerts": [
+        {
+          "area_notes": {
+            "10": "łódzkie, zlewnia rzeki A (fikcyjna)",
+            "16": "opolskie, zlewnia rzeki A (fikcyjna)"
+          },
+          "areas": [
+            "16",
+            "10"
+          ],
+          "comment": null,
+          "event": "H301-0e978002",
+          "history": [
+            {
+              "areas": [
+                "16",
+                "10"
+              ],
+              "change": null,
+              "revision": 1,
+              "status": "active",
+              "text": "Fikcyjny komunikat testowy: przepływy w zlewni rzeki A utrzymują się poniżej SNQ.",
+              "time": "2026-12-21T08:10:00Z"
+            }
+          ],
+          "issued_at": "2026-12-21T08:10:00Z",
+          "issued_by": "Biuro testowe A (fikcyjne)",
+          "key": "imgw-hydro/H301-0e978002",
+          "level": "-1",
+          "probability": "90",
+          "revision": 1,
+          "source": "imgw-hydro",
+          "state": "active",
+          "text": "Fikcyjny komunikat testowy: przepływy w zlewni rzeki A utrzymują się poniżej SNQ.",
+          "title": "Susza hydrologiczna",
+          "unassigned": [],
+          "valid_from": "2026-12-21T08:12:00Z",
+          "valid_until": null
+        },
+        {
+          "area_notes": {
+            "06": "lubelskie, zlewnia rzeki B (fikcyjna)",
+            "18": "podkarpackie, zlewnia rzeki B (fikcyjna)"
+          },
+          "areas": [
+            "06",
+            "18"
+          ],
+          "comment": "Komentarz testowy.",
+          "event": "H77-1eecd4dd",
+          "history": [
+            {
+              "areas": [
+                "06"
+              ],
+              "change": null,
+              "revision": 1,
+              "status": "active",
+              "text": "Fikcyjny komunikat testowy: wzrost stanów wody w zlewni rzeki B.",
+              "time": "2026-12-21T09:00:00Z"
+            },
+            {
+              "areas": [
+                "06",
+                "18"
+              ],
+              "change": {
+                "added": [
+                  "18"
+                ],
+                "removed": [],
+                "status_from": "active",
+                "text_changed": true
+              },
+              "revision": 2,
+              "status": "updated",
+              "text": "Fikcyjny komunikat testowy: dalszy wzrost stanów wody w zlewni rzeki B, możliwe przekroczenie stanów alarmowych.",
+              "time": "2026-12-21T12:00:00Z"
+            }
+          ],
+          "issued_at": "2026-12-21T12:00:00Z",
+          "issued_by": "Biuro testowe B (fikcyjne)",
+          "key": "imgw-hydro/H77-1eecd4dd",
+          "level": "2",
+          "probability": "80",
+          "revision": 2,
+          "source": "imgw-hydro",
+          "state": "active",
+          "text": "Fikcyjny komunikat testowy: dalszy wzrost stanów wody w zlewni rzeki B, możliwe przekroczenie stanów alarmowych.",
+          "title": "Wezbranie z przekroczeniem stanów ostrzegawczych",
+          "unassigned": [],
+          "valid_from": "2026-12-21T09:00:00Z",
+          "valid_until": "2026-12-23T11:00:00Z"
+        },
+        {
+          "areas": [
+            "1201",
+            "1216",
+            "1263"
+          ],
+          "comment": null,
+          "event": "Fk20261221090500001",
+          "history": [
+            {
+              "areas": [
+                "1201",
+                "1216",
+                "1263"
+              ],
+              "change": null,
+              "revision": 1,
+              "status": "active",
+              "text": "Fikcyjne ostrzeżenie testowe. Prognozuje się gęste mgły ograniczające widzialność miejscami poniżej 200 m.",
+              "time": "2026-12-21T09:05:00Z"
+            }
+          ],
+          "issued_at": "2026-12-21T09:05:00Z",
+          "issued_by": "Biuro testowe (fikcyjne)",
+          "key": "imgw-meteo/Fk20261221090500001",
+          "level": "1",
+          "probability": "80",
+          "revision": 1,
+          "source": "imgw-meteo",
+          "state": "active",
+          "text": "Fikcyjne ostrzeżenie testowe. Prognozuje się gęste mgły ograniczające widzialność miejscami poniżej 200 m.",
+          "title": "Gęsta mgła",
+          "unassigned": [],
+          "valid_from": "2026-12-21T15:00:00Z",
+          "valid_until": "2026-12-22T09:00:00Z"
+        },
+        {
+          "areas": [
+            "0201",
+            "0261",
+            "3064"
+          ],
+          "comment": "Fikcyjny komentarz: najniższa temperatura w dolinach.",
+          "event": "Fk20261221091000002",
+          "history": [
+            {
+              "areas": [
+                "0201",
+                "0261",
+                "3064"
+              ],
+              "change": null,
+              "revision": 1,
+              "status": "active",
+              "text": "Fikcyjne ostrzeżenie testowe. Prognozuje się temperaturę minimalną od -22°C do -18°C.",
+              "time": "2026-12-21T09:10:00Z"
+            }
+          ],
+          "issued_at": "2026-12-21T09:10:00Z",
+          "issued_by": "Biuro testowe (fikcyjne)",
+          "key": "imgw-meteo/Fk20261221091000002",
+          "level": "2",
+          "probability": "90",
+          "revision": 1,
+          "source": "imgw-meteo",
+          "state": "upcoming",
+          "text": "Fikcyjne ostrzeżenie testowe. Prognozuje się temperaturę minimalną od -22°C do -18°C.",
+          "title": "Silny mróz",
+          "unassigned": [],
+          "valid_from": "2026-12-21T19:00:00Z",
+          "valid_until": "2026-12-23T07:00:00Z"
+        }
+      ],
+      "at": "2026-12-21T15:30:00Z",
+      "by_area": {
+        "0201": [
+          {
+            "covers_now": false,
+            "key": "imgw-meteo/Fk20261221091000002",
+            "revisions": [
+              1
+            ]
+          }
+        ],
+        "0261": [
+          {
+            "covers_now": false,
+            "key": "imgw-meteo/Fk20261221091000002",
+            "revisions": [
+              1
+            ]
+          }
+        ],
+        "06": [
+          {
+            "covers_now": true,
+            "key": "imgw-hydro/H77-1eecd4dd",
+            "revisions": [
+              1,
+              2
+            ]
+          }
+        ],
+        "10": [
+          {
+            "covers_now": true,
+            "key": "imgw-hydro/H301-0e978002",
+            "revisions": [
+              1
+            ]
+          }
+        ],
+        "1201": [
+          {
+            "covers_now": true,
+            "key": "imgw-meteo/Fk20261221090500001",
+            "revisions": [
+              1
+            ]
+          }
+        ],
+        "1216": [
+          {
+            "covers_now": true,
+            "key": "imgw-meteo/Fk20261221090500001",
+            "revisions": [
+              1
+            ]
+          }
+        ],
+        "1263": [
+          {
+            "covers_now": true,
+            "key": "imgw-meteo/Fk20261221090500001",
+            "revisions": [
+              1
+            ]
+          }
+        ],
+        "16": [
+          {
+            "covers_now": true,
+            "key": "imgw-hydro/H301-0e978002",
+            "revisions": [
+              1
+            ]
+          }
+        ],
+        "18": [
+          {
+            "covers_now": true,
+            "key": "imgw-hydro/H77-1eecd4dd",
+            "revisions": [
+              2
+            ]
+          }
+        ],
+        "3064": [
+          {
+            "covers_now": false,
+            "key": "imgw-meteo/Fk20261221091000002",
+            "revisions": [
+              1
+            ]
+          }
+        ]
+      },
+      "sources": [
+        {
+          "alert_count": 1,
+          "id": "imgw-meteo",
+          "last_check": "2026-12-21T15:30:00Z",
+          "last_error": null,
+          "last_success": "2026-12-21T15:30:00Z",
+          "state": "current"
+        },
+        {
+          "alert_count": 2,
+          "id": "imgw-hydro",
+          "last_check": "2026-12-21T15:30:00Z",
+          "last_error": null,
+          "last_success": "2026-12-21T15:30:00Z",
+          "state": "current"
+        }
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "category": "meteo",
+      "id": "imgw-meteo",
+      "name": "IMGW-PIB · ostrzeżenia meteorologiczne",
+      "publisher": "Instytut Meteorologii i Gospodarki Wodnej – PIB",
+      "stale_after_minutes": 90,
+      "url": "https://meteo.imgw.pl/"
+    },
+    {
+      "category": "hydro",
+      "id": "imgw-hydro",
+      "name": "IMGW-PIB · ostrzeżenia hydrologiczne",
+      "publisher": "Instytut Meteorologii i Gospodarki Wodnej – PIB",
+      "stale_after_minutes": 90,
+      "url": "https://hydro.imgw.pl/"
+    }
+  ],
+  "unassigned": []
+}

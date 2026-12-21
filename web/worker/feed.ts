@@ -1,6 +1,7 @@
 /** Reading the IMGW list. Kept apart from the wasm so it can be tested in Node. */
 
 export const FEED = 'https://danepubliczne.imgw.pl/api/data/warningsmeteo';
+export const HYDRO_FEED = 'https://danepubliczne.imgw.pl/api/data/warningshydro';
 export const TIMEOUT_MS = 20_000;
 
 export type FetchInput = { body: string } | { failed: string };

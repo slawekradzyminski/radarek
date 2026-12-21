@@ -343,3 +343,15 @@ a { color: var(--focus); }
   color: inherit;
   opacity: 0.8;
 }
+
+/* Phase 4: voivodeship-wide hydro warnings and text changes between versions. */
+.regional { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; padding-top: 14px; border-top: 1px solid var(--line-2); }
+.regional__title { margin: 0; font-size: 13px; font-weight: 600; color: var(--hydro-ink); text-transform: uppercase; letter-spacing: .04em; }
+.regional__note { margin: 0; font-size: 13px; line-height: 1.5; color: var(--ink-2); background: var(--hydro-band); border-radius: 8px; padding: 8px 10px; }
+.area-note { color: var(--ink-3); }
+.diff { margin-top: 4px; font-weight: 400; }
+.diff summary { cursor: pointer; color: var(--ink-2); font-size: 12px; width: fit-content; }
+.diff p { margin: 6px 0 0; line-height: 1.55; white-space: pre-line; }
+.diff ins { background: #dcfce7; color: #14532d; text-decoration: none; border-radius: 3px; padding: 0 1px; }
+.diff del { background: #fee2e2; color: #7f1d1d; border-radius: 3px; padding: 0 1px; }
+.diff .diff__legend { font-size: 11px; color: var(--ink-3); }

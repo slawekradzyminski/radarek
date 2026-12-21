@@ -26,6 +26,9 @@ pub struct Input {
     #[serde(default)]
     pub state: Option<FeedState>,
     pub fetch: FetchInput,
+    /// The hydro feed read in the same cycle, when the host reads it.
+    #[serde(default)]
+    pub hydro: Option<FetchInput>,
     pub at: DateTime<Utc>,
     /// The data file currently served; its earlier moments are kept as they were.
     #[serde(default)]
@@ -37,6 +40,8 @@ pub struct Output {
     pub state: FeedState,
     pub view: serde_json::Value,
     pub applied: Applied,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub applied_hydro: Option<Applied>,
 }
 
 #[derive(Serialize)]
@@ -47,14 +52,15 @@ struct Failure {
 pub fn process(input: &str) -> Result<Output, String> {
     let input: Input = serde_json::from_str(input).map_err(|e| format!("input: {e}"))?;
     let mut state = input.state.unwrap_or_default();
-    let fetch = match input.fetch {
+    let to_fetch = |f: FetchInput| match f {
         FetchInput::Body(b) => Fetch::Body(b),
         FetchInput::Failed(e) => Fetch::Failed(e),
     };
-    let applied = state.apply(input.at, fetch);
+    let applied = state.apply(input.at, to_fetch(input.fetch));
+    let applied_hydro = input.hydro.map(|h| radarek_importer::imgw_hydro::apply(&mut state, input.at, to_fetch(h)));
     state.prune(input.at);
     let view = imgw::view_keeping(&state, Boundaries::from_index(INDEX)?, input.at, input.previous_view.as_ref())?;
-    Ok(Output { state, view, applied })
+    Ok(Output { state, view, applied, applied_hydro })
 }
 
 /// Reserves `len` bytes for the host to write the input into.

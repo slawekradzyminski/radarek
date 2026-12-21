@@ -53,6 +53,8 @@ export interface Alert {
   probability?: string | null;
   issued_by?: string | null;
   comment?: string | null;
+  /** Issuer's description per area (IMGW hydro: the river basin), by code. */
+  area_notes?: Record<string, string>;
   areas: string[];
   unassigned: string[];
   history: HistoryEntry[];

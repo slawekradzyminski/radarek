@@ -82,6 +82,9 @@ pub struct Alert {
     pub probability: Option<String>,
     pub issued_by: Option<String>,
     pub comment: Option<String>,
+    /// Issuer's description per area of the current revision, by TERYT code.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub area_notes: BTreeMap<String, String>,
     /// TERYT codes of the current revision.
     pub areas: Vec<String>,
     /// Source identifiers that could not be matched to a county.
@@ -244,6 +247,11 @@ pub fn snapshot(
             probability: current.probability.clone(),
             issued_by: current.issued_by.clone(),
             comment: current.comment.clone(),
+            area_notes: current
+                .area_notes
+                .iter()
+                .filter_map(|(raw, note)| Some((resolver.resolve(&current.source, raw)?, note.clone())))
+                .collect(),
             areas,
             unassigned,
             history,

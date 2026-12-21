@@ -105,3 +105,19 @@ describe('review 3: refresh cycles and rollback', () => {
     expect(kv.data.size).toBe(0);
   });
 });
+
+describe('phase 4: the hydro feed in the same cycle', () => {
+  it('reads both feeds and passes hydro to the adapter', async () => {
+    const calls: unknown[] = [];
+    const d: Deps = { ...deps(ok(1), calls), readHydro: async () => ({ failed: 'HTTP 500' }) };
+    await refresh(memory(), d, at);
+    expect(calls[0]).toMatchObject({ fetch: { body: '[]' }, hydro: { failed: 'HTTP 500' } });
+  });
+
+  it('a meteo check that succeeds is archived even when hydro failed', async () => {
+    const kv = memory();
+    const hydroFailed = { ...applied, rejected: 'HTTP 500' };
+    const out = await refresh(kv, deps({ ...ok(1), applied_hydro: hydroFailed }), at);
+    expect(out).toMatchObject({ archived: true, applied_hydro: hydroFailed });
+  });
+});

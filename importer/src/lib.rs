@@ -3,6 +3,7 @@
 
 pub mod areas;
 pub mod imgw;
+pub mod imgw_hydro;
 pub mod model;
 pub mod snapshot;
 pub mod store;

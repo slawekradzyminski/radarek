@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { agoText, appliesWord, alertsWord, atNow, cardsFor, formatDay, spansDays, coverage, describeRevision, filterGap, filterName, hiddenText, normalize, searchAreas, stateLabel, validityText } from './logic';
-import type { Alert, AreaInfo, DemoData } from './types';
+import { agoText, appliesWord, alertsWord, atNow, cardsFor, formatDay, spansDays, coverage, describeRevision, filterGap, filterName, hiddenText, normalize, searchAreas, stateLabel, validityText, wordDiff } from './logic';
+import type { Alert, AreaInfo, DemoData, Snapshot, Source } from './types';
 
 // public/data/demo.json is written by the Rust importer (`npm test` runs it first).
 const data: DemoData = JSON.parse(readFileSync(new URL('../public/data/demo.json', import.meta.url), 'utf8'));
@@ -192,4 +192,53 @@ describe('phase 3: the delay of the data in words', () => {
     ['2026-12-21T17:00:00Z', '1 godz. temu'],
     ['2026-12-21T15:55:00Z', '2 godz. 5 min temu'],
   ])('%s → %s', (iso, text) => expect(agoText(iso, now)).toBe(text));
+});
+
+describe('phase 4: word diff between versions', () => {
+  const join = (parts: { op: string; text: string }[], keep: string) =>
+    parts.filter((p) => p.op === 'same' || p.op === keep).map((p) => p.text).join('');
+  it('marks added and removed words and rebuilds both texts', () => {
+    const before = 'Wzrost stanów wody w zlewni rzeki B.';
+    const after = 'Dalszy wzrost stanów wody w zlewni rzeki B, możliwe przekroczenie stanów alarmowych.';
+    const d = wordDiff(before, after);
+    expect(join(d, 'add')).toBe(after);
+    expect(join(d, 'del')).toBe(before);
+    expect(d.filter((p) => p.op === 'del').map((p) => p.text.trim())).toEqual(['Wzrost', 'B.']);
+    expect(d.some((p) => p.op === 'same' && p.text.includes('stanów wody w zlewni rzeki'))).toBe(true);
+  });
+  it('same text has no changes', () => {
+    expect(wordDiff('a b c', 'a b c')).toEqual([{ op: 'same', text: 'a b c' }]);
+  });
+});
+
+describe('phase 4: voivodeship-wide hydro warnings', () => {
+  const hydro: Source = { id: 'imgw-hydro', name: 'H', publisher: 'P', category: 'hydro', url: '', stale_after_minutes: 90 };
+  const meteo: Source = { ...hydro, id: 'imgw-meteo', category: 'meteo' };
+  const alert = (key: string, source: string, areas: string[]): Alert => ({
+    key, source, event: key, state: 'active', revision: 1, issued_at: '2026-12-21T10:00:00Z', title: key, level: null,
+    text: 't', valid_from: null, valid_until: null, areas, unassigned: [],
+    history: [{ revision: 1, time: '2026-12-21T10:00:00Z', status: 'active', areas, text: 't', change: null }],
+  });
+  const snap: Snapshot = {
+    at: '2026-12-21T12:00:00Z',
+    sources: [],
+    alerts: [alert('m', 'imgw-meteo', ['1061']), alert('h', 'imgw-hydro', ['10'])],
+    by_area: {
+      '1061': [{ key: 'm', covers_now: true, revisions: [1] }],
+      '10': [{ key: 'h', covers_now: true, revisions: [1] }],
+    },
+  };
+  const all = new Set(['meteo', 'hydro']);
+  it('never colours a county', () => {
+    expect([...coverage(snap, [meteo, hydro], all).keys()]).toEqual(['1061']);
+  });
+  it('lists the voivodeship warning after the county ones, marked regional', () => {
+    const cards = cardsFor(snap, [meteo, hydro], '1061', all);
+    expect(cards.map((c) => [c.alert.key, !!c.regional])).toEqual([['m', false], ['h', true]]);
+    expect(cardsFor(snap, [meteo, hydro], '1209', all).map((c) => c.alert.key)).toEqual([]);
+  });
+  it('"until withdrawn" for hydro without an end', () => {
+    expect(validityText(alert('h', 'imgw-hydro', ['10'])).until).toBe('Do odwołania');
+    expect(validityText(alert('m', 'imgw-meteo', ['1061'])).missingEnd).toBe(true);
+  });
 });

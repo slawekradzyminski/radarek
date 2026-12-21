@@ -64,8 +64,16 @@ export function searchAreas(areas: AreaInfo[], query: string, limit = 8): AreaIn
   return scored.slice(0, limit).map((s) => s.a);
 }
 
+/** A county (4 digits) rather than a voivodeship (2 digits). */
+export const isCounty = (code: string) => code.length === 4;
+
 export interface AreaCard {
   alert: Alert;
+  /**
+   * Issued for the county's whole voivodeship (IMGW hydro gives river basins,
+   * not counties): it may or may not reach this county.
+   */
+  regional?: boolean;
   /** Active and its current revision covers the selected county. */
   coversNow: boolean;
   /** History the person in this county should see. */
@@ -86,17 +94,25 @@ export function cardsFor(
   const byKey = new Map(snap.alerts.map((a) => [a.key, a]));
   let cards: AreaCard[];
   if (teryt) {
-    cards = (snap.by_area[teryt] ?? []).flatMap((aa) => {
-      const alert = byKey.get(aa.key);
-      if (!alert) return [];
-      return [{ alert, coversNow: aa.covers_now, history: alert.history.filter((h) => aa.revisions.includes(h.revision)) }];
-    });
+    const forArea = (code: string, regional: boolean) =>
+      (snap.by_area[code] ?? []).flatMap((aa) => {
+        const alert = byKey.get(aa.key);
+        if (!alert) return [];
+        const history = alert.history.filter((h) => aa.revisions.includes(h.revision));
+        return [{ alert, coversNow: aa.covers_now, history, ...(regional ? { regional } : {}) }];
+      });
+    cards = [...forArea(teryt, false), ...(isCounty(teryt) ? forArea(teryt.slice(0, 2), true) : [])];
   } else {
     cards = snap.alerts.map((alert) => ({ alert, coversNow: alert.state === 'active', history: alert.history }));
   }
   return cards
     .filter((c) => categories.has(cat(c.alert)))
-    .sort((x, y) => Number(y.coversNow) - Number(x.coversNow) || y.alert.issued_at.localeCompare(x.alert.issued_at));
+    .sort(
+      (x, y) =>
+        Number(!!x.regional) - Number(!!y.regional) ||
+        Number(y.coversNow) - Number(x.coversNow) ||
+        y.alert.issued_at.localeCompare(x.alert.issued_at),
+    );
 }
 
 /** County → categories of alerts covering it now (after filters). */
@@ -109,6 +125,8 @@ export function coverage(
   const byKey = new Map(snap.alerts.map((a) => [a.key, a]));
   const stale = new Set(snap.sources.filter((s) => s.state !== 'current').map((s) => s.id));
   for (const [teryt, list] of Object.entries(snap.by_area)) {
+    // A voivodeship-wide warning does not colour every county in it.
+    if (!isCounty(teryt)) continue;
     const now = list
       .filter((aa) => aa.covers_now)
       .map((aa) => byKey.get(aa.key)!)
@@ -194,6 +212,8 @@ export function describeRevision(h: HistoryEntry, names: (code: string) => strin
 
 export function validityText(a: Alert): { from: string; until: string; missingEnd: boolean } {
   const from = formatDateTime(a.valid_from ?? a.history[0]?.time ?? a.issued_at);
+  // IMGW hydro writes 9999-12-31 for a warning in force until withdrawn.
+  if (!a.valid_until && a.source === 'imgw-hydro') return { from, until: 'Do odwołania', missingEnd: false };
   if (!a.valid_until) return { from, until: 'Wydawca nie podał terminu końca', missingEnd: true };
   return { from, until: formatDateTime(a.valid_until), missingEnd: false };
 }
@@ -309,4 +329,39 @@ export function atNow(snap: Snapshot, sources: Source[], now: Date): Snapshot {
     return { ...st, state, alert_count };
   });
   return { ...snap, alerts, by_area, sources: statuses };
+}
+
+export type DiffPart = { op: 'same' | 'add' | 'del'; text: string };
+
+/**
+ * Word-level difference between two versions of an alert's text, so a
+ * changed message shows what the issuer added and removed. Deterministic, no
+ * interpretation: joining the "same" and "add" parts gives the new text.
+ * Very long texts fall back to "all removed, all added".
+ */
+export function wordDiff(before: string, after: string): DiffPart[] {
+  const a = before.split(/(\s+)/).filter(Boolean);
+  const b = after.split(/(\s+)/).filter(Boolean);
+  if (a.length * b.length > 1_000_000) return [{ op: 'del', text: before }, { op: 'add', text: after }];
+  // Longest common subsequence, filled from the end.
+  const w = b.length + 1;
+  const lcs = new Uint32Array((a.length + 1) * w);
+  for (let i = a.length - 1; i >= 0; i--)
+    for (let j = b.length - 1; j >= 0; j--)
+      lcs[i * w + j] = a[i] === b[j] ? lcs[(i + 1) * w + j + 1] + 1 : Math.max(lcs[(i + 1) * w + j], lcs[i * w + j + 1]);
+  const out: DiffPart[] = [];
+  const push = (op: DiffPart['op'], text: string) => {
+    const last = out.at(-1);
+    if (last && last.op === op) last.text += text;
+    else out.push({ op, text });
+  };
+  let i = 0;
+  let j = 0;
+  while (i < a.length || j < b.length) {
+    if (i < a.length && j < b.length && a[i] === b[j]) push('same', a[i++]), j++;
+    else if (j < b.length && (i === a.length || lcs[i * w + j + 1] >= lcs[(i + 1) * w + j])) push('add', b[j++]);
+    else push('del', a[i++]);
+  }
+  // Whitespace alone between two changes reads better inside the change.
+  return out.filter((p) => p.text.length > 0);
 }

@@ -29,9 +29,11 @@ import {
   spansDays,
   stateLabel,
   validityText,
+  isCounty,
+  wordDiff,
   type AreaCard,
 } from './logic';
-import type { AreaInfo, DemoData, Snapshot, Source } from './types';
+import type { Alert, AreaInfo, DemoData, HistoryEntry, Snapshot, Source } from './types';
 
 // ---------- constants ----------
 
@@ -105,7 +107,7 @@ async function boot() {
   if (LIVE) {
     const badge = document.querySelector('.demo-badge') as HTMLElement;
     badge.textContent = 'Dane IMGW-PIB';
-    badge.title = 'Ostrzeżenia meteorologiczne IMGW-PIB, sprawdzane co 10 minut';
+    badge.title = 'Ostrzeżenia meteorologiczne i hydrologiczne IMGW-PIB, sprawdzane co 10 minut';
     badge.classList.add('demo-badge--live');
     $('attribution').hidden = false;
   }
@@ -477,9 +479,11 @@ function renderFilters() {
 }
 
 function buildLegend() {
+  // Hydro is listed per voivodeship in the panel and has no colour on the map.
+  const hydro = data.sources.some((s) => s.category === 'hydro');
   const rows = data.sources
     .map((s) => s.category)
-    .filter((c, i, arr) => arr.indexOf(c) === i)
+    .filter((c, i, arr) => arr.indexOf(c) === i && c !== 'hydro')
     .map((c) => `<div class="legend__row"><span class="legend__swatch" style="background:${COLORS[c].fill};border-color:${COLORS[c].stroke}"></span>${CATEGORY_LABEL[c]}</div>`)
     .join('');
   $('legend-body').innerHTML = `
@@ -487,7 +491,7 @@ function buildLegend() {
     <div class="legend__row"><span class="legend__swatch" style="background:repeating-linear-gradient(45deg,${COLORS.meteo.fill} 0 4px,${COLORS.rcb.fill} 4px 8px)"></span>Kilka rodzajów naraz</div>
     <div class="legend__row"><span class="legend__swatch" style="background:repeating-linear-gradient(45deg,#cbd5e1 0 3px,#f8fafc 3px 6px);border-style:dashed"></span>Dane nieaktualne</div>
     <div class="legend__row"><span class="count-pin legend__pin">2</span>Liczba obowiązujących alertów</div>
-    <p class="legend__note">Kolor oznacza rodzaj, nie stopień. Stopnie podajemy w skali wydawcy.</p>`;
+    <p class="legend__note">Kolor oznacza rodzaj, nie stopień. Stopnie podajemy w skali wydawcy.${hydro ? ' Ostrzeżenia hydrologiczne nie mają koloru: są na liście po wybraniu powiatu.' : ''}</p>`;
   const legend = $('legend') as HTMLDetailsElement;
   legend.open = !phone.matches;
 }
@@ -584,27 +588,36 @@ function renderPanel() {
   const s = snap();
   const code = state.selected;
   const cards = cardsFor(s, data.sources, code, state.categories);
-  const active = cards.filter((c) => c.coversNow).length;
+  // Voivodeship-wide warnings (hydro) are listed apart and not counted as the county's.
+  const regional = code
+    ? cards.filter((c) => c.regional)
+    : cards.filter((c) => c.alert.areas.length && !c.alert.areas.some(isCounty));
+  const own = code ? cards.filter((c) => !c.regional) : cards.filter((c) => !regional.includes(c));
+  const active = own.filter((c) => c.coversNow).length;
+  const regionalActive = regional.filter((c) => c.coversNow).length;
   const gap = filterGap(s, data.sources, code, state.categories);
   const head = $('panel-head');
 
   if (code) {
     const a = areaByCode.get(code)!;
-    const cancelled = cards.filter((c) => c.alert.state === 'cancelled').length;
-    const expired = cards.filter((c) => c.alert.state === 'expired').length;
-    const upcoming = cards.filter((c) => c.alert.state === 'upcoming').length;
-    const left = cards.length - active - cancelled - expired - upcoming;
+    const cancelled = own.filter((c) => c.alert.state === 'cancelled').length;
+    const expired = own.filter((c) => c.alert.state === 'expired').length;
+    const upcoming = own.filter((c) => c.alert.state === 'upcoming').length;
+    const left = own.length - active - cancelled - expired - upcoming;
     const bits = [
       active
         ? `${active} ${active === 1 ? 'obowiązujący alert' : active <= 4 ? 'obowiązujące alerty' : 'obowiązujących alertów'}`
         : gap.inForce
           ? `Brak wyników dla filtra ${filterName(state.categories)}`
-          : 'Brak obowiązujących alertów',
+          : regionalActive
+            ? 'Brak obowiązujących alertów dla powiatu'
+            : 'Brak obowiązujących alertów',
       cancelled ? `${cancelled} ${cancelled === 1 ? 'odwołany' : 'odwołane'}` : '',
       expired ? `${expired} ${expired === 1 ? 'wygasły' : 'wygasłe'}` : '',
       upcoming ? `${upcoming} ${upcoming === 1 ? 'zaplanowany' : 'zaplanowane'}` : '',
       gap.total ? (active || !gap.inForce ? `filtr ukrywa ${gap.total}` : `ukryto ${hiddenText(gap)}`) : '',
       left ? `${left} już nie ${left === 1 ? 'obejmuje' : 'obejmują'} obszaru` : '',
+      regionalActive ? `${regionalActive} ${hydroWord(regionalActive)} w województwie` : '',
     ].filter(Boolean);
     const summary = cards.length || gap.total ? bits.join(' · ') : 'Brak alertów z podłączonych źródeł';
     head.innerHTML = `
@@ -622,7 +635,7 @@ function renderPanel() {
     head.innerHTML = `
       <span class="kicker">Cała Polska</span>
       <div class="panel__title-row"><h1>Wybierz powiat</h1></div>
-      <p class="panel__summary">${active} ${alertsWord(active)} ${appliesWord(active)} w ${areasCovered} ${areasCovered === 1 ? 'powiecie' : 'powiatach'}${gap.total ? ` (filtr ukrywa ${gap.total})` : ''}. Kliknij obszar na mapie lub wyszukaj nazwę.</p>`;
+      <p class="panel__summary">${active} ${alertsWord(active)} ${appliesWord(active)} w ${areasCovered} ${areasCovered === 1 ? 'powiecie' : 'powiatach'}${regionalActive ? `, ${regionalActive} ${hydroWord(regionalActive)} w województwach` : ''}${gap.total ? ` (filtr ukrywa ${gap.total})` : ''}. Kliknij obszar na mapie lub wyszukaj nazwę.</p>`;
   }
 
   const list = $('cards');
@@ -643,7 +656,7 @@ function renderPanel() {
     const note = gap.total
       ? `<div class="filter-note" role="status">Filtr ${esc(filterName(state.categories))} ukrywa ${esc(hiddenText(gap))}. ${showAll}</div>`
       : '';
-    list.innerHTML = note + cards.map((c) => cardHtml(c, s)).join('');
+    list.innerHTML = note + own.map((c) => cardHtml(c, s)).join('') + regionalHtml(regional, code, s);
   }
   list.querySelector('[data-show-all]')?.addEventListener('click', () => {
     state.categories = availableCategories();
@@ -652,6 +665,43 @@ function renderPanel() {
   if (data.unassigned.length && !code) {
     list.insertAdjacentHTML('beforeend', `<div class="empty"><strong>Bez przypisanego obszaru</strong>${data.unassigned.map((u) => esc(`${u.source}/${u.event}: „${u.area}”`)).join('<br>')}</div>`);
   }
+}
+
+function hydroWord(n: number): string {
+  return n === 1 ? 'ostrzeżenie hydrologiczne' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'ostrzeżenia hydrologiczne' : 'ostrzeżeń hydrologicznych';
+}
+
+/** Warnings issued per voivodeship and river basin, listed below the county's own. */
+function regionalHtml(cards: AreaCard[], code: string | null, s: Snapshot): string {
+  if (!cards.length) return '';
+  const voiv = code ? data.areas[code.slice(0, 2)]?.label : null;
+  const where = voiv ? `${voiv[0].toUpperCase()}${voiv.slice(1)}` : 'Województwa';
+  return `
+  <section class="regional" aria-label="Ostrzeżenia hydrologiczne dla województw">
+    <h3 class="regional__title">${esc(where)} · ostrzeżenia hydrologiczne</h3>
+    <p class="regional__note">IMGW-PIB wydaje je dla zlewni rzek, nie dla powiatów. Radarek nie ma jeszcze granic zlewni, więc nie wie, czy ostrzeżenie obejmuje ${code ? 'ten powiat' : 'dany powiat'}. Sprawdź opis zlewni. Te ostrzeżenia nie kolorują mapy.</p>
+    ${cards.map((c) => cardHtml(c, s)).join('')}
+  </section>`;
+}
+
+/** What changed in the text since the previous version, word by word. */
+function textChangeHtml(a: Alert, h: HistoryEntry): string {
+  if (!h.change?.text_changed) return '';
+  const prev = a.history.filter((x) => x.revision < h.revision && x.status !== 'withdrawn').at(-1);
+  if (!prev) return '';
+  const parts = wordDiff(prev.text, h.text)
+    .map((p) => (p.op === 'same' ? esc(p.text) : p.op === 'add' ? `<ins>${esc(p.text)}</ins>` : `<del>${esc(p.text)}</del>`))
+    .join('');
+  return `<details class="diff"><summary>Pokaż zmiany w treści</summary><p>${parts}</p><p class="diff__legend"><ins>dodane</ins> <del>usunięte</del> · porównanie słowo po słowie z wersją ${prev.revision}, bez interpretacji</p></details>`;
+}
+
+function areaListHtml(a: Alert): string {
+  return a.areas
+    .map((x) => {
+      const note = a.area_notes?.[x];
+      return note ? `${esc(nameOf(x))} <span class="area-note">(${esc(note)})</span>` : esc(nameOf(x));
+    })
+    .join(', ');
 }
 
 function cardHtml(c: AreaCard, s: Snapshot): string {
@@ -666,7 +716,7 @@ function cardHtml(c: AreaCard, s: Snapshot): string {
   const history = c.history
     .map((h) => {
       const first = h.revision === a.history[0].revision;
-      return `<li class="${h.revision === lastRev ? 'is-current' : ''}"><time datetime="${h.time}">${formatTime(h.time)}</time><span>${esc(describeRevision(h, nameOf, first))}</span></li>`;
+      return `<li class="${h.revision === lastRev ? 'is-current' : ''}"><time datetime="${h.time}">${formatTime(h.time)}</time><span>${esc(describeRevision(h, nameOf, first))}${textChangeHtml(a, h)}</span></li>`;
     })
     .join('');
   const healthLine = health.state === 'current'
@@ -684,7 +734,7 @@ function cardHtml(c: AreaCard, s: Snapshot): string {
       <h2 class="card__title">${esc(title)}</h2>
       <p class="card__text">${esc(a.text)}</p>
       <dl class="facts">
-        <dt>Obszar</dt><dd>${a.areas.map((x) => esc(nameOf(x))).join(', ')}${a.unassigned.length ? ` · bez przypisania: ${esc(a.unassigned.join(', '))}` : ''}</dd>
+        <dt>Obszar</dt><dd>${areaListHtml(a)}${a.unassigned.length ? ` · bez przypisania: ${esc(a.unassigned.join(', '))}` : ''}</dd>
         <dt>Od</dt><dd>${v.from}</dd>
         <dt>Do</dt><dd class="${v.missingEnd ? 'missing' : ''}">${v.until}</dd>
         <dt>Stopień</dt><dd>${a.level ? `${esc(a.level)} w skali wydawcy` : 'Wydawca nie podał stopnia'}${a.probability ? ` · prawdopodobieństwo ${esc(a.probability)}%` : ''}</dd>
@@ -693,7 +743,7 @@ function cardHtml(c: AreaCard, s: Snapshot): string {
         <dt>Opublikowano</dt><dd>${formatDateTime(a.issued_at)}</dd>
       </dl>
       <div class="history">
-        <h4>Zmiany${state.selected ? ' dla tego obszaru' : ''}</h4>
+        <h4>Zmiany${state.selected && !c.regional ? ' dla tego obszaru' : ''}</h4>
         <ol>${history}</ol>
       </div>
       ${healthLine}

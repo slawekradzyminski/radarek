@@ -143,8 +143,8 @@ test('review 2: a check before midnight shows its own day', async ({ page }) => 
 test.describe('phase 3: coverage and delay are visible', () => {
   test('the page states what it covers', async ({ page }) => {
     await page.goto('/');
-    await expect(page.locator('#coverage')).toContainText('tylko ostrzeżenia meteorologiczne IMGW-PIB');
-    await expect(page.locator('#coverage')).toContainText('Alert RCB i ostrzeżenia hydrologiczne nie są jeszcze podłączone');
+    await expect(page.locator('#coverage')).toContainText('ostrzeżenia hydrologiczne IMGW-PIB dla województw i zlewni rzek');
+    await expect(page.locator('#coverage')).toContainText('Komunikaty Alert RCB nie są jeszcze podłączone');
   });
 
   test('the check time comes with how long ago it was, updated while open', async ({ page }) => {
@@ -214,5 +214,60 @@ test.describe('review 3: a slow request', () => {
     await page.clock.fastForward('01:31:00');
     await expect(page.locator('#banner')).toContainText('brak aktualnych danych');
     await expect(page.locator('#health')).toContainText('1 źródło bez aktualnych danych');
+  });
+});
+
+test.describe('phase 4: IMGW hydro warnings', () => {
+  // Meteo as in imgw-view plus the hydro feed (examples/imgw-hydro): checks at
+  // 16:20 (01) and 16:30 (02), where the flood warning got new text and area.
+  test.beforeEach(async ({ page }) => {
+    await page.unroute('**/data/imgw.json');
+    await page.route('**/data/imgw.json', (route) =>
+      route.fulfill({ contentType: 'application/json', body: fixture('imgw-hydro') }),
+    );
+  });
+
+  test('a county gets its voivodeship hydro warnings apart, with the basin and a caveat', async ({ page }) => {
+    await page.goto('/?powiat=1061');
+    await expect(page.locator('.panel__summary')).toContainText('1 ostrzeżenie hydrologiczne w województwie');
+    const regional = page.getByRole('region', { name: 'Ostrzeżenia hydrologiczne dla województw' });
+    await expect(regional.locator('.regional__title')).toHaveText('Województwo łódzkie · ostrzeżenia hydrologiczne');
+    await expect(regional).toContainText('nie wie, czy ostrzeżenie obejmuje ten powiat');
+    const card = regional.locator('article');
+    await expect(card).toHaveCount(1);
+    await expect(card).toContainText('Susza hydrologiczna');
+    await expect(card).toContainText('województwo łódzkie (łódzkie, zlewnia rzeki A (fikcyjna))');
+    await expect(card).toContainText('Do odwołania');
+    await expect(card).toContainText('IMGW-PIB · ostrzeżenia hydrologiczne');
+  });
+
+  test('hydro never colours the map and the legend says so', async ({ page }) => {
+    await page.goto('/');
+    // Only the three meteo counties carry a colour; none of łódzkie's.
+    await expect(page.locator('.panel__summary')).toContainText('w 3 powiatach, 2 ostrzeżenia hydrologiczne w województwach');
+    await expect(page.locator('#legend-body')).toContainText('Ostrzeżenia hydrologiczne nie mają koloru');
+    await expect(page.locator('#legend-body .legend__row', { hasText: 'Hydro' })).toHaveCount(0);
+  });
+
+  test('a changed text shows what was added and removed, word by word', async ({ page }) => {
+    await page.goto('/?powiat=0663');
+    const card = page.locator('.regional article', { hasText: 'Wezbranie' });
+    await expect(card.locator('.card__rev')).toHaveText('wersja 2');
+    await expect(card.locator('.history')).toContainText('Dodano województwo podkarpackie; zmieniono treść');
+    // On a phone the list is in a sheet that opens first.
+    const toggle = page.locator('#sheet-toggle');
+    if ((await toggle.isVisible()) && (await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+    await card.getByText('Pokaż zmiany w treści').click();
+    const diff = card.locator('.diff p').first();
+    await expect(diff.locator('ins').first()).toContainText('dalszy');
+    await expect(diff.locator('ins').last()).toContainText('możliwe przekroczenie stanów alarmowych.');
+    await expect(diff.locator('del')).toContainText(['B.']);
+    await expect(card.locator('.diff__legend')).toContainText('porównanie słowo po słowie z wersją 1');
+  });
+
+  test('each source has its own status line', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('#sources')).toContainText('IMGW-PIB · ostrzeżenia meteorologiczne');
+    await expect(page.locator('#sources')).toContainText('IMGW-PIB · ostrzeżenia hydrologiczne');
   });
 });
