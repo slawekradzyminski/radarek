@@ -182,7 +182,8 @@ export function MapView({ ref, counties, voivodeships, coverage, regional, selec
     resize.observe(el.current!);
     m.on('dragstart', () => (framing.current.userMoved = true));
     const onWheel = () => (framing.current.userMoved = true);
-    m.getContainer().addEventListener('wheel', onWheel, { passive: true });
+    const box = m.getContainer();
+    box.addEventListener('wheel', onWheel, { passive: true });
 
     // Frame the view once layout has settled (fonts, banner, phone header).
     let cancelled = false;
@@ -198,6 +199,7 @@ export function MapView({ ref, counties, voivodeships, coverage, regional, selec
     return () => {
       cancelled = true;
       resize.disconnect();
+      box.removeEventListener('wheel', onWheel);
       m.remove();
       map.current = null;
     };

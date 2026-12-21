@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { agoText, appliesWord, alertsWord, atNow, cardsFor, formatDay, spansDays, coverage, describeRevision, filterGap, filterName, hiddenText, normalize, regionalCoverage, searchAreas, stateLabel, validityText, wordDiff } from './logic';
+import { agoText, appliesWord, alertsWord, atNow, cardsFor, formatDay, spansDays, coverage, describeRevision, filterGap, filterName, hiddenText, normalize, regionalCoverage, searchAreas, sourceHealthText, stateLabel, validityText, wordDiff } from './logic';
 import type { Alert, AreaInfo, DemoData, Snapshot, Source } from './types';
 
 // public/data/demo.json is written by the Rust importer (`npm test` runs it first).
@@ -208,6 +208,15 @@ describe('phase 4: word diff between versions', () => {
   });
   it('same text has no changes', () => {
     expect(wordDiff('a b c', 'a b c')).toEqual([{ op: 'same', text: 'a b c' }]);
+  });
+});
+
+describe('a source that never answered', () => {
+  const src: Source = { id: 'x', name: 'X', publisher: 'P', category: 'meteo', url: '', stale_after_minutes: 90 };
+  const status = (last_error: string | null) => ({ id: 'x', state: 'never' as const, last_success: null, last_check: null, alert_count: 0, last_error });
+  it('gives the reason in Polish when there is one', () => {
+    expect(sourceHealthText(status('timeout: no answer within 20 s'), src)).toBe('X: brak danych, żaden odczyt się nie udał (przekroczony czas odpowiedzi)');
+    expect(sourceHealthText(status(null), src)).toBe('X: brak danych, źródło jeszcze nie odpowiedziało');
   });
 });
 

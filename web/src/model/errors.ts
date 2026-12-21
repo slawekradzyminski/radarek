@@ -13,6 +13,13 @@ const PHRASES: Record<string, string> = {
   no_data_yet: 'pierwsze sprawdzenie jeszcze się nie odbyło',
 };
 
+/** Why the page could not start; `coded` is the backend's error for the data file. */
+export function loadErrorText(file: 'data' | 'map', coded: string | null): string {
+  if (file === 'map') return 'Nie udało się wczytać granic powiatów, więc mapa się nie pokaże. To nie oznacza braku ostrzeżeń. Odśwież stronę.';
+  if (coded?.startsWith('no_data_yet:')) return 'Nie ma jeszcze danych IMGW: pierwsze sprawdzenie jeszcze się nie odbyło. Spróbuj za kilka minut.';
+  return 'Nie udało się wczytać ostrzeżeń IMGW. To nie oznacza braku ostrzeżeń. Spróbuj za kilka minut.';
+}
+
 /** Polish text for a backend error; unknown codes get a generic phrase. */
 export function errorText(error: string): string {
   const http = /^(?:http: )?(HTTP \d{3})$/.exec(error.trim());

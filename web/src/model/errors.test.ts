@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { errorText } from './errors';
+import { errorText, loadErrorText } from './errors';
 
 describe('backend error codes become Polish on the page', () => {
   it.each([
@@ -14,6 +14,12 @@ describe('backend error codes become Polish on the page', () => {
     ['something new: detail', 'odpowiedź odrzucona'],
     ['brak odpowiedzi w 20 s', 'odpowiedź odrzucona'],
   ])('%s', (error, text) => expect(errorText(error)).toBe(text));
+
+  it('a page that cannot start says which file is missing', () => {
+    expect(loadErrorText('data', 'no_data_yet: the first IMGW check has not run yet')).toContain('pierwsze sprawdzenie jeszcze się nie odbyło');
+    expect(loadErrorText('data', null)).toContain('Nie udało się wczytać ostrzeżeń IMGW');
+    expect(loadErrorText('map', null)).toContain('granic powiatów');
+  });
 
   it('never shows the English detail', () => {
     expect(errorText('invalid_response: W1: empty text')).not.toMatch(/empty|text|W1/);

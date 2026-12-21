@@ -257,3 +257,40 @@ fn review4_state_from_phase_4_0_gets_its_basins_without_a_new_version() {
     assert_eq!((a.unchanged, a.updated.len()), (2, 0));
     assert!(s.revisions.iter().all(|r| !r.area_parts.is_empty()));
 }
+
+#[test]
+fn review41_a_rejected_response_changes_no_revision() {
+    let mut s = FeedState::default();
+    imgw_hydro::apply(&mut s, t("2026-12-21T12:00:00Z"), hydro("01-dwa-ostrzezenia.json"));
+    for r in &mut s.revisions {
+        r.area_parts.clear();
+    }
+    let before = s.revisions.clone();
+    // The other warning is fine and only lacks its parts; the bad one rejects the whole list.
+    for (published, code) in
+        [("2026-12-22 12:00:00", imgw::FUTURE_PUBLICATION), ("2026-12-01 12:00:00", imgw::STALE_RESPONSE)]
+    {
+        let mut v = json("01-dwa-ostrzezenia.json");
+        v[1]["opublikowano"] = published.into();
+        let a = imgw_hydro::apply(&mut s, t("2026-12-21T12:10:00Z"), body(&v));
+        assert!(a.rejected.as_deref().unwrap().starts_with(code), "{:?}", a.rejected);
+        assert_eq!(s.revisions, before, "{code}");
+    }
+}
+
+#[test]
+fn review41_only_the_last_day_of_9999_means_no_end() {
+    for (end, open) in [
+        ("9999-12-31 23:59:59", true),
+        ("9999-12-31 00:00:00", true),
+        ("9999-06-01 12:00:00", false),
+        ("9999-12-30 23:30:00", false),
+    ] {
+        let mut v = json("01-dwa-ostrzezenia.json");
+        v[1]["data_do"] = end.into();
+        let mut s = FeedState::default();
+        let a = imgw_hydro::apply(&mut s, t("2026-12-21T12:00:00Z"), body(&v));
+        assert_eq!(a.rejected, None);
+        assert_eq!(s.revisions[1].valid_until.is_none(), open, "{end}");
+    }
+}

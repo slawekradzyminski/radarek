@@ -9,17 +9,22 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App, type Geo } from './app/App';
 import { DATA_URL, LIVE } from './app/config';
-import { readJson } from './hooks/useLiveData';
+import { HttpError, readJson } from './hooks/useLiveData';
+import { loadErrorText } from './model/errors';
 import type { DemoData } from './types';
 
 const root = createRoot(document.getElementById('root')!);
 
+/** Which file failed: the reader needs to know if it is the warnings or the map. */
+let failed: 'data' | 'map' = 'data';
+
 async function boot() {
-  const [data, counties, voivodeships] = await Promise.all([
-    readJson(DATA_URL),
-    readJson('/geo/powiaty.geojson'),
-    readJson('/geo/wojewodztwa.geojson'),
-  ]);
+  // Started together; the data is awaited first, so its error is the one shown.
+  const geoFiles = Promise.all([readJson('/geo/powiaty.geojson'), readJson('/geo/wojewodztwa.geojson')]);
+  geoFiles.catch(() => {});
+  const data = await readJson(DATA_URL);
+  failed = 'map';
+  const [counties, voivodeships] = await geoFiles;
   const geo = { counties, voivodeships } as Geo;
   root.render(
     <StrictMode>
@@ -33,7 +38,7 @@ boot().catch((err: unknown) => {
   root.render(
     <div className="banner" id="load-error" style={{ position: 'fixed', zIndex: 4000 }}>
       {LIVE ? (
-        'Nie udało się wczytać ostrzeżeń IMGW. Jeśli strona działa od niedawna, pierwsze sprawdzenie źródła mogło się jeszcze nie odbyć. Spróbuj za kilka minut.'
+        loadErrorText(failed, err instanceof HttpError ? err.coded : null)
       ) : (
         <>
           Nie udało się wczytać danych demo ({String((err as Error).message ?? err)}). Uruchom <code>npm run data</code> w katalogu web.

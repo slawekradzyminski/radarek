@@ -14,7 +14,7 @@ use crate::feed::{text_or_number, Applied, FeedState, Fetch};
 use crate::imgw::real_comment;
 use crate::model::{EventRevision, IssuerStatus, Source};
 use crate::polish_time::parse_local;
-use chrono::{DateTime, Datelike, Utc};
+use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -91,10 +91,10 @@ pub fn event_id(w: &HydroWarning) -> Result<String, String> {
 /// IMGW writes 9999-12-31 for "until further notice"; that is the only way
 /// to say so. A missing end is an incomplete response, never "until withdrawn".
 fn end_time(text: Option<&str>) -> Result<Option<DateTime<Utc>>, String> {
-    match parse_local(text.ok_or("no data_do (end of validity)")?)? {
-        t if t.year() >= 9999 => Ok(None),
-        t => Ok(Some(t)),
-    }
+    let text = text.ok_or("no data_do (end of validity)")?;
+    let end = parse_local(text)?;
+    // The day as IMGW writes it, in Polish time: in UTC it may be the 30th.
+    Ok((!text.trim().starts_with("9999-12-31")).then_some(end))
 }
 
 pub fn to_revision(w: &HydroWarning) -> Result<EventRevision, String> {

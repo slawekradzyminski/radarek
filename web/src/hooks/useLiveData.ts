@@ -2,15 +2,27 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AGE_MS, DATA_URL, FETCH_TIMEOUT_MS, LIVE, REFETCH_MS, VISIBLE_REFETCH_MS } from '../app/config';
 import type { DemoData } from '../types';
 
+/** A file the server refused, with the backend's coded error when it sent one. */
+export class HttpError extends Error {
+  constructor(
+    message: string,
+    readonly coded: string | null,
+  ) {
+    super(message);
+  }
+}
+
 export async function readJson(url: string, init?: RequestInit): Promise<unknown> {
   const r = await fetch(url, init);
-  if (!r.ok) throw new Error(`${r.url}: HTTP ${r.status}`);
+  if (!r.ok) {
+    const body = (await r.json().catch(() => null)) as { error?: unknown } | null;
+    throw new HttpError(`${r.url}: HTTP ${r.status}`, typeof body?.error === 'string' ? body.error : null);
+  }
   return r.json();
 }
 
-/** Same data file for the page: same newest check and the same sources. */
-const sameFile = (a: DemoData, b: DemoData) =>
-  a.default_time === b.default_time && a.sources.map((s) => s.id).join() === b.sources.map((s) => s.id).join();
+/** The same file: a corrected one may keep its newest check, so compare it all. */
+const sameFile = (a: DemoData, b: DemoData) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
  * The data file and the clock the followed view is aged by. In live mode the

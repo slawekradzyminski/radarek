@@ -53,6 +53,20 @@ test('a missing data file says so instead of showing an empty map', async ({ pag
   await expect(page.locator('#load-error')).toContainText('Nie udało się wczytać ostrzeżeń IMGW');
 });
 
+test('the first check still to come and missing boundaries have their own texts', async ({ page }) => {
+  await page.unroute('**/data/imgw.json');
+  await page.route('**/data/imgw.json', (route) =>
+    route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"no_data_yet: the first IMGW check has not run yet"}' }),
+  );
+  await page.goto('/');
+  await expect(page.locator('#load-error')).toContainText('pierwsze sprawdzenie jeszcze się nie odbyło');
+  await page.unroute('**/data/imgw.json');
+  await page.route('**/data/imgw.json', (route) => route.fulfill({ contentType: 'application/json', body: view }));
+  await page.route('**/geo/powiaty.geojson', (route) => route.fulfill({ status: 500, body: '' }));
+  await page.goto('/');
+  await expect(page.locator('#load-error')).toContainText('granic powiatów');
+});
+
 test.describe('review 2: a page left open', () => {
   test('ages the frozen data by the clock: stale source, then an expired warning', async ({ page }) => {
     await page.goto('/?powiat=1263');
@@ -360,6 +374,32 @@ test.describe('phase 4: IMGW hydro warnings', () => {
     await expect(page.getByRole('button', { name: /^Hydro: 2/ })).toBeEnabled();
     await expect(page.locator('.panel__summary')).toContainText('1 ostrzeżenie hydrologiczne w województwie');
     await expect(page.getByRole('region', { name: 'Ostrzeżenia hydrologiczne dla województw' })).toBeVisible();
+  });
+
+  test('review 4.1: a filter or a moment lost with one file does not come back with the next', async ({ page }) => {
+    const both = fixture('imgw-hydro');
+    // The same file without its earlier moment and without hydro.
+    const d = JSON.parse(both);
+    d.sources = d.sources.filter((s: { id: string }) => s.id !== 'imgw-hydro');
+    d.snapshots = d.snapshots.slice(-1);
+    d.snapshots[0].sources = d.snapshots[0].sources.filter((s: { id: string }) => s.id !== 'imgw-hydro');
+    d.snapshots[0].alerts = d.snapshots[0].alerts.filter((a: { source: string }) => a.source !== 'imgw-hydro');
+    d.snapshots[0].by_area = {};
+    d.clock = d.clock.slice(-1);
+    const files = [both, JSON.stringify(d), both];
+    let calls = 0;
+    await page.unroute('**/data/imgw.json');
+    await page.route('**/data/imgw.json', (route) => route.fulfill({ contentType: 'application/json', body: files[Math.min(calls++, 2)] }));
+    await page.goto('/');
+    await page.getByRole('button', { name: /^Meteo/ }).click();
+    await page.locator('.clock button').first().click();
+    await expect(page).toHaveURL(/czas=/);
+    await page.clock.fastForward('06:00');
+    await expect(page.getByRole('button', { name: /Hydro · niepodłączone/ })).toBeDisabled();
+    await page.clock.fastForward('06:00');
+    await expect(page.getByRole('button', { name: /^Hydro: 2/ })).toBeEnabled();
+    await expect(page.getByRole('button', { name: /^Meteo/ })).toHaveAttribute('aria-pressed', 'false');
+    await expect(page).not.toHaveURL(/czas=/);
   });
 
   test('backend error codes are shown in Polish', async ({ page }) => {

@@ -144,23 +144,22 @@ impl FeedState {
     }
 
     /// State written before `area_parts` existed (phase 4.0) has none. When
-    /// the issuer lists a warning whose content is otherwise the same, the
-    /// parts are filled in on the stored revision instead of making a new
-    /// version that would claim the basins changed.
-    fn backfill_parts(&mut self, source: &str, listed: &[EventRevision]) {
-        for rev in listed.iter().filter(|r| !r.area_parts.is_empty()) {
-            let last = self
-                .revisions
-                .iter_mut()
-                .filter(|r| r.source == source && r.event == rev.event)
-                .max_by_key(|r| r.revision);
-            if let Some(last) = last {
-                let legacy = last.area_parts.is_empty() && last.status != IssuerStatus::Withdrawn;
-                if legacy && same_content(last, &EventRevision { area_parts: BTreeMap::new(), ..rev.clone() }) {
-                    last.area_parts = rev.area_parts.clone();
-                }
-            }
-        }
+    /// the issuer lists a warning whose content is otherwise the same, that is
+    /// the same version, not a change of basins. Returns the ids of such
+    /// warnings; their parts are stored only once the whole response is accepted.
+    fn missing_parts(known: &BTreeMap<&str, Known<'_>>, listed: &[EventRevision]) -> BTreeSet<String> {
+        listed
+            .iter()
+            .filter(|rev| {
+                known.get(rev.event.as_str()).is_some_and(|k| {
+                    !rev.area_parts.is_empty()
+                        && k.last.area_parts.is_empty()
+                        && k.last.status != IssuerStatus::Withdrawn
+                        && same_content(k.last, &EventRevision { area_parts: BTreeMap::new(), ..(*rev).clone() })
+                })
+            })
+            .map(|rev| rev.event.clone())
+            .collect()
     }
 
     /// Records one check of `source`. `parse` turns a response into the
@@ -196,8 +195,10 @@ impl FeedState {
             Err(e) => return self.fail(source, at, format!("{INVALID_RESPONSE}: {e}")),
         };
 
-        self.backfill_parts(source, &listed_now);
         let known = self.known(source);
+        let missing_parts = Self::missing_parts(&known, &listed_now);
+        // (event, revision) → parts to fill in, applied with the accepted response.
+        let mut fill = BTreeMap::new();
         let latest: BTreeMap<&str, &EventRevision> = known.iter().map(|(id, k)| (*id, k.last)).collect();
         let mut out = Applied::default();
         let mut add = Vec::new();
@@ -235,6 +236,10 @@ impl FeedState {
                     out.updated.push(rev.event.clone());
                     add.push(EventRevision { revision: prev.revision + 1, status: IssuerStatus::Updated, ..rev });
                 }
+                Some(prev) if missing_parts.contains(&rev.event) => {
+                    out.unchanged += 1;
+                    fill.insert((rev.event, prev.revision), rev.area_parts);
+                }
                 Some(prev) if same_content(prev, &rev) => out.unchanged += 1,
                 Some(prev) if rev.time < prev.time => {
                     // A cached or delayed copy: using it would undo a newer version.
@@ -266,6 +271,11 @@ impl FeedState {
                     observed_at: Some(at),
                     ..(*prev).clone()
                 });
+            }
+        }
+        for r in self.revisions.iter_mut().filter(|r| r.source == source) {
+            if let Some(parts) = fill.remove(&(r.event.clone(), r.revision)) {
+                r.area_parts = parts;
             }
         }
         self.revisions.extend(add);

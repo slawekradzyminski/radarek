@@ -54,6 +54,15 @@ export function App({ initial, geo }: { initial: DemoData; geo: Geo }) {
     return kept.length ? new Set(kept) : available;
   }, [pickedCategories, available]);
 
+  // A choice the new file cannot show is dropped for good, not kept in the
+  // background: it must not come back by itself with a later file.
+  const [checked, setChecked] = useState(data);
+  if (checked !== data) {
+    setChecked(data);
+    if (pickedTime && time !== pickedTime) setPickedTime(null);
+    if (pickedCategories && categories.size === available.size) setPickedCategories(null);
+  }
+
   const sourceOf = useMemo(() => {
     const byId = new Map(data.sources.map((s) => [s.id, s]));
     return (id: string) => byId.get(id)!;

@@ -256,7 +256,9 @@ export function validityText(a: Alert): { from: string; until: string; missingEn
 }
 
 export function sourceHealthText(s: SourceStatus, src: Source, now: Date = new Date()): string {
-  if (s.state === 'never') return `${src.name}: brak danych — źródło jeszcze nie odpowiedziało`;
+  if (s.state === 'never') {
+    return `${src.name}: brak danych, ${s.last_error ? `żaden odczyt się nie udał (${errorText(s.last_error)})` : 'źródło jeszcze nie odpowiedziało'}`;
+  }
   // A time alone would be read as today; after midnight it needs its day.
   const sameDay = formatDay(s.last_success!) === formatDay(now.toISOString());
   const when = sameDay ? formatTime(s.last_success!) : formatDateTime(s.last_success!);
