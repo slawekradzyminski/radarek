@@ -2,8 +2,9 @@
 
 use chrono::{DateTime, Utc};
 use radarek_importer::areas::Boundaries;
-use radarek_importer::imgw::{self, FeedState, Fetch};
+use radarek_importer::feed::{self, FeedState, Fetch};
 use radarek_importer::imgw_hydro;
+use radarek_importer::live_view;
 use radarek_importer::snapshot::{AlertState, SourceState};
 use radarek_importer::DemoData;
 use std::path::PathBuf;
@@ -23,7 +24,7 @@ fn t(s: &str) -> DateTime<Utc> {
 fn view(s: &FeedState, at: &str) -> DemoData {
     let b = Boundaries::from_geojson(&std::fs::read_to_string(root().join("web/public/geo/powiaty.geojson")).unwrap())
         .unwrap();
-    imgw::view(s, b, t(at)).unwrap()
+    live_view::view(s, b, t(at)).unwrap()
 }
 fn by_title<'a>(d: &'a DemoData, title: &str) -> &'a radarek_importer::snapshot::Alert {
     d.snapshots.last().unwrap().alerts.iter().find(|a| a.title.as_deref() == Some(title)).unwrap()
@@ -268,7 +269,7 @@ fn review41_a_rejected_response_changes_no_revision() {
     let before = s.revisions.clone();
     // The other warning is fine and only lacks its parts; the bad one rejects the whole list.
     for (published, code) in
-        [("2026-12-22 12:00:00", imgw::FUTURE_PUBLICATION), ("2026-12-01 12:00:00", imgw::STALE_RESPONSE)]
+        [("2026-12-22 12:00:00", feed::FUTURE_PUBLICATION), ("2026-12-01 12:00:00", feed::STALE_RESPONSE)]
     {
         let mut v = json("01-dwa-ostrzezenia.json");
         v[1]["opublikowano"] = published.into();

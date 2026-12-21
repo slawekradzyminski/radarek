@@ -106,7 +106,7 @@ pub fn from_parts(scenario: Scenario, boundaries: Boundaries, all: Vec<EventRevi
 
 pub fn build(loaded: Loaded) -> DemoData {
     let Loaded { scenario, boundaries, store, report } = loaded;
-    let resolver = Resolver { boundaries: &boundaries, mapping: &scenario.areas };
+    let resolver = Resolver { boundaries: &boundaries, sources: &scenario.sources, mapping: &scenario.areas };
 
     let mut areas = BTreeMap::new();
     let mut unassigned = Vec::new();

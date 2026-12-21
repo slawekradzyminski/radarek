@@ -2,19 +2,26 @@
 // state comes from Rust.
 
 import { KNOWN_CATEGORIES } from './categories';
-import type { Alert, HistoryEntry, Measurement, Snapshot, Source } from '../types';
+import type { Alert, HistoryEntry, Measurement, Scope, Snapshot, Source } from '../types';
 
 /** A county (4 digits) rather than a voivodeship (2 digits). */
 export const isCounty = (code: string) => code.length === 4;
 
 /**
- * Sources that give voivodeships and river basins, never counties (mirrors
- * VOIVODESHIP_SOURCES in importer/src/areas.rs). Their warnings are listed
- * apart and never colour the map, whatever their areas resolve to.
+ * What a source's notices are about, as Rust says (`Scope` in model.rs). A
+ * file written before that field, such as a restored earlier version, has only
+ * the category.
  */
-export const REGIONAL_SOURCES: ReadonlySet<string> = new Set(['imgw-hydro']);
+export function scopeOf(s: Pick<Source, 'scope' | 'category'> | undefined): Scope {
+  return s?.scope ?? (s?.category === 'hydro' ? 'voivodeship' : s?.category === 'air' ? 'station' : 'county');
+}
 
-export const isRegionalAlert = (a: Pick<Alert, 'source'>) => REGIONAL_SOURCES.has(a.source);
+/**
+ * From a source of voivodeships and river basins, never counties. Listed
+ * apart and never colours the map, whatever its areas resolve to.
+ */
+export const isRegionalAlert = (a: Pick<Alert, 'source'>, sources: Source[]) =>
+  scopeOf(sources.find((s) => s.id === a.source)) === 'voivodeship';
 
 /**
  * A measurement at one station (GIOŚ). It is listed apart and marked at the
@@ -56,7 +63,7 @@ export function cardsFor(
         const alert = byKey.get(aa.key);
         if (!alert) return [];
         const history = alert.history.filter((h) => aa.revisions.includes(h.revision));
-        const isRegional = regional || isRegionalAlert(alert);
+        const isRegional = regional || isRegionalAlert(alert, sources);
         return [{ alert, coversNow: aa.covers_now, history, ...(isRegional ? { regional: true } : {}), ...(isStationAlert(alert) ? { station: true } : {}) }];
       });
     cards = [...forArea(teryt, false), ...(isCounty(teryt) ? forArea(teryt.slice(0, 2), true) : [])];
@@ -65,7 +72,7 @@ export function cardsFor(
       alert,
       coversNow: alert.state === 'active',
       history: alert.history,
-      ...(isRegionalAlert(alert) ? { regional: true } : {}),
+      ...(isRegionalAlert(alert, sources) ? { regional: true } : {}),
       ...(isStationAlert(alert) ? { station: true } : {}),
     }));
   }
@@ -99,7 +106,7 @@ export function coverage(
     const now = list
       .filter((aa) => aa.covers_now)
       .map((aa) => byKey.get(aa.key)!)
-      .filter((a) => !isRegionalAlert(a) && !isStationAlert(a))
+      .filter((a) => !isRegionalAlert(a, sources) && !isStationAlert(a))
       .filter((a) => categories.has(sources.find((s) => s.id === a.source)?.category ?? ''));
     if (!now.length) continue;
     const cats = [...new Set(now.map((a) => sources.find((s) => s.id === a.source)!.category))].sort(
@@ -122,7 +129,7 @@ export function regionalCoverage(snap: Snapshot, sources: Source[], categories: 
     const now = list
       .filter((aa) => aa.covers_now)
       .map((aa) => byKey.get(aa.key)!)
-      .filter((a) => isRegionalAlert(a) && categories.has(sources.find((s) => s.id === a.source)?.category ?? ''));
+      .filter((a) => isRegionalAlert(a, sources) && categories.has(sources.find((s) => s.id === a.source)?.category ?? ''));
     if (!now.length) continue;
     const stale = now.every((a) => snap.sources.find((s) => s.id === a.source)?.state !== 'current');
     out.set(code, { count: now.length, stale });

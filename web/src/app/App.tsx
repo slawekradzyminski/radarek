@@ -15,7 +15,7 @@ import { useMediaQuery } from '../hooks/useMediaQuery';
 import { atNow } from '../model/ageing';
 import { coverage as coverageOf, regionalCoverage, stationPins } from '../model/alerts';
 import { panelModel, tooltipLines } from '../model/panel';
-import type { AreaInfo, DemoData } from '../types';
+import type { AreaInfo, DemoData, Source } from '../types';
 import { DEMO, LIVE, PHONE_QUERY } from './config';
 import { readUrl, shareUrl, writeUrl } from './url';
 
@@ -72,7 +72,10 @@ export function App({ initial, geo }: { initial: DemoData; geo: Geo }) {
 
   const sourceOf = useMemo(() => {
     const byId = new Map(data.sources.map((s) => [s.id, s]));
-    return (id: string) => byId.get(id)!;
+    // The data file lists every source it mentions. Should one be missing, its
+    // id is shown instead of a blank page.
+    return (id: string): Source =>
+      byId.get(id) ?? { id, name: id, publisher: id, category: '', url: '', stale_after_minutes: 90 };
   }, [data]);
   const nameOf = (code: string) => areaByCode.get(code)?.label ?? data.areas[code]?.label ?? code;
 
@@ -199,7 +202,7 @@ export function App({ initial, geo }: { initial: DemoData; geo: Geo }) {
               onSelect={(code) => select(code, false)}
             />
             <Legend sources={data.sources} phone={phone} />
-            <Clock clock={data.clock} time={time} snap={snap} health={health} onPick={(t) => setPickedTime(t === data.default_time ? null : t)} />
+            <Clock clock={data.clock} time={time} snap={snap} sources={data.sources} health={health} onPick={(t) => setPickedTime(t === data.default_time ? null : t)} />
           </div>
         </main>
         <Panel

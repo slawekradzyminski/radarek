@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { data, at, all, name } from './demoData';
-import { cardsFor, coverage, filterGap, regionalCoverage } from './alerts';
+import { cardsFor, coverage, filterGap, regionalCoverage, scopeOf } from './alerts';
 import { filterName } from './categories';
 import { describeRevision, hiddenText, validityText } from './wording';
 import type { Alert, Snapshot, Source } from '../types';
@@ -34,7 +34,7 @@ describe('cards for a county', () => {
 
   it('says plainly when the issuer gave no end time', () => {
     const meteo = at('10:30').alerts.find((a) => a.key === 'demo/test-1')!;
-    expect(validityText(meteo)).toMatchObject({ until: 'Wydawca nie podał terminu końca', missingEnd: true });
+    expect(validityText(meteo, data.sources[0])).toMatchObject({ until: 'Wydawca nie podał terminu końca', missingEnd: true });
   });
 });
 
@@ -101,7 +101,12 @@ describe('phase 4: voivodeship-wide hydro warnings', () => {
     expect(regionalCoverage(snap, [meteo, hydro], new Set(['meteo'])).size).toBe(0);
   });
   it('"until withdrawn" for hydro without an end', () => {
-    expect(validityText(alert('h', 'imgw-hydro', ['10'])).until).toBe('Do odwołania');
-    expect(validityText(alert('m', 'imgw-meteo', ['1061'])).missingEnd).toBe(true);
+    expect(validityText(alert('h', 'imgw-hydro', ['10']), hydro).until).toBe('Do odwołania');
+    expect(validityText(alert('m', 'imgw-meteo', ['1061']), meteo).missingEnd).toBe(true);
   });
+});
+
+it('the scope comes from the source; a file from before that field falls back to the category', () => {
+  expect(scopeOf({ scope: 'voivodeship', category: 'meteo' })).toBe('voivodeship');
+  expect(['meteo', 'hydro', 'air', 'rcb'].map((category) => scopeOf({ category }))).toEqual(['county', 'voivodeship', 'station', 'county']);
 });

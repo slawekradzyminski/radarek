@@ -2,17 +2,18 @@ import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { LIVE } from '../app/config';
 import { isStationAlert } from '../model/alerts';
 import { airWord, alertsWord, appliesWord, formatDay, formatShortDay, formatTime, plural, spansDays } from '../model/format';
-import type { Snapshot } from '../types';
+import type { Snapshot, Source } from '../types';
 
 interface Props {
   clock: string[];
   time: string;
   snap: Snapshot;
+  sources: Source[];
   health: ReactNode;
   onPick: (time: string) => void;
 }
 
-export function Clock({ clock, time, snap, health, onPick }: Props) {
+export function Clock({ clock, time, snap, sources, health, onPick }: Props) {
   const root = useRef<HTMLDivElement>(null);
   // On phones the banner sits above the clock, whose height depends on its texts.
   useLayoutEffect(() => {
@@ -49,7 +50,7 @@ export function Clock({ clock, time, snap, health, onPick }: Props) {
   return (
     <div className="clock" id="clock" ref={root} role="group" aria-label={LIVE ? 'Sprawdzenia źródeł' : 'Zegar demonstracyjny'}>
       <div className="clock__label">
-        <strong>{LIVE ? snap.sources.some((s) => !s.id.startsWith('imgw')) ? 'Sprawdzenia źródeł' : 'Sprawdzenia IMGW' : 'Zegar demo'}</strong>{' '}
+        <strong>{LIVE ? new Set(sources.map((s) => s.publisher)).size > 1 ? 'Sprawdzenia źródeł' : 'Sprawdzenia IMGW' : 'Zegar demo'}</strong>{' '}
         {/* The day of the moment shown, not of the newest check. */}
         <span className="long" id="clock-day-long">{`${formatDay(time)}, czas polski`}</span>
         {/* Phones: day and month only, so the check time and delay fit beside it. */}

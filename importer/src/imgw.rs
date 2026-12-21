@@ -1,7 +1,6 @@
 //! Adapter for IMGW-PIB meteorological warnings
-//! (`https://danepubliczne.imgw.pl/api/data/warningsmeteo`), and the state,
-//! versioning and page file shared with the hydrological adapter
-//! ([`crate::imgw_hydro`]).
+//! (`https://danepubliczne.imgw.pl/api/data/warningsmeteo`). State and versions
+//! are in [`crate::feed`], the page's file in [`crate::live_view`].
 //!
 //! The feed lists the warnings in force with an `id`, TERYT county codes and
 //! Polish local times, but no revision number. The adapter keeps its own state:
@@ -10,21 +9,12 @@
 //! parse, or goes back in time is recorded as a failed check and changes
 //! nothing else, so the last valid view stays.
 
-use crate::feed::text_or_number;
-use crate::model::{EventRevision, IssuerStatus, Source};
+use crate::feed::{text_or_number, Applied, FeedState, Fetch};
+use crate::model::{EventRevision, IssuerStatus, Scope, Source};
+use crate::polish_time::parse_local;
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
-
-// The shared pieces keep their old paths (`imgw::FeedState`, `imgw::view`, …).
-#[cfg(feature = "net")]
-pub use crate::feed::fetch;
-pub use crate::feed::{
-    Applied, FeedState, Fetch, CLOCK_WENT_BACK, FUTURE_PUBLICATION, HTTP, INVALID_RESPONSE, NETWORK, RETENTION_HOURS,
-    STALE_RESPONSE, TIMEOUT,
-};
-pub use crate::live_view::{view, view_keeping, view_scenario};
-pub use crate::polish_time::{parse_local, warsaw_to_utc};
 
 pub const SOURCE_ID: &str = "imgw-meteo";
 pub const FEED_URL: &str = "https://danepubliczne.imgw.pl/api/data/warningsmeteo";
@@ -37,6 +27,7 @@ pub fn source() -> Source {
         category: "meteo".into(),
         url: "https://meteo.imgw.pl/".into(),
         stale_after_minutes: 90,
+        scope: Scope::County,
         counties: vec![],
     }
 }

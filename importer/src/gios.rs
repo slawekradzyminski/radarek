@@ -14,7 +14,7 @@
 //! [`FeedState::apply_source`], exactly as for IMGW.
 
 use crate::feed::{text_or_number, Applied, FeedState, Fetch};
-use crate::model::{EventRevision, IssuerStatus, Measurement, Source};
+use crate::model::{EventRevision, IssuerStatus, Measurement, Scope, Source};
 use chrono::{DateTime, Duration, Utc};
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -39,6 +39,7 @@ pub fn source() -> Source {
         url: "https://powietrze.gios.gov.pl/pjp/warnings".into(),
         // Read twice an hour at most (GIOŚ terms), so this is two missed reads.
         stale_after_minutes: 90,
+        scope: Scope::Station,
         counties: stations().values().map(|s| s.teryt.clone()).collect::<BTreeSet<_>>().into_iter().collect(),
     }
 }

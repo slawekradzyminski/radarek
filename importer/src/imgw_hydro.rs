@@ -12,7 +12,7 @@
 
 use crate::feed::{text_or_number, Applied, FeedState, Fetch};
 use crate::imgw::real_comment;
-use crate::model::{EventRevision, IssuerStatus, Source};
+use crate::model::{EventRevision, IssuerStatus, Scope, Source};
 use crate::polish_time::parse_local;
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
@@ -29,6 +29,7 @@ pub fn source() -> Source {
         category: "hydro".into(),
         url: "https://hydro.imgw.pl/".into(),
         stale_after_minutes: 90,
+        scope: Scope::Voivodeship,
         counties: vec![],
     }
 }

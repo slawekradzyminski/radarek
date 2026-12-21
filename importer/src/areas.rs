@@ -1,5 +1,6 @@
 //! County boundaries (PRG) and deterministic resolution of area identifiers.
 
+use crate::model::{Scope, Source};
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap};
 
@@ -113,13 +114,10 @@ pub const VOIVODESHIPS: [(&str, &str); 16] = [
 /// Resolves the identifiers a source uses to TERYT codes.
 pub struct Resolver<'a> {
     pub boundaries: &'a Boundaries,
+    pub sources: &'a [Source],
     /// source id → (source label → TERYT)
     pub mapping: &'a BTreeMap<String, BTreeMap<String, String>>,
 }
-
-/// Sources whose areas are voivodeships only. Their names never resolve to a
-/// county, even one with the same name or code: a county would be coloured.
-pub const VOIVODESHIP_SOURCES: [&str; 1] = [crate::imgw_hydro::SOURCE_ID];
 
 /// A voivodeship name as PRG writes it ("łódzkie"), case ignored → its code.
 pub fn voivodeship_code(name: &str) -> Option<&'static str> {
@@ -132,7 +130,7 @@ impl Resolver<'_> {
     /// an exact unambiguous PRG name. Anything else stays unassigned. For a
     /// voivodeship source, only the name of one of the 16 voivodeships.
     pub fn resolve(&self, source: &str, raw: &str) -> Option<String> {
-        if VOIVODESHIP_SOURCES.contains(&source) {
+        if self.sources.iter().any(|s| s.id == source && s.scope == Scope::Voivodeship) {
             return voivodeship_code(raw).map(str::to_owned);
         }
         if let Some(code) = self.mapping.get(source).and_then(|m| m.get(raw)) {

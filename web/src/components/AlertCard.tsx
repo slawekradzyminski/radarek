@@ -92,7 +92,7 @@ function History({ card, ctx }: { card: AreaCard; ctx: CardContext }) {
               {formatTime(at)}
             </time>
             <span>
-              {describeRevision(h, ctx.nameOf, h.revision === a.history[0].revision, isOpenEnded(a))}
+              {describeRevision(h, ctx.nameOf, h.revision === a.history[0].revision, isOpenEnded(ctx.sourceOf(a.source)))}
               {seen && <span className="history__seen"> (godzina naszego odczytu)</span>}
               <TextDiffSlot alert={a} entry={h} />
             </span>
@@ -107,7 +107,7 @@ export function AlertCard({ card, ctx }: { card: AreaCard; ctx: CardContext }) {
   const a = card.alert;
   const src = ctx.sourceOf(a.source);
   const health = ctx.snap.sources.find((x) => x.id === a.source);
-  const v = validityText(a);
+  const v = validityText(a, src);
   const stateText = a.state === 'active' && !card.coversNow && !card.station ? 'Nie obejmuje już obszaru' : stateLabel(a);
   const title = a.title ?? `Komunikat ${a.event}`;
 

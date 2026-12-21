@@ -233,7 +233,7 @@ fn area_name_fixtures_resolve_only_when_unambiguous() {
     let text = fs::read_to_string(root().join("web/public/geo/powiaty.geojson")).unwrap();
     let b = Boundaries::from_geojson(&text).unwrap();
     let mapping = BTreeMap::new();
-    let r = Resolver { boundaries: &b, mapping: &mapping };
+    let r = Resolver { boundaries: &b, sources: &[], mapping: &mapping };
     let fx: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(root().join("examples/demo/area-names.json")).unwrap()).unwrap();
     for case in fx["cases"].as_array().unwrap() {

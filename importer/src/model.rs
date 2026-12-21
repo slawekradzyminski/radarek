@@ -89,6 +89,20 @@ pub struct Measurement {
     pub hours: Option<u32>,
 }
 
+/// What a source's notices are about. The page lists and maps them by this,
+/// not by the source's name.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Scope {
+    #[default]
+    County,
+    /// Whole voivodeships (IMGW hydro). Never resolved to a county, even one
+    /// with the same name or code: a county would be coloured.
+    Voivodeship,
+    /// Measurements at stations (GIOŚ); nothing is said about the county.
+    Station,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Source {
@@ -100,6 +114,8 @@ pub struct Source {
     pub url: String,
     /// After this many minutes without a successful check, data is not current.
     pub stale_after_minutes: i64,
+    #[serde(default)]
+    pub scope: Scope,
     /// Counties where the source measures at all (GIOŚ stations). Empty: not
     /// limited to places, so no notice in a county means what it says.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

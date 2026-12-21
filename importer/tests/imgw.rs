@@ -2,10 +2,11 @@
 
 use chrono::{DateTime, NaiveDateTime, Utc};
 use radarek_importer::areas::Boundaries;
-use radarek_importer::imgw::{self, FeedState, Fetch};
+use radarek_importer::feed::{self, FeedState, Fetch};
 use radarek_importer::model::IssuerStatus;
 use radarek_importer::snapshot::{AlertState, SourceState};
 use radarek_importer::DemoData;
+use radarek_importer::{live_view, polish_time};
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::net::TcpListener;
@@ -31,7 +32,7 @@ fn t(s: &str) -> DateTime<Utc> {
 }
 
 fn view(state: &FeedState, at: &str) -> DemoData {
-    imgw::view(state, boundaries(), t(at)).unwrap()
+    live_view::view(state, boundaries(), t(at)).unwrap()
 }
 
 /// (key, revision, state) of every alert at the last moment of the view.
@@ -47,17 +48,17 @@ fn local(s: &str) -> NaiveDateTime {
 #[test]
 fn feed_times_are_polish_local_time() {
     // Live sample 21.12.2026: id Sk20261221103802859 (10:38 UTC), opublikowano 11:38.
-    assert_eq!(imgw::parse_local("2026-12-21 11:38:00").unwrap(), t("2026-12-21T10:38:00Z"));
-    assert_eq!(imgw::parse_local("2026-07-01 12:00:00").unwrap(), t("2026-07-01T10:00:00Z"));
-    assert_eq!(imgw::parse_local("2026-12-21 11:38").unwrap(), t("2026-12-21T10:38:00Z"));
+    assert_eq!(polish_time::parse_local("2026-12-21 11:38:00").unwrap(), t("2026-12-21T10:38:00Z"));
+    assert_eq!(polish_time::parse_local("2026-07-01 12:00:00").unwrap(), t("2026-07-01T10:00:00Z"));
+    assert_eq!(polish_time::parse_local("2026-12-21 11:38").unwrap(), t("2026-12-21T10:38:00Z"));
     // Clocks change on the last Sundays of March and October.
-    assert_eq!(imgw::warsaw_to_utc(local("2026-03-29 01:59:00")).unwrap(), t("2026-03-29T00:59:00Z"));
-    assert_eq!(imgw::warsaw_to_utc(local("2026-03-29 03:00:00")).unwrap(), t("2026-03-29T01:00:00Z"));
-    assert!(imgw::warsaw_to_utc(local("2026-03-29 02:30:00")).is_err(), "skipped hour");
+    assert_eq!(polish_time::warsaw_to_utc(local("2026-03-29 01:59:00")).unwrap(), t("2026-03-29T00:59:00Z"));
+    assert_eq!(polish_time::warsaw_to_utc(local("2026-03-29 03:00:00")).unwrap(), t("2026-03-29T01:00:00Z"));
+    assert!(polish_time::warsaw_to_utc(local("2026-03-29 02:30:00")).is_err(), "skipped hour");
     // The repeated October hour reads as summer time.
-    assert_eq!(imgw::warsaw_to_utc(local("2026-10-25 02:30:00")).unwrap(), t("2026-10-25T00:30:00Z"));
-    assert_eq!(imgw::warsaw_to_utc(local("2026-10-25 03:00:00")).unwrap(), t("2026-10-25T02:00:00Z"));
-    assert!(imgw::parse_local("21.12.2026 11:38").is_err());
+    assert_eq!(polish_time::warsaw_to_utc(local("2026-10-25 02:30:00")).unwrap(), t("2026-10-25T00:30:00Z"));
+    assert_eq!(polish_time::warsaw_to_utc(local("2026-10-25 03:00:00")).unwrap(), t("2026-10-25T02:00:00Z"));
+    assert!(polish_time::parse_local("21.12.2026 11:38").is_err());
 }
 
 #[test]
@@ -332,21 +333,21 @@ fn serve(reply: Option<&'static str>) -> String {
 #[test]
 fn fetch_reports_http_errors_and_timeouts() {
     let url = serve(Some("HTTP/1.1 500 Internal Server Error\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"));
-    assert!(matches!(imgw::fetch(&url, 5), Fetch::Failed(e) if e == "http: HTTP 500"));
+    assert!(matches!(feed::fetch(&url, 5), Fetch::Failed(e) if e == "http: HTTP 500"));
 
     let url = serve(None);
     let started = std::time::Instant::now();
-    assert!(matches!(imgw::fetch(&url, 1), Fetch::Failed(e) if e.starts_with("timeout:")));
+    assert!(matches!(feed::fetch(&url, 1), Fetch::Failed(e) if e.starts_with("timeout:")));
     assert!(started.elapsed() < std::time::Duration::from_secs(4));
 
     let url = serve(Some(
         "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n[]",
     ));
-    assert!(matches!(imgw::fetch(&url, 5), Fetch::Body(b) if b == "[]"));
+    assert!(matches!(feed::fetch(&url, 5), Fetch::Body(b) if b == "[]"));
 
     // Review 2: a partial response is not the full list, even with a valid body.
     let url = serve(Some("HTTP/1.1 206 Partial Content\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n[]"));
-    assert!(matches!(imgw::fetch(&url, 5), Fetch::Failed(e) if e == "http: HTTP 206"));
+    assert!(matches!(feed::fetch(&url, 5), Fetch::Failed(e) if e == "http: HTTP 206"));
 }
 
 #[test]
@@ -371,7 +372,7 @@ fn prune_keeps_what_the_page_needs() {
 }
 
 /// Review 2: the sequence 01 → 02 → 03 → (01 or 02) at 15:00–15:30 UTC.
-fn review_sequence(last: &str) -> (FeedState, Vec<imgw::Applied>) {
+fn review_sequence(last: &str) -> (FeedState, Vec<feed::Applied>) {
     let mut s = FeedState::default();
     let mut applied = Vec::new();
     for (at, file) in [
@@ -449,7 +450,7 @@ fn later_checks_do_not_rewrite_earlier_moments() {
 fn cycle(s: &mut FeedState, previous: &mut Option<serde_json::Value>, at: &str, fetch: Fetch) {
     s.apply(t(at), fetch);
     s.prune(t(at));
-    *previous = Some(imgw::view_keeping(s, boundaries(), t(at), previous.as_ref()).unwrap());
+    *previous = Some(live_view::view_keeping(s, boundaries(), t(at), previous.as_ref()).unwrap());
 }
 
 fn moment<'a>(view: &'a serde_json::Value, at: &str) -> &'a serde_json::Value {

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type PointerEvent, type ReactNode } from 'react';
 import { LIVE } from '../app/config';
+import { scopeOf } from '../model/alerts';
 import { filterName } from '../model/categories';
 import { airWord, hydroWord } from '../model/format';
 import { areaKindLabel } from '../model/search';
@@ -148,7 +149,7 @@ function CardList({ data, snap, model, area, categories, ctx, onShowAll, onShowC
   // Sources of the shown kinds without current data: an empty list is then not "no alerts".
   const unread = snap.sources.filter((x) => x.state !== 'current' && categories.has(ctx.sourceOf(x.id).category));
   // No station in the county: no notice then says nothing about its air.
-  const measured = data.sources.find((s) => s.category === 'air')?.counties;
+  const measured = data.sources.find((s) => scopeOf(s) === 'station')?.counties;
   const unmeasured = !!area && !!measured && !measured.includes(area.teryt);
   const onlyAir = categories.size === 1 && categories.has('air');
   const airUnread = unread.some((x) => ctx.sourceOf(x.id).category === 'air');

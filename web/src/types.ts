@@ -4,6 +4,8 @@ export type IssuerStatus = 'active' | 'updated' | 'cancelled' | 'withdrawn';
 export type AlertState = 'active' | 'cancelled' | 'expired' | 'upcoming' | 'withdrawn';
 export type SourceState = 'never' | 'current' | 'stale';
 
+export type Scope = 'county' | 'voivodeship' | 'station';
+
 export interface Source {
   id: string;
   name: string;
@@ -11,6 +13,8 @@ export interface Source {
   category: string;
   url: string;
   stale_after_minutes: number;
+  /** What its notices are about; missing in files from before 22 December 2026, see `scopeOf`. */
+  scope?: Scope;
   /** Counties where the source measures at all; missing: not limited to places. */
   counties?: string[];
 }

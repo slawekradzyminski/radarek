@@ -90,7 +90,7 @@ npm --prefix web run build
 npm --prefix web run test:e2e
 ```
 
-Testy Rust sprawdzają przebieg zegara, historię widoczną z obszaru B, ponowny import bez duplikatów, konflikt rewizji, nieaktualne źródło, uszkodzony JSON (poprzedni plik wynikowy zostaje) i dopasowanie nazw z [`examples/demo/area-names.json`](examples/demo/area-names.json). Testy strony sprawdzają wyszukiwarkę, karty dla powiatu i filtry. Testy E2E (Playwright, Chromium 1254) uruchamiają build produkcyjny w widoku 1440 × 900 i 390 × 844: przebieg zegara, komunikat o alertach ukrytych przez filtr, synchronizację wyszukiwarki z wyborem oraz otwieranie panelu na telefonie kliknięciem, dotykiem, przeciągnięciem i klawiaturą.
+Testy Rust sprawdzają przebieg zegara, historię widoczną z obszaru B, ponowny import bez duplikatów, konflikt rewizji, nieaktualne źródło, uszkodzony JSON (poprzedni plik wynikowy zostaje) i dopasowanie nazw z [`examples/demo/area-names.json`](examples/demo/area-names.json). Testy strony sprawdzają wyszukiwarkę, karty dla powiatu i filtry. Zasady stanu alertu i źródła są w Rust i na stronie, więc obie strony sprawdzają te same przypadki z [`examples/zasady/stan.json`](examples/zasady/stan.json). Testy E2E (Playwright, Chromium 1254) uruchamiają build produkcyjny w widoku 1440 × 900 i 390 × 844: przebieg zegara, komunikat o alertach ukrytych przez filtr, synchronizację wyszukiwarki z wyborem oraz otwieranie panelu na telefonie kliknięciem, dotykiem, przeciągnięciem i klawiaturą.
 
 ### Granice powiatów
 

@@ -1,7 +1,7 @@
 // What the page says about an alert, its versions and its source.
 
 import { errorText } from './errors';
-import { isCounty, isRegionalAlert, type FilterGap } from './alerts';
+import { isCounty, scopeOf, type FilterGap } from './alerts';
 import { CATEGORY_SHORT } from './categories';
 import { airWord, alertsWord, formatDateTime, formatDay, formatTime, isMidnight, plural } from './format';
 import type { Alert, Change, FieldChange, HistoryEntry, Measurement, Source, SourceStatus } from '../types';
@@ -86,11 +86,11 @@ export function describeRevision(h: HistoryEntry, names: (code: string) => strin
 }
 
 /** IMGW hydro writes 9999-12-31 for a warning in force until withdrawn: no end is then an answer. */
-export const isOpenEnded = (a: Pick<Alert, 'source'>) => isRegionalAlert(a);
+export const isOpenEnded = (src: Source) => scopeOf(src) === 'voivodeship';
 
-export function validityText(a: Alert): { from: string; until: string; missingEnd: boolean } {
+export function validityText(a: Alert, src: Source): { from: string; until: string; missingEnd: boolean } {
   const from = formatDateTime(a.valid_from ?? a.history[0]?.time ?? a.issued_at);
-  if (!a.valid_until && isOpenEnded(a)) return { from, until: 'Do odwołania', missingEnd: false };
+  if (!a.valid_until && isOpenEnded(src)) return { from, until: 'Do odwołania', missingEnd: false };
   if (!a.valid_until) return { from, until: 'Wydawca nie podał terminu końca', missingEnd: true };
   return { from, until: formatDateTime(a.valid_until), missingEnd: false };
 }
