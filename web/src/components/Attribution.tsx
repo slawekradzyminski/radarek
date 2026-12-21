@@ -10,7 +10,7 @@ export function Attribution({ sources }: { sources: Source[] }) {
       <p className="coverage" id="coverage">
         <strong>Zakres:</strong> ostrzeżenia meteorologiczne IMGW-PIB dla powiatów i miast na prawach powiatu
         {hydro
-          ? ' oraz ostrzeżenia hydrologiczne IMGW-PIB dla województw i zlewni rzek (jako lista po wybraniu powiatu lub filtra „Hydro”, bez koloru na mapie). Komunikaty Alert RCB nie są jeszcze podłączone.'
+          ? ' oraz ostrzeżenia hydrologiczne IMGW-PIB dla województw i zlewni rzek (na mapie zaznaczone całe województwo, bez wskazania powiatów). Komunikaty Alert RCB nie są jeszcze podłączone.'
           : '. Ostrzeżenia hydrologiczne i komunikaty Alert RCB nie są jeszcze podłączone.'}
       </p>
       <p>Źródłem pochodzenia danych jest Instytut Meteorologii i Gospodarki Wodnej – Państwowy Instytut Badawczy.</p>
@@ -30,7 +30,7 @@ export function Attribution({ sources }: { sources: Source[] }) {
           {hydro && (
             <li>
               Ostrzeżenia hydrologiczne IMGW podaje dla województw i zlewni rzek. Nazwę województwa łączymy z jednym z 16 województw PRG, a inną nazwę
-              zostawiamy bez przypisania. Nie przypisujemy ich do powiatów i nie kolorujemy nimi mapy. Termin „9999-12-31” pokazujemy jako „Do
+              zostawiamy bez przypisania. Na mapie zaznaczamy całe województwo z liczbą ostrzeżeń. Nie przypisujemy ich do powiatów. Termin „9999-12-31” pokazujemy jako „Do
               odwołania”.
             </li>
           )}

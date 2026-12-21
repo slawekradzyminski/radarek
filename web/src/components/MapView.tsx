@@ -1,6 +1,6 @@
 import L from 'leaflet';
 import { useEffect, useImperativeHandle, useRef, type Ref } from 'react';
-import { BASE_FILL, BASE_STROKE, COLORS, LIVE, POLAND_BOUNDS, PROCESSING_DOC } from '../app/config';
+import { BASE_FILL, BASE_STROKE, COLORS, LIVE, POLAND_BOUNDS, PROCESSING_DOC, REGIONAL_FILL } from '../app/config';
 import type { AreaInfo } from '../types';
 
 export interface CoverageInfo {
@@ -17,8 +17,10 @@ export interface MapHandle {
 interface Props {
   ref?: Ref<MapHandle>;
   counties: GeoJSON.FeatureCollection<GeoJSON.Geometry, AreaInfo>;
-  voivodeships: GeoJSON.FeatureCollection;
+  voivodeships: GeoJSON.FeatureCollection<GeoJSON.Geometry, { woj: string }>;
   coverage: Map<string, CoverageInfo>;
+  /** Voivodeships with regional (hydro) warnings, by two-digit code. */
+  regional: Map<string, { count: number; stale: boolean }>;
   selected: string | null;
   phone: boolean;
   /** Tooltip lines for a county; called when the tooltip opens. */
@@ -39,34 +41,35 @@ function fillFor(info: CoverageInfo | undefined): string {
  * The county map. Leaflet owns its DOM; React passes in what to show and the
  * effects below apply it. Layers are built once per boundary file.
  */
-export function MapView({ ref, counties, voivodeships, coverage, selected, phone, tooltip, onSelect }: Props) {
+export function MapView({ ref, counties, voivodeships, coverage, regional, selected, phone, tooltip, onSelect }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const layers = useRef(new Map<string, L.Path>());
+  const regions = useRef(new Map<string, L.Polygon>());
   const pins = useRef<L.LayerGroup | null>(null);
-  const hovered = useRef<string | null>(null);
+  // The hover outline is its own layer. Raising the hovered path instead would
+  // move it in the DOM under the pointer, and the browser may then drop the click.
+  const outline = useRef<L.Polygon | null>(null);
   // Latest props for Leaflet callbacks, which are bound once.
-  const latest = useRef({ coverage, selected, phone, tooltip, onSelect });
-  latest.current = { coverage, selected, phone, tooltip, onSelect };
+  const latest = useRef({ coverage, regional, selected, phone, tooltip, onSelect });
+  latest.current = { coverage, regional, selected, phone, tooltip, onSelect };
   // Until the person moves the map, a resize keeps the intended framing.
   const framing = useRef({ ready: false, userMoved: false });
 
   const styleArea = (code: string) => {
     const layer = layers.current.get(code);
     if (!layer) return;
-    const { coverage: cov, selected: sel } = latest.current;
+    const { coverage: cov, regional: reg, selected: sel } = latest.current;
     const info = cov.get(code);
     const isSel = sel === code;
-    const hot = hovered.current === code;
     const cat = info?.categories[0];
     layer.setStyle({
-      fillColor: fillFor(info),
+      fillColor: !info && reg.has(code.slice(0, 2)) ? REGIONAL_FILL : fillFor(info),
       fillOpacity: 1,
-      color: isSel ? '#0F172A' : hot ? '#334155' : info && cat ? COLORS[cat].stroke : BASE_STROKE,
-      weight: isSel ? 3 : hot ? 2 : info ? 1.1 : 0.7,
+      color: isSel ? '#0F172A' : info && cat ? COLORS[cat].stroke : BASE_STROKE,
+      weight: isSel ? 3 : info ? 1.1 : 0.7,
       dashArray: info?.staleOnly && !isSel ? '4 3' : undefined,
     });
-    if (isSel || hot) layer.bringToFront();
   };
 
   const fitPoland = () => {
@@ -135,17 +138,24 @@ export function MapView({ ref, counties, voivodeships, coverage, selected, phone
           { sticky: true, direction: 'top', offset: [0, -8], className: 'area-tip', opacity: 1 },
         );
         path.on('mouseover', () => {
-          hovered.current = a.teryt;
-          styleArea(a.teryt);
+          outline.current?.remove();
+          if (latest.current.selected === a.teryt) return;
+          const shape = (path as L.Polygon).getLatLngs() as L.LatLngExpression[][];
+          outline.current = L.polygon(shape, { interactive: false, fill: false, color: '#334155', weight: 2, className: 'area-hover' }).addTo(m);
         });
         path.on('mouseout', () => {
-          hovered.current = null;
-          styleArea(a.teryt);
+          outline.current?.remove();
+          outline.current = null;
         });
         path.on('click', () => latest.current.onSelect(a.teryt));
       },
     }).addTo(m);
-    L.geoJSON(voivodeships, { interactive: false, style: () => ({ color: '#7B8A9C', weight: 1.4, fill: false }) }).addTo(m);
+    regions.current.clear();
+    L.geoJSON(voivodeships, {
+      interactive: false,
+      style: () => ({ color: '#7B8A9C', weight: 1.4, fill: false }),
+      onEachFeature: (f, layer) => regions.current.set((f.properties as { woj: string }).woj, layer as L.Polygon),
+    }).addTo(m);
 
     const labels = L.layerGroup();
     for (const f of counties.features) {
@@ -199,7 +209,13 @@ export function MapView({ ref, counties, voivodeships, coverage, selected, phone
     for (const code of layers.current.keys()) styleArea(code);
     // Selected and covered areas on top so their outlines are not hidden.
     for (const code of coverage.keys()) layers.current.get(code)?.bringToFront();
-    if (selected) layers.current.get(selected)?.bringToFront();
+    // Voivodeship borders over the counties, the marked (hydro) ones last.
+    for (const marked of [false, true])
+      for (const [code, layer] of regions.current) if (regional.has(code) === marked) layer.bringToFront();
+    if (selected) {
+      layers.current.get(selected)?.bringToFront();
+      outline.current?.remove();
+    }
     const group = pins.current;
     if (!group) return;
     group.clearLayers();
@@ -215,8 +231,20 @@ export function MapView({ ref, counties, voivodeships, coverage, selected, phone
       });
       L.marker([a.ly, a.lx], { icon, interactive: false, keyboard: false }).addTo(group);
     }
+    for (const [code, layer] of regions.current) {
+      const info = regional.get(code);
+      layer.setStyle(info ? { color: COLORS.hydro.stroke, weight: 1.8, dashArray: info.stale ? '4 3' : undefined } : { color: '#7B8A9C', weight: 1.4, dashArray: undefined });
+      if (!info) continue;
+      const icon = L.divIcon({
+        className: '',
+        html: `<span class="region-pin${info.stale ? ' region-pin--stale' : ''}" data-woj="${esc(code)}" aria-hidden="true">${info.count}</span>`,
+        iconSize: [28, 24],
+        iconAnchor: [14, 12],
+      });
+      L.marker(layer.getCenter(), { icon, interactive: false, keyboard: false, zIndexOffset: 1000 }).addTo(group);
+    }
     // styleArea reads the latest props through `latest`.
-  }, [coverage, selected, counties]);
+  }, [coverage, regional, selected, counties, voivodeships]);
 
   // The phone layout changes the paddings: frame Poland again.
   const firstPhone = useRef(true);

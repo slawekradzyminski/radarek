@@ -26,6 +26,8 @@ export const COLORS: Record<string, { fill: string; stroke: string }> = {
   rcb: { fill: '#C4B5FD', stroke: '#5B21B6' },
   hydro: { fill: '#7DD3FC', stroke: '#075985' },
 };
+/** Counties of a voivodeship with hydro warnings: paler than a county's own alert. */
+export const REGIONAL_FILL = '#DDF1FD';
 export const BASE_FILL = '#FFFFFF';
 export const BASE_STROKE = '#C3CDD8';
 export const POLAND_BOUNDS = L.latLngBounds([49.0, 14.1], [54.85, 24.15]);

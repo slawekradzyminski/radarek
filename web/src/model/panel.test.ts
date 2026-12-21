@@ -32,6 +32,21 @@ describe('panel model', () => {
       '2 ostrzeżenia hydrologiczne w województwach (filtr ukrywa 1). Kliknij obszar na mapie lub wyszukaj nazwę.',
     );
   });
+  it('hydro shown, own meteo hidden: neither text claims "no results"', () => {
+    const both: Snapshot = { ...snap, by_area: { ...snap.by_area, '1001': [{ key: 'm', covers_now: true, revisions: [1] }] } };
+    const only = new Set(['hydro']);
+    expect(panelModel(both, [meteo, hydro], '1001', only).summary).toBe('1 ostrzeżenie hydrologiczne w województwie · ukryto 1 alert meteo');
+    expect(tooltipLines(both, [meteo, hydro], '1001', only)).toEqual([
+      '1 ostrzeżenie hydrologiczne w województwie (lista w panelu)',
+      'Filtr ukrywa 1 alert meteo',
+    ]);
+  });
+  it('a county with only the hydro filter knows how much hydro the country has', () => {
+    const only = new Set(['hydro']);
+    expect(panelModel(snap, [meteo, hydro], '0264', only)).toMatchObject({ regionalActive: 0, countryHydro: 2 });
+    expect(panelModel(snap, [meteo, hydro], '1001', only)).toMatchObject({ regionalActive: 1, countryHydro: 2 });
+    expect(panelModel(snap, [meteo, hydro], '0264', all).countryHydro).toBe(0);
+  });
   it('the tooltip of a county with only hydro does not say "no alerts" alone', () => {
     expect(tooltipLines(snap, [meteo, hydro], '1001', all)).toEqual([
       'Brak alertów dla powiatu w podłączonych źródłach',

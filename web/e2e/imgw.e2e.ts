@@ -242,12 +242,19 @@ test.describe('phase 4: IMGW hydro warnings', () => {
     await expect(card).toContainText('IMGW-PIB · ostrzeżenia hydrologiczne');
   });
 
-  test('hydro never colours the map and the legend says so', async ({ page }) => {
+  test('hydro marks whole voivodeships with a count, apart from county alerts', async ({ page }) => {
     await page.goto('/');
-    // Only the three meteo counties carry a colour; none of łódzkie's.
     await expect(page.locator('.panel__summary')).toContainText('w 3 powiatach, 2 ostrzeżenia hydrologiczne w województwach');
-    await expect(page.locator('#legend-body')).toContainText('Ostrzeżenia hydrologiczne nie mają koloru');
-    await expect(page.locator('#legend-body .legend__row', { hasText: 'Hydro' })).toHaveCount(0);
+    await expect(page.locator('#legend-body')).toContainText('nie musi obejmować każdego powiatu');
+    // lubelskie, podkarpackie, łódzkie, opolskie; a county there gets the pale tint, not an alert colour.
+    await expect(page.locator('.map-frame .leaflet-marker-pane .region-pin')).toHaveCount(4);
+    await expect(page.locator('.region-pin[data-woj="10"]')).toHaveText('1');
+    await expect(page.locator('path.area-1001')).toHaveAttribute('fill', '#DDF1FD');
+    await expect(page.locator('path.area-0201')).toHaveAttribute('fill', '#FFFFFF');
+    // The Meteo filter takes hydro off the map.
+    await page.getByRole('button', { name: /^Meteo/ }).click();
+    await expect(page.locator('.region-pin[data-woj]')).toHaveCount(0);
+    await expect(page.locator('path.area-1001')).toHaveAttribute('fill', '#FFFFFF');
   });
 
   test('a changed text shows what was added and removed, word by word', async ({ page }) => {
@@ -284,6 +291,43 @@ test.describe('phase 4: IMGW hydro warnings', () => {
     await expect(regional.getByRole('group', { name: 'Województwa łódzkie i opolskie' }).locator('article')).toContainText('Susza');
     // On a phone the list is a sheet: the filter opens it.
     if (isMobile) await expect(page.locator('#panel')).toHaveClass(/is-open/);
+  });
+
+  test('the Hydro filter with a county that has none leads to the country list', async ({ page, isMobile }) => {
+    await page.goto('/?powiat=0264');
+    const chip = page.getByRole('button', { name: /^Hydro: 2/ });
+    // Fully on screen without scrolling the row, also on a phone.
+    await expect(chip).toBeInViewport({ ratio: 1 });
+    await chip.click();
+    if (isMobile) await expect(page.locator('#panel')).toHaveClass(/is-open/);
+    await expect(page.locator('#cards')).toContainText('W tym województwie nie ma ostrzeżeń hydrologicznych');
+    await page.getByRole('button', { name: 'Cała Polska: 2 ostrzeżenia hydrologiczne' }).click();
+    await expect(page.locator('.regional__title')).toHaveText('Ostrzeżenia hydrologiczne · 2');
+    await expect(page.locator('.regional__title')).toBeInViewport();
+    await expect(page).not.toHaveURL(/powiat/);
+  });
+
+  test('review 4.1: from Meteo, one click on Hydro shows only hydro', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: /^Meteo/ }).click();
+    await page.getByRole('button', { name: /^Hydro/ }).click({ force: true });
+    await expect(page.getByRole('button', { name: /^Hydro/ })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('button', { name: /^Meteo/ })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  test('review 4.1: Hydro with a county shows its list; another county starts at the top', async ({ page, isMobile }) => {
+    await page.goto('/?powiat=1001');
+    await page.getByRole('button', { name: /^Hydro/ }).click();
+    await expect(page.locator('.regional__title')).toBeInViewport();
+    if (isMobile) return void (await expect(page.locator('#sheet-toggle')).toHaveAttribute('aria-expanded', 'true'));
+    await page.locator('#clear').click();
+    await expect(page.locator('.regional__title')).toHaveText('Ostrzeżenia hydrologiczne · 2');
+    const scroll = page.locator('#panel-scroll');
+    await scroll.evaluate((el) => (el.scrollTop = el.scrollHeight));
+    expect(await scroll.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    await page.locator('path.area-1001').click();
+    await expect(page).toHaveURL(/powiat=1001/);
+    expect(await scroll.evaluate((el) => el.scrollTop)).toBe(0);
   });
 
   test('review 4: the tooltip agrees with the panel for a county with only hydro', async ({ page, isMobile }) => {

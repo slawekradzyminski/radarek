@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { COLORS } from '../app/config';
+import { COLORS, REGIONAL_FILL } from '../app/config';
 import { CATEGORY_LABEL } from '../logic';
 import type { Source } from '../types';
 
@@ -9,7 +9,7 @@ export function Legend({ sources, phone }: { sources: Source[]; phone: boolean }
   useEffect(() => {
     if (ref.current) ref.current.open = !phone;
   }, [phone]);
-  // Hydro is listed per voivodeship in the panel and has no colour on the map.
+  // Hydro marks whole voivodeships, not counties, so it has its own row.
   const hydro = sources.some((s) => s.category === 'hydro');
   const coloured = [...new Set(sources.map((s) => s.category))].filter((c) => c !== 'hydro');
   return (
@@ -33,9 +33,17 @@ export function Legend({ sources, phone }: { sources: Source[]; phone: boolean }
         <div className="legend__row">
           <span className="count-pin legend__pin">2</span>Liczba obowiązujących alertów
         </div>
+        {hydro && (
+          <div className="legend__row">
+            <span className="region-pin legend__pin" style={{ background: REGIONAL_FILL, color: COLORS.hydro.stroke, borderColor: COLORS.hydro.stroke }}>
+              2
+            </span>
+            Hydro: ostrzeżenia w województwie
+          </div>
+        )}
         <p className="legend__note">
           Kolor oznacza rodzaj, nie stopień. Stopnie podajemy w skali wydawcy.
-          {hydro && ' Ostrzeżenia hydrologiczne nie mają koloru: są na liście po wybraniu powiatu lub filtra „Hydro”.'}
+          {hydro && ' Hydro dotyczy zlewni rzek, więc nie musi obejmować każdego powiatu w zaznaczonym województwie.'}
         </p>
       </div>
     </details>

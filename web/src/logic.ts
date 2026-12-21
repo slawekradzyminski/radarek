@@ -156,6 +156,26 @@ export function coverage(
   return out;
 }
 
+/**
+ * Regional alerts (hydro) in force, per voivodeship. The map marks the
+ * voivodeship as a whole; it says nothing about any one county in it.
+ */
+export function regionalCoverage(snap: Snapshot, sources: Source[], categories: Set<string>): Map<string, { count: number; stale: boolean }> {
+  const out = new Map<string, { count: number; stale: boolean }>();
+  const byKey = new Map(snap.alerts.map((a) => [a.key, a]));
+  for (const [code, list] of Object.entries(snap.by_area)) {
+    if (isCounty(code)) continue;
+    const now = list
+      .filter((aa) => aa.covers_now)
+      .map((aa) => byKey.get(aa.key)!)
+      .filter((a) => isRegionalAlert(a) && categories.has(sources.find((s) => s.id === a.source)?.category ?? ''));
+    if (!now.length) continue;
+    const stale = now.every((a) => snap.sources.find((s) => s.id === a.source)?.state !== 'current');
+    out.set(code, { count: now.length, stale });
+  }
+  return out;
+}
+
 export function formatTime(iso: string): string {
   return new Intl.DateTimeFormat('pl-PL', { timeZone: TZ, hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
 }

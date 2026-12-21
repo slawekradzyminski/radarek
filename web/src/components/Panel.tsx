@@ -1,7 +1,7 @@
-import { useRef, type PointerEvent, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, type PointerEvent, type ReactNode } from 'react';
 import { LIVE } from '../app/config';
 import { areaKindLabel, filterName, hiddenText, sourceHealthText } from '../logic';
-import type { PanelModel } from '../model/panel';
+import { hydroWord, type PanelModel } from '../model/panel';
 import type { AreaInfo, DemoData, Snapshot } from '../types';
 import { AlertCard, type CardContext } from './AlertCard';
 import { Attribution } from './Attribution';
@@ -21,6 +21,7 @@ interface Props {
   onClear: () => void;
   onCopyLink: () => void;
   onShowAll: () => void;
+  onShowCountryHydro: () => void;
 }
 
 /** Peek height of the closed sheet on phones, in px. */
@@ -104,7 +105,7 @@ function PanelHead({ model, area, onClear, onCopyLink }: Pick<Props, 'model' | '
   );
 }
 
-function CardList({ data, snap, model, area, categories, ctx, onShowAll }: Props) {
+function CardList({ data, snap, model, area, categories, ctx, onShowAll, onShowCountryHydro }: Props) {
   const showAll = (
     <button className="btn" type="button" data-show-all onClick={onShowAll}>
       Pokaż wszystkie rodzaje
@@ -160,6 +161,15 @@ function CardList({ data, snap, model, area, categories, ctx, onShowAll }: Props
   return (
     <div id="cards" className="cards">
       {body}
+      {/* The Hydro filter counts the whole country; a county shows only its voivodeship. */}
+      {model.countryHydro > model.regionalActive && (
+        <div className="filter-note">
+          {model.regionalActive ? 'To ostrzeżenia tylko dla tego województwa.' : 'W tym województwie nie ma ostrzeżeń hydrologicznych.'}
+          <button className="btn" type="button" id="country-hydro" onClick={onShowCountryHydro}>
+            Cała Polska: {model.countryHydro} {hydroWord(model.countryHydro)}
+          </button>
+        </div>
+      )}
       {data.unassigned.length > 0 && !area && (
         <div className="empty">
           <strong>Bez przypisanego obszaru</strong>
@@ -176,6 +186,12 @@ export function Panel(props: Props) {
   const { snap, ctx, phone, open, setOpen } = props;
   const panel = useRef<HTMLElement>(null);
   const drag = useSheetDrag(panel, open, setOpen, phone);
+  // Another area is another list: start at its top. A refresh keeps the place.
+  const scroll = useRef<HTMLDivElement>(null);
+  const areaCode = props.area?.teryt;
+  useLayoutEffect(() => {
+    scroll.current!.scrollTop = 0;
+  }, [areaCode]);
   return (
     <aside className={`panel${open ? ' is-open' : ''}`} id="panel" aria-label="Alerty dla wybranego obszaru" tabIndex={-1} ref={panel}>
       <button
@@ -201,7 +217,7 @@ export function Panel(props: Props) {
       >
         <PanelHead {...props} />
       </div>
-      <div className="panel__scroll" id="panel-scroll">
+      <div className="panel__scroll" id="panel-scroll" ref={scroll}>
         <CardList {...props} />
         <p className="disclaimer">
           Radarek pokazuje opublikowane ostrzeżenia i nie zastępuje komunikatów służb. Brak danych nie oznacza braku zagrożeń.

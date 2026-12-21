@@ -47,7 +47,7 @@ export function RegionalSection({
   const note = (
     <p className="regional__note">
       IMGW-PIB wydaje je dla zlewni rzek, nie dla powiatów. Radarek nie ma jeszcze granic zlewni, więc nie wie, czy ostrzeżenie
-      obejmuje {county ? 'ten powiat' : 'dany powiat'}. Sprawdź opis zlewni. Te ostrzeżenia nie kolorują mapy.
+      obejmuje {county ? 'ten powiat' : 'dany powiat'}. Sprawdź opis zlewni. Na mapie zaznaczone jest całe województwo.
     </p>
   );
   if (county) {

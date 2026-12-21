@@ -11,7 +11,7 @@ import { Search } from '../components/Search';
 import { useToast } from '../components/Toast';
 import { useLiveData } from '../hooks/useLiveData';
 import { useMediaQuery } from '../hooks/useMediaQuery';
-import { atNow, coverage as coverageOf } from '../logic';
+import { atNow, coverage as coverageOf, regionalCoverage } from '../logic';
 import { panelModel, tooltipLines } from '../model/panel';
 import type { AreaInfo, DemoData } from '../types';
 import { DEMO, LIVE, PHONE_QUERY } from './config';
@@ -19,7 +19,7 @@ import { readUrl, shareUrl, writeUrl } from './url';
 
 export interface Geo {
   counties: GeoJSON.FeatureCollection<GeoJSON.Geometry, AreaInfo>;
-  voivodeships: GeoJSON.FeatureCollection;
+  voivodeships: GeoJSON.FeatureCollection<GeoJSON.Geometry, { woj: string }>;
 }
 
 /** Categories offered by the sources in the file. */
@@ -68,6 +68,7 @@ export function App({ initial, geo }: { initial: DemoData; geo: Geo }) {
   }, [data, time, following, now]);
   const healthNow = following ? now : new Date(time);
   const cov = useMemo(() => coverageOf(snap, data.sources, categories), [snap, data, categories]);
+  const regionalCov = useMemo(() => regionalCoverage(snap, data.sources, categories), [snap, data, categories]);
   const model = useMemo(() => panelModel(snap, data.sources, selected, categories), [snap, data, selected, categories]);
 
   useEffect(() => writeUrl(selected, time, data.default_time), [selected, time, data.default_time]);
@@ -99,10 +100,17 @@ export function App({ initial, geo }: { initial: DemoData; geo: Geo }) {
   const onFilter = (next: Set<string>, picked: string) => {
     setPickedCategories(next.size === available.size ? null : next);
     // Hydro has no colour on the map: its list is the way in, so show it.
-    if (picked === 'hydro' && next.has('hydro') && !selected) {
-      if (phone) setSheetOpen(true);
-      requestAnimationFrame(() => document.getElementById('regional')?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
-    }
+    if (picked === 'hydro' && next.has('hydro')) revealHydro();
+  };
+
+  const revealHydro = () => {
+    if (phone) setSheetOpen(true);
+    requestAnimationFrame(() => document.getElementById('regional')?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+  };
+
+  const showCountryHydro = () => {
+    select(null, false);
+    revealHydro();
   };
 
   const copyLink = async () => {
@@ -160,6 +168,7 @@ export function App({ initial, geo }: { initial: DemoData; geo: Geo }) {
               counties={geo.counties}
               voivodeships={geo.voivodeships}
               coverage={cov}
+              regional={regionalCov}
               selected={selected}
               phone={phone}
               tooltip={(code) => tooltipLines(snap, data.sources, code, categories)}
@@ -182,6 +191,7 @@ export function App({ initial, geo }: { initial: DemoData; geo: Geo }) {
           onClear={() => select(null, false)}
           onCopyLink={copyLink}
           onShowAll={() => setPickedCategories(null)}
+          onShowCountryHydro={showCountryHydro}
         />
       </div>
       {toast}

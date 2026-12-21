@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { agoText, appliesWord, alertsWord, atNow, cardsFor, formatDay, spansDays, coverage, describeRevision, filterGap, filterName, hiddenText, normalize, searchAreas, stateLabel, validityText, wordDiff } from './logic';
+import { agoText, appliesWord, alertsWord, atNow, cardsFor, formatDay, spansDays, coverage, describeRevision, filterGap, filterName, hiddenText, normalize, regionalCoverage, searchAreas, stateLabel, validityText, wordDiff } from './logic';
 import type { Alert, AreaInfo, DemoData, Snapshot, Source } from './types';
 
 // public/data/demo.json is written by the Rust importer (`npm test` runs it first).
@@ -236,6 +236,10 @@ describe('phase 4: voivodeship-wide hydro warnings', () => {
     const cards = cardsFor(snap, [meteo, hydro], '1061', all);
     expect(cards.map((c) => [c.alert.key, !!c.regional])).toEqual([['m', false], ['h', true]]);
     expect(cardsFor(snap, [meteo, hydro], '1209', all).map((c) => c.alert.key)).toEqual([]);
+  });
+  it('marks the voivodeship on the map, only while its kind is shown', () => {
+    expect([...regionalCoverage(snap, [meteo, hydro], all)].map(([c, i]) => [c, i.count])).toEqual([['10', 1]]);
+    expect(regionalCoverage(snap, [meteo, hydro], new Set(['meteo'])).size).toBe(0);
   });
   it('"until withdrawn" for hydro without an end', () => {
     expect(validityText(alert('h', 'imgw-hydro', ['10'])).until).toBe('Do odwołania');

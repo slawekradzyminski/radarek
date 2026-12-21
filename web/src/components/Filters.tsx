@@ -10,14 +10,10 @@ interface Props {
   onChange: (next: Set<string>, picked: string) => void;
 }
 
-/** Next filter after a click: from "all" → only this kind; the last one off → all again. */
+/** Next filter after a click: only this kind; a click on the active one → all again. */
 export function toggleCategory(categories: Set<string>, available: Set<string>, cat: string): Set<string> {
-  if (categories.has(cat) && categories.size === 1) return new Set(available);
-  if (categories.size === available.size) return new Set([cat]);
-  const next = new Set(categories);
-  if (next.has(cat)) next.delete(cat);
-  else next.add(cat);
-  return next;
+  const active = categories.has(cat) && categories.size === 1 && available.size > 1;
+  return active ? new Set(available) : new Set([cat]);
 }
 
 export function Filters({ snap, sourceOf, available, categories, onChange }: Props) {
@@ -25,7 +21,8 @@ export function Filters({ snap, sourceOf, available, categories, onChange }: Pro
   return (
     <div className="filters" role="group" aria-label="Rodzaj ostrzeżenia" id="filters">
       <span className="visually-hidden">Rodzaj ostrzeżenia:</span>
-      {KNOWN_CATEGORIES.map((cat) => {
+      {/* Connected kinds first: on a phone the row scrolls and its end is cut off. */}
+      {[...KNOWN_CATEGORIES].sort((a, b) => Number(available.has(b)) - Number(available.has(a))).map((cat) => {
         if (!available.has(cat)) {
           return (
             <button key={cat} type="button" className="chip" data-cat={cat} disabled title="To źródło nie jest jeszcze podłączone">

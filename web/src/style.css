@@ -363,3 +363,12 @@ a { color: var(--focus); }
 .regional__group { display: flex; flex-direction: column; gap: 10px; }
 .regional__group-title { margin: 6px 0 0; font-size: 15px; font-weight: 600; color: var(--ink); display: flex; align-items: center; gap: 8px; }
 .regional__count { font-size: 12px; font-weight: 600; color: var(--hydro-ink); background: var(--hydro-band); border-radius: 999px; padding: 1px 8px; }
+
+/* Hydro count for a whole voivodeship: square, so it never reads as a county pin. */
+.region-pin {
+  display: grid; place-items: center; width: 28px; height: 24px; border-radius: 6px;
+  background: #075985; color: #fff; font: 700 13px/1 'Inter Variable', Inter, sans-serif;
+  border: 2px solid #fff; box-shadow: 0 2px 6px rgba(15, 23, 42, .35); pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+.region-pin--stale { background: #fff; color: #075985; border: 2px dashed #075985; }
