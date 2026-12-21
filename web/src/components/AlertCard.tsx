@@ -117,7 +117,8 @@ export function AlertCard({ card, ctx }: { card: AreaCard; ctx: CardContext }) {
           <dd>{formatDateTime(a.issued_at)}</dd>
         </dl>
         {a.measurement && text}
-        <div className="history">
+        {/* One version of a measurement has no changes to tell. */}
+        {!(a.measurement && card.history.length === 1) && <div className="history">
           <h4>Zmiany{ctx.countySelected && !card.regional ? ' dla tego obszaru' : ''}</h4>
           <ol>
             {card.history.map((h) => (
@@ -130,7 +131,7 @@ export function AlertCard({ card, ctx }: { card: AreaCard; ctx: CardContext }) {
               </li>
             ))}
           </ol>
-        </div>
+        </div>}
         {health && health.state === 'current' ? (
           <p className="card__health">
             <span className="dot" />

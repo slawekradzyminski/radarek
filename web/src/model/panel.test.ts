@@ -94,8 +94,14 @@ describe('phase 5: a measurement at a station is not an alert for the county', (
     const o3: Alert = { ...measured, key: 'b', measurement: { ...measured.measurement!, pollutant: 'O3' } };
     const old: Alert = { ...measured, key: 'c', state: 'expired', measurement: { ...measured.measurement!, station_id: 8 } };
     const s: Snapshot = { ...withAir, alerts: [measured, o3, old] };
-    expect(stationPins(s, sources, kinds)).toEqual([{ id: 7, lat: 51.7, lon: 19.4, label: 'O3, PM10', stale: true }]);
+    expect(stationPins(s, sources, kinds)).toEqual([{ id: 7, lat: 51.7, lon: 19.4, label: 'O3, PM10', stale: true, alarm: false }]);
     expect(stationPins(s, sources, new Set(['meteo']))).toEqual([]);
+  });
+  it('the alert level is marked and listed first', () => {
+    const alarm: Alert = { ...measured, key: 'z', measurement: { ...measured.measurement!, station_id: 9, threshold: 'Poziom alarmowy', value: 60 } };
+    const s: Snapshot = { ...withAir, alerts: [measured, alarm], by_area: {} };
+    expect(panelModel(s, sources, null, kinds).stations.map((c) => c.alert.key)).toEqual(['z', 'a']);
+    expect(stationPins(s, sources, kinds).map((p) => p.alarm)).toEqual([false, true]);
   });
   it('never says a past measurement is in force', () => {
     expect(stateLabel(measured)).toBe('Najnowsze powiadomienie');

@@ -202,6 +202,7 @@ export function App({ initial, geo }: { initial: DemoData; geo: Geo }) {
           onClear={() => select(null, false)}
           onCopyLink={copyLink}
           onShowAll={() => setPickedCategories(null)}
+          onSelect={(code) => select(code, true)}
           onShowCountry={showCountry}
         />
       </div>

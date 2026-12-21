@@ -391,3 +391,18 @@ a { color: var(--focus); }
 .station-pin--stale { background: #fff; color: #115e59; border: 2px dashed #115e59; }
 .legend__station { display: grid; place-items: center; width: 18px; flex: none; }
 .legend__station .station-pin { transform: none; }
+/* Alert level: larger, with a dark ring, so it differs by shape and not only by colour. */
+.station-pin--alarm { background: #9f1239; outline: 2px solid #4c0519; }
+.map--far .station-pin--alarm, .station-pin--dot.station-pin--alarm { width: 18px; height: 18px; }
+.station-pin--alarm.station-pin--stale { background: #fff; color: #9f1239; border-color: #9f1239; }
+.station-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line-2); border-radius: var(--radius); overflow: hidden; }
+.station-list li + li { border-top: 1px solid var(--line-2); }
+.station-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; width: 100%; min-height: 44px; padding: 9px 12px;
+  border: 0; background: #fff; color: var(--ink); font: inherit; font-size: 14px; line-height: 1.35; text-align: left; cursor: pointer;
+}
+.station-row:hover { background: #f8fafc; }
+.station-row strong { font-weight: 600; }
+.station-row small { color: var(--ink-2); font-size: 12px; }
+.station-row > :nth-child(even) { text-align: right; white-space: nowrap; }
+.station-row .is-alarm { color: #9f1239; font-weight: 700; }

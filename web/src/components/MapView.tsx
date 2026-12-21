@@ -259,7 +259,7 @@ export function MapView({ ref, counties, voivodeships, coverage, regional, stati
     for (const s of stations) {
       const icon = L.divIcon({
         className: '',
-        html: `<span class="station-pin${s.stale ? ' station-pin--stale' : ''}" data-station="${s.id}" aria-hidden="true"><span>${esc(s.label)}</span></span>`,
+        html: `<span class="station-pin${s.alarm ? ' station-pin--alarm' : ''}${s.stale ? ' station-pin--stale' : ''}" data-station="${s.id}" aria-hidden="true"><span>${esc(s.label)}</span></span>`,
         iconSize: [0, 0],
       });
       L.marker([s.lat, s.lon], { icon, interactive: false, keyboard: false, zIndexOffset: 1200 }).addTo(group);

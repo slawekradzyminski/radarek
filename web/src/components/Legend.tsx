@@ -47,11 +47,19 @@ export function Legend({ sources, phone }: { sources: Source[]; phone: boolean }
             <span className="legend__station">
               <span className="station-pin station-pin--dot" />
             </span>
-            Stacja z przekroczeniem (GIOŚ)
+            Stacja GIOŚ: poziom informowania
+          </div>
+        )}
+        {air && (
+          <div className="legend__row">
+            <span className="legend__station">
+              <span className="station-pin station-pin--dot station-pin--alarm" />
+            </span>
+            Stacja GIOŚ: poziom alarmowy
           </div>
         )}
         <p className="legend__note">
-          Kolor oznacza rodzaj, nie stopień. Stopnie podajemy w skali wydawcy.
+          Kolor powiatu oznacza rodzaj, nie stopień. Stopnie podajemy w skali wydawcy.
           {hydro && ' Hydro dotyczy zlewni rzek, więc nie musi obejmować każdego powiatu w zaznaczonym województwie.'}
         </p>
       </div>

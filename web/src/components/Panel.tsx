@@ -22,6 +22,7 @@ interface Props {
   onClear: () => void;
   onCopyLink: () => void;
   onShowAll: () => void;
+  onSelect: (code: string) => void;
   onShowCountry: (category: 'hydro' | 'air') => void;
 }
 
@@ -106,7 +107,7 @@ function PanelHead({ model, area, onClear, onCopyLink }: Pick<Props, 'model' | '
   );
 }
 
-function CardList({ data, snap, model, area, categories, ctx, onShowAll, onShowCountry }: Props) {
+function CardList({ data, snap, model, area, categories, ctx, onShowAll, onShowCountry, onSelect }: Props) {
   const showAll = (
     <button className="btn" type="button" data-show-all onClick={onShowAll}>
       Pokaż wszystkie rodzaje
@@ -150,7 +151,7 @@ function CardList({ data, snap, model, area, categories, ctx, onShowAll, onShowC
         {model.own.map((c) => (
           <AlertCard key={c.alert.key} card={c} ctx={ctx} />
         ))}
-        <StationSection cards={model.stations} county={!!area} ctx={ctx} />
+        <StationSection cards={model.stations} county={!!area} ctx={ctx} onSelect={onSelect} />
         <RegionalSection
           cards={model.regional}
           county={area?.teryt ?? null}

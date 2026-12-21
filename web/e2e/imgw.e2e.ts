@@ -455,11 +455,18 @@ test.describe('phase 5: GIOŚ air quality notices', () => {
     await page.locator('[data-cat="air"]').click();
     if (isMobile) await expect(page.locator('#panel')).toHaveClass(/is-open/);
     await page.locator('#country-air').click();
-    await expect(page.locator('#air article')).toHaveCount(2);
+    // The alert level first; a row opens the station's county with the full card.
+    const rows = page.locator('#air .station-row');
+    await expect(rows).toHaveCount(2);
+    await expect(rows.first()).toContainText('poziom alarmowy');
+    await expect(page.locator('.station-pin--alarm[data-station]')).toHaveCount(1);
     await expect(page.locator('.count-pin:not(.legend__pin)')).toHaveCount(0);
     await expect(page.locator('#attribution-gios')).toContainText('Źródło danych: GIOŚ - EKOINFONET');
     await expect(page.locator('.leaflet-control-attribution')).toContainText('GIOŚ - EKOINFONET');
     await expect(page.locator('.demo-badge')).toHaveText('Dane IMGW-PIB i GIOŚ');
+    await rows.first().click();
+    await expect(page.locator('.panel h1')).toHaveText('powiat kłodzki');
+    await expect(page.locator('#air article')).toHaveCount(1);
   });
 
   test('a notice stops being the newest by the clock of an open page', async ({ page }) => {

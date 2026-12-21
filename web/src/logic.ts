@@ -138,6 +138,9 @@ export function cardsFor(
         Number(!!x.regional) - Number(!!y.regional) ||
         Number(!!x.station) - Number(!!y.station) ||
         Number(y.coversNow) - Number(x.coversNow) ||
+        // Among measurements the alert level comes first, then the higher value.
+        Number(isAlarmLevel(y.alert.measurement)) - Number(isAlarmLevel(x.alert.measurement)) ||
+        (y.alert.measurement?.value ?? 0) - (x.alert.measurement?.value ?? 0) ||
         y.alert.issued_at.localeCompare(x.alert.issued_at),
     );
 }
@@ -195,7 +198,12 @@ export interface StationPin {
   /** Exceeded pollutants, e.g. "PM10" or "PM10, O3". */
   label: string;
   stale: boolean;
+  /** At least one of its current notices is about the alert level. */
+  alarm: boolean;
 }
+
+/** The alert level is the higher of the two GIOŚ levels; the word is the issuer's. */
+export const isAlarmLevel = (m: Pick<Measurement, 'threshold'> | undefined) => /alarmow/i.test(m?.threshold ?? '');
 
 /** Stations with a current notice, one pin each. */
 export function stationPins(snap: Snapshot, sources: Source[], categories: Set<string>): StationPin[] {
@@ -205,7 +213,8 @@ export function stationPins(snap: Snapshot, sources: Source[], categories: Set<s
     if (!m || m.lat === null || m.lon === null || a.state !== 'active') continue;
     if (!categories.has(sources.find((s) => s.id === a.source)?.category ?? '')) continue;
     const stale = snap.sources.find((s) => s.id === a.source)?.state !== 'current';
-    const pin = out.get(m.station_id) ?? { id: m.station_id, lat: m.lat, lon: m.lon, label: '', stale, codes: new Set<string>() };
+    const pin = out.get(m.station_id) ?? { id: m.station_id, lat: m.lat, lon: m.lon, label: '', stale, alarm: false, codes: new Set<string>() };
+    pin.alarm ||= isAlarmLevel(m);
     pin.codes.add(m.pollutant);
     out.set(m.station_id, pin);
   }
