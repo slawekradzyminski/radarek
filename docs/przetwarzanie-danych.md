@@ -4,6 +4,10 @@
 
 Radarek pokazuje na [radarek.pl](https://radarek.pl) ostrzeżenia meteorologiczne opublikowane przez IMGW-PIB w [publicznym API](https://danepubliczne.imgw.pl/api/data/warningsmeteo). Serwis nie zastępuje komunikatów IMGW-PIB ani służb. Brak ostrzeżenia na mapie nie oznacza braku zagrożenia.
 
+## Zakres
+
+Radarek pokazuje obecnie tylko ostrzeżenia meteorologiczne IMGW-PIB dla powiatów i miast na prawach powiatu. Komunikaty Alert RCB i ostrzeżenia hydrologiczne nie są jeszcze podłączone. Strona mówi to wprost.
+
 ## Pobieranie
 
 Worker Cloudflare co 10 minut wysyła jedno zapytanie do `https://danepubliczne.imgw.pl/api/data/warningsmeteo`, wspólne dla wszystkich odwiedzających. Przeglądarki nie łączą się z IMGW. Odpowiedź, która nie przyjdzie w ciągu 20 sekund, liczy się jako nieudany odczyt. Kod: [`web/worker/feed.ts`](../web/worker/feed.ts) i [`web/worker/index.ts`](../web/worker/index.ts).
@@ -30,7 +34,11 @@ Odpowiedź odrzucamy w całości, gdy przyjdzie z kodem innym niż 200 (także 2
 
 ## Przechowywanie
 
-W Cloudflare KV trzymamy stan adaptera, czyli odczyty i wersje ostrzeżeń z ostatnich 48 godzin, oraz gotowy plik dla strony. Nie zbieramy danych o odwiedzających.
+W Cloudflare KV trzymamy stan adaptera, czyli odczyty i wersje ostrzeżeń z ostatnich 48 godzin, oraz gotowy plik dla strony. Po każdym udanym odczycie zapisujemy też kopię stanu i pliku strony, przechowywaną 48 godzin ([`web/worker/refresh.ts`](../web/worker/refresh.ts)). Nie zbieramy danych o odwiedzających.
+
+## Wycofanie błędnej wersji
+
+Jeśli strona pokaże błędne dane, na przykład po błędzie w adapterze, przywracamy kopię z wybranego odczytu ([`web/scripts/imgw-data.mjs`](../web/scripts/imgw-data.mjs)). Do czasu wznowienia odczyty są wstrzymane, a dane się nie zmieniają. Strona pokazuje wtedy czas ostatniego odczytu i jego wiek, a po 90 minutach oznacza dane jako nieaktualne. Nie poprawiamy treści ostrzeżeń ręcznie.
 
 ## Testy
 

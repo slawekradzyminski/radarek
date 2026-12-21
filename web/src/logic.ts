@@ -259,6 +259,15 @@ export function filterName(categories: Set<string>): string {
   return names.length > 1 ? `${names.slice(0, -1).join(', ')} i ${names.at(-1)}` : (names[0] ?? '');
 }
 
+/** How long ago, in words: "przed chwilą", "5 min temu", "2 godz. 5 min temu". */
+export function agoText(iso: string, now: Date): string {
+  const min = Math.floor((now.getTime() - Date.parse(iso)) / 60_000);
+  if (min < 1) return 'przed chwilą';
+  if (min < 60) return `${min} min temu`;
+  const h = Math.floor(min / 60);
+  return min % 60 ? `${h} godz. ${min % 60} min temu` : `${h} godz. temu`;
+}
+
 /** Same rule as `alert_state` in importer/src/snapshot.rs. */
 function stateAt(a: Alert, now: number): AlertState {
   if (a.state === 'cancelled' || a.state === 'withdrawn') return a.state;

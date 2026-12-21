@@ -11,6 +11,7 @@ import {
   KNOWN_CATEGORIES,
   alertsWord,
   appliesWord,
+  agoText,
   atNow,
   areaKindLabel,
   cardsFor,
@@ -179,7 +180,7 @@ async function tick(fetchAfterMs: number) {
   if (following() && signature() !== shown) {
     render();
     shown = signature();
-  }
+  } else if (following()) renderHealth();
 }
 
 function keepFresh() {
@@ -516,7 +517,8 @@ function renderClock() {
   }
   // The day of the moment shown, not of the newest check.
   $('clock-day-long').textContent = `${formatDay(state.time)}, czas polski`;
-  $('clock-day-short').textContent = `${formatDay(state.time, 'numeric')}, czas polski`;
+  // Phones: day and month only, so the check time and delay fit beside it.
+  $('clock-day-short').textContent = `${formatShortDay(state.time)}, czas polski`;
   const s = snap();
   const active = s.alerts.filter((a) => a.state === 'active').length;
   const upcoming = s.alerts.filter((a) => a.state === 'upcoming').length;
@@ -536,7 +538,10 @@ function renderHealth() {
   const latest = s.sources.map((x) => x.last_success).filter(Boolean).sort().at(-1);
   $('health').innerHTML = bad.length
     ? `<span class="dot dot--warn"></span><span><span class="long">${bad.length === 1 ? '1 źródło' : `${bad.length} źródła`} bez aktualnych danych</span><span class="short">Dane nieaktualne</span></span>`
-    : `<span class="dot"></span><span><span class="long">Źródła sprawdzone </span><span class="short">Sprawdzono </span>${latest ? formatTime(latest) : '—'}</span>`;
+    : `<span class="dot"></span><span><span class="long">Źródła sprawdzone </span><span class="short">Sprawdzono </span>${latest ? formatTime(latest) : '—'}${
+        // The delay of the data, not only the hour, while following the newest check.
+        latest && following() ? `<span class="ago"> · ${agoText(latest, new Date())}</span>` : ''
+      }</span>`;
 
   $('clock-health').innerHTML = $('health').innerHTML;
   const banner = $('banner');

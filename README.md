@@ -103,16 +103,36 @@ rustup target add wasm32-unknown-unknown
 npm --prefix web run deploy
 ```
 
-`npm --prefix web run preview` uruchamia build w lokalnym środowisku Workers. Jedno wywołanie crona:
-
-```bash
-curl -X POST -H 'content-type: application/json' -d '{"cron":"*/10 * * * *"}' 'http://127.0.0.1:4173/cdn-cgi/local/explorer/api/local/scheduled?worker=radarek-demo'
-```
+`npx --prefix web vite preview --port 4174` uruchamia build w lokalnym środowisku Workers (cron: patrz niżej).
 
 Testy E2E na wdrożonej wersji:
 
 ```bash
 E2E_BASE_URL=https://radarek.pl npm --prefix web run test:e2e
+```
+
+### Wycofanie błędnej wersji danych
+
+Po każdym udanym odczycie Worker zapisuje w KV kopię stanu i pliku strony na 48 godzin. Polecenia używają `cf kv` i Twojego logowania do Cloudflare. Strona nie ma panelu administracyjnego.
+
+```bash
+npm --prefix web run dane -- list
+```
+
+```bash
+npm --prefix web run dane -- rollback 2026-12-21T18:20:24.985Z --reason "błędny podział obszarów"
+```
+
+```bash
+npm --prefix web run dane -- resume
+```
+
+`list` pokazuje zapisane wersje z liczbą obowiązujących ostrzeżeń i zmian. `rollback` wstrzymuje cron, czeka 65 s, aż wstrzymanie dotrze do wszystkich lokalizacji KV, i przywraca wybraną wersję. `status` pokazuje, czy cron jest wstrzymany. `resume` go wznawia. Kod Workera wycofuje się osobno, przez wersje w Cloudflare.
+
+Z `--local` polecenia działają na lokalnym KV z `vite preview`. Lokalny cron uruchamia:
+
+```bash
+curl -X POST -H 'content-type: application/json' -d '{"cron":"*/10 * * * *"}' 'http://127.0.0.1:4174/cdn-cgi/local/explorer/api/local/scheduled?worker=radarek-demo'
 ```
 
 ### Adapter lokalnie

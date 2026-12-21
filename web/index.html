@@ -62,6 +62,7 @@
             Brak danych nie oznacza braku zagrożeń.
           </p>
           <section class="attribution" id="attribution" aria-label="Źródło danych" hidden>
+            <p class="coverage" id="coverage"><strong>Zakres:</strong> tylko ostrzeżenia meteorologiczne IMGW-PIB dla powiatów i miast na prawach powiatu. Komunikaty Alert RCB i ostrzeżenia hydrologiczne nie są jeszcze podłączone.</p>
             <p>Źródłem pochodzenia danych jest Instytut Meteorologii i Gospodarki Wodnej – Państwowy Instytut Badawczy.</p>
             <p>Dane Instytutu Meteorologii i Gospodarki Wodnej – Państwowego Instytutu Badawczego zostały przetworzone.</p>
             <details class="processing">
@@ -74,6 +75,7 @@
                 <li>Ostrzeżenie, które zniknie z listy przed końcem terminu, oznaczamy jako „zniknęło z listy wydawcy”. Nie jest to odwołanie.</li>
                 <li>Nieudany lub niepoprawny odczyt nie zmienia danych. Po 90 minutach bez poprawnego odczytu oznaczamy je jako nieaktualne.</li>
                 <li>Czas pokazujemy w czasie polskim. Odczyty przechowujemy przez 48 godzin.</li>
+                <li>Błędną wersję danych możemy wycofać do wersji z ostatnich 48 godzin. Do czasu wznowienia odczytów dane się nie zmieniają i po 90 minutach są oznaczone jako nieaktualne.</li>
               </ul>
             </details>
             <p><a href="https://github.com/slawekradzyminski/radarek/blob/main/docs/przetwarzanie-danych.md" target="_blank" rel="noopener">Pełny opis i kod na GitHubie</a></p>

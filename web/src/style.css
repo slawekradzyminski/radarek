@@ -296,7 +296,8 @@ a { color: var(--focus); }
   .legend { top: 10px; left: 10px; max-width: 220px; }
   .banner { position: absolute; bottom: calc(var(--peek) + 92px); left: 10px; right: 10px; box-shadow: 0 4px 16px rgba(15, 23, 42, .16); }
   .clock { left: 8px; right: 8px; bottom: calc(var(--peek) + 8px); padding: 8px; gap: 6px 10px; }
-  .clock__label { font-size: 12px; flex: 1 1 100%; display: flex; gap: 6px; align-items: baseline; }
+  .clock__label { font-size: 12px; flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 2px 6px; align-items: baseline; white-space: normal; }
+  .clock__label > * { white-space: nowrap; }
   .clock__label strong { display: inline; }
   .clock__steps { flex: 1 1 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); }
   .clock__step { min-width: 0; padding: 4px; }
@@ -331,4 +332,14 @@ a { color: var(--focus); }
 
 @media (prefers-reduced-motion: reduce) {
   .panel { transition: none; }
+}
+
+.attribution .coverage {
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--line, #e5e7eb);
+}
+.ago {
+  color: inherit;
+  opacity: 0.8;
 }

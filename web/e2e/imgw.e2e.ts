@@ -139,3 +139,28 @@ test('review 2: a check before midnight shows its own day', async ({ page }) => 
   await expect(label).toContainText(/21(\.12\.2026| grudnia 2026)/);
   await expect(label).not.toContainText('22');
 });
+
+test.describe('phase 3: coverage and delay are visible', () => {
+  test('the page states what it covers', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('#coverage')).toContainText('tylko ostrzeżenia meteorologiczne IMGW-PIB');
+    await expect(page.locator('#coverage')).toContainText('Alert RCB i ostrzeżenia hydrologiczne nie są jeszcze podłączone');
+  });
+
+  test('the check time comes with how long ago it was, updated while open', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('#health')).toContainText('16:30 · przed chwilą');
+    await page.clock.fastForward('03:00');
+    await expect(page.locator('#health')).toContainText('16:30 · 3 min temu');
+  });
+
+  test('a moment picked on the clock shows no delay', async ({ page }) => {
+    await page.route('**/data/imgw.json', (route) =>
+      route.fulfill({ contentType: 'application/json', body: fixture('imgw-view-next') }),
+    );
+    await page.clock.setSystemTime(new Date('2026-12-21T15:40:30Z'));
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Pokaż stan o 16:30 czasu polskiego' }).click();
+    await expect(page.locator('#health')).not.toContainText('temu');
+  });
+});

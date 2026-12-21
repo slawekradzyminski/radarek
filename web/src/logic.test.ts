@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { appliesWord, alertsWord, atNow, cardsFor, formatDay, spansDays, coverage, describeRevision, filterGap, filterName, hiddenText, normalize, searchAreas, stateLabel, validityText } from './logic';
+import { agoText, appliesWord, alertsWord, atNow, cardsFor, formatDay, spansDays, coverage, describeRevision, filterGap, filterName, hiddenText, normalize, searchAreas, stateLabel, validityText } from './logic';
 import type { Alert, AreaInfo, DemoData } from './types';
 
 // public/data/demo.json is written by the Rust importer (`npm test` runs it first).
@@ -182,4 +182,14 @@ describe('review 2: clock days around midnight', () => {
     expect(spansDays(['2026-12-21T22:50:00Z', '2026-12-21T23:00:00Z'])).toBe(true);
     expect(spansDays(['2026-12-21T15:30:00Z', '2026-12-21T15:40:00Z'])).toBe(false);
   });
+});
+
+describe('phase 3: the delay of the data in words', () => {
+  const now = new Date('2026-12-21T18:00:00Z');
+  it.each([
+    ['2026-12-21T17:59:30Z', 'przed chwilą'],
+    ['2026-12-21T17:55:00Z', '5 min temu'],
+    ['2026-12-21T17:00:00Z', '1 godz. temu'],
+    ['2026-12-21T15:55:00Z', '2 godz. 5 min temu'],
+  ])('%s → %s', (iso, text) => expect(agoText(iso, now)).toBe(text));
 });

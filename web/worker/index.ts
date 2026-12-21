@@ -1,19 +1,19 @@
 /**
  * radarek.pl Worker. Every 10 minutes it reads the IMGW meteo warnings once,
  * runs the Rust adapter (compiled to WebAssembly from /wasm) and keeps the
- * adapter state and the page's data file in KV. Requests for the data file
- * are answered from KV; everything else is a static asset.
+ * adapter state, the page's data file and 48 h of earlier versions in KV
+ * (worker/refresh.ts); scripts/imgw-data.mjs lists and rolls back versions.
+ * Requests for the data file are answered from KV; everything else is a
+ * static asset.
  */
 import wasm from './radarek_wasm.wasm?module';
 import { readFeed } from './feed';
+import { VIEW_KEY, refresh, type ProcessOut } from './refresh';
 
 interface Env {
   ASSETS: Fetcher;
   RADAREK: KVNamespace;
 }
-
-const STATE_KEY = 'imgw/state';
-const VIEW_KEY = 'imgw/view';
 
 interface Core {
   memory: WebAssembly.Memory;
@@ -30,7 +30,7 @@ async function adapter(): Promise<Core> {
 }
 
 /** Calls the Rust `run`: JSON in, JSON out (u32 length prefix). */
-async function process(input: unknown): Promise<{ state?: unknown; view?: unknown; applied?: unknown; error?: string }> {
+async function process(input: unknown): Promise<ProcessOut> {
   const x = await adapter();
   const bytes = new TextEncoder().encode(JSON.stringify(input));
   const ptr = x.alloc(bytes.length);
@@ -43,18 +43,9 @@ async function process(input: unknown): Promise<{ state?: unknown; view?: unknow
   return JSON.parse(json);
 }
 
-export async function refresh(env: Env, at = new Date()): Promise<unknown> {
-  const state = await env.RADAREK.get(STATE_KEY, 'json');
-  const fetchResult = await readFeed();
-  const out = await process({ state, fetch: fetchResult, at: at.toISOString() });
-  if (out.error || !out.state || !out.view) {
-    // Nothing is written, so the last valid data file stays.
-    throw new Error(`adapter: ${out.error ?? 'no output'}`);
-  }
-  await env.RADAREK.put(STATE_KEY, JSON.stringify(out.state));
-  await env.RADAREK.put(VIEW_KEY, JSON.stringify(out.view));
-  console.log(JSON.stringify({ at: at.toISOString(), applied: out.applied }));
-  return out.applied;
+async function cycle(env: Env, at = new Date()): Promise<void> {
+  const out = await refresh(env.RADAREK, { readFeed: () => readFeed(), process }, at);
+  console.log(JSON.stringify({ at: at.toISOString(), ...out }));
 }
 
 export default {
@@ -76,6 +67,6 @@ export default {
   },
 
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    ctx.waitUntil(refresh(env));
+    ctx.waitUntil(cycle(env));
   },
 } satisfies ExportedHandler<Env>;
