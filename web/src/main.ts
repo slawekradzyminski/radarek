@@ -154,33 +154,54 @@ function signature(): string {
   return [data.default_time, state.time, ...s.sources.map((x) => x.state), ...s.alerts.map((a) => a.state)].join('|');
 }
 
-async function refetch() {
-  lastFetch = Date.now();
-  let next: DemoData;
-  try {
-    next = (await fetch('/data/imgw.json', { cache: 'no-store' }).then(ok)) as DemoData;
-  } catch (err) {
-    // Keep the last data; ageing marks the source stale after stale_after_minutes.
-    console.warn('IMGW refresh failed', err);
-    return;
-  }
-  if (next.default_time === data.default_time) return;
-  const wasFollowing = following();
-  data = next;
-  if (wasFollowing || !data.clock.includes(state.time)) state.time = data.default_time;
-  $('clock').innerHTML = '';
-  writeUrl();
-  render();
-  shown = signature();
-}
+/** At most one request at a time, so an answer can never arrive after a newer one. */
+let inFlight: Promise<void> | null = null;
+const FETCH_TIMEOUT_MS = 20_000;
 
-/** Fetch when due, then re-render if the followed view has aged. */
-async function tick(fetchAfterMs: number) {
-  if (Date.now() - lastFetch >= fetchAfterMs) await refetch();
-  if (following() && signature() !== shown) {
+function refetch(): Promise<void> {
+  inFlight ??= (async () => {
+    lastFetch = Date.now();
+    let next: DemoData;
+    try {
+      next = (await fetch('/data/imgw.json', { cache: 'no-store', signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) }).then(
+        ok,
+      )) as DemoData;
+    } catch (err) {
+      // Keep the last data; ageing marks the source stale after stale_after_minutes.
+      console.warn('IMGW refresh failed', err);
+      return;
+    }
+    // Any different file is taken, older ones too: a rollback publishes an earlier check.
+    if (next.default_time === data.default_time) return;
+    const wasFollowing = following();
+    data = next;
+    if (wasFollowing || !data.clock.includes(state.time)) state.time = data.default_time;
+    $('clock').innerHTML = '';
+    writeUrl();
     render();
     shown = signature();
-  } else if (following()) renderHealth();
+  })().finally(() => {
+    inFlight = null;
+  });
+  return inFlight;
+}
+
+/** Re-render if the followed view has aged; otherwise just refresh "N min temu". */
+function age() {
+  if (!following()) return;
+  if (signature() !== shown) {
+    render();
+    shown = signature();
+  } else renderHealth();
+}
+
+/** Age the view at once, then fetch when due and age again with what came. */
+async function tick(fetchAfterMs: number) {
+  age();
+  if (!inFlight && Date.now() - lastFetch >= fetchAfterMs) {
+    await refetch();
+    age();
+  }
 }
 
 function keepFresh() {

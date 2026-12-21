@@ -27,12 +27,15 @@ pub struct Input {
     pub state: Option<FeedState>,
     pub fetch: FetchInput,
     pub at: DateTime<Utc>,
+    /// The data file currently served; its earlier moments are kept as they were.
+    #[serde(default)]
+    pub previous_view: Option<serde_json::Value>,
 }
 
 #[derive(Serialize)]
 pub struct Output {
     pub state: FeedState,
-    pub view: radarek_importer::DemoData,
+    pub view: serde_json::Value,
     pub applied: Applied,
 }
 
@@ -50,7 +53,7 @@ pub fn process(input: &str) -> Result<Output, String> {
     };
     let applied = state.apply(input.at, fetch);
     state.prune(input.at);
-    let view = imgw::view(&state, Boundaries::from_index(INDEX)?, input.at)?;
+    let view = imgw::view_keeping(&state, Boundaries::from_index(INDEX)?, input.at, input.previous_view.as_ref())?;
     Ok(Output { state, view, applied })
 }
 

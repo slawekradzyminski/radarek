@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ARCHIVE_PREFIX, ARCHIVE_TTL_S, HOLD_KEY, STATE_KEY, VIEW_KEY, refresh, type Deps, type ProcessOut, type Store } from './refresh';
+import { ARCHIVE_PREFIX, ARCHIVE_TTL_S, HOLD_KEY, MAX_CYCLE_MS, STATE_KEY, VIEW_KEY, refresh, type Deps, type ProcessOut, type Store } from './refresh';
 
 /** KV in memory, keeping the options of each write. */
 function memory(): Store & { data: Map<string, { value: string; opts?: unknown }> } {
@@ -33,23 +33,33 @@ const at = new Date('2026-12-21T18:20:00Z');
 describe('phase 3: each refresh keeps a version that can be restored', () => {
   it('writes state, view and a 48 h archive entry with a summary', async () => {
     const kv = memory();
-    expect(await refresh(kv, deps(ok(1)), at)).toEqual({ applied });
+    expect(await refresh(kv, deps(ok(1)), at)).toEqual({ applied, archived: true });
     expect(JSON.parse(kv.data.get(STATE_KEY)!.value)).toEqual({ n: 1 });
     expect(kv.data.has(VIEW_KEY)).toBe(true);
     const entry = kv.data.get(`${ARCHIVE_PREFIX}2026-12-21T18:20:00.000Z`)!;
     expect(JSON.parse(entry.value)).toEqual({ state: { n: 1 }, view: ok(1).view });
     expect(entry.opts).toEqual({
       expirationTtl: ARCHIVE_TTL_S,
-      metadata: { at: '2026-12-21T18:20:00.000Z', active: 1, new: 1, updated: 0, withdrawn: 0, rejected: false },
+      metadata: {
+        at: '2026-12-21T18:20:00.000Z',
+        last_success: '2026-12-21T18:20:00.000Z',
+        active: 1,
+        new: 1,
+        updated: 0,
+        withdrawn: 0,
+      },
     });
   });
 
-  it('passes the stored state to the adapter', async () => {
+  it('passes the stored state and the served page file to the adapter', async () => {
     const kv = memory();
     await kv.put(STATE_KEY, '{"n":7}');
+    await kv.put(VIEW_KEY, '{"v":7}');
     const calls: unknown[] = [];
     await refresh(kv, deps(ok(8), calls), at);
-    expect(calls).toEqual([{ state: { n: 7 }, fetch: { body: '[]' }, at: '2026-12-21T18:20:00.000Z' }]);
+    expect(calls).toEqual([
+      { state: { n: 7 }, fetch: { body: '[]' }, at: '2026-12-21T18:20:00.000Z', previous_view: { v: 7 } },
+    ]);
   });
 
   it('does not fetch or write anything while a rollback holds the data', async () => {
@@ -68,6 +78,30 @@ describe('phase 3: each refresh keeps a version that can be restored', () => {
   it('writes nothing when the adapter fails', async () => {
     const kv = memory();
     await expect(refresh(kv, deps({ error: 'input: bad' }), at)).rejects.toThrow('adapter: input: bad');
+    expect(kv.data.size).toBe(0);
+  });
+});
+
+describe('review 3: refresh cycles and rollback', () => {
+  it('keeps no archive copy of a failed check', async () => {
+    const kv = memory();
+    const failed = { ...applied, new: [], rejected: 'HTTP 206' };
+    expect(await refresh(kv, deps({ ...ok(2), applied: failed }), at)).toEqual({ applied: failed, archived: false });
+    expect(kv.data.has(STATE_KEY)).toBe(true);
+    expect([...kv.data.keys()].some((k) => k.startsWith(ARCHIVE_PREFIX))).toBe(false);
+  });
+
+  it('writes nothing when the cycle ran past its time limit, so a rollback cannot be overwritten', async () => {
+    const kv = memory();
+    let now = 0;
+    const slow: Deps = {
+      readFeed: async () => {
+        now += MAX_CYCLE_MS + 1;
+        return { body: '[]' };
+      },
+      process: async () => ok(3),
+    };
+    await expect(refresh(kv, slow, at, () => now)).rejects.toThrow('nothing written');
     expect(kv.data.size).toBe(0);
   });
 });

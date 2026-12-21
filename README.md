@@ -127,7 +127,7 @@ npm --prefix web run dane -- rollback 2026-12-21T18:20:24.985Z --reason "błędn
 npm --prefix web run dane -- resume
 ```
 
-`list` pokazuje zapisane wersje z liczbą obowiązujących ostrzeżeń i zmian. `rollback` wstrzymuje cron, czeka 65 s, aż wstrzymanie dotrze do wszystkich lokalizacji KV, i przywraca wybraną wersję. `status` pokazuje, czy cron jest wstrzymany. `resume` go wznawia. Kod Workera wycofuje się osobno, przez wersje w Cloudflare.
+`list` pokazuje zapisane wersje z liczbą obowiązujących ostrzeżeń i zmian. `rollback` przyjmuje tylko wersje z udanych odczytów. Wstrzymuje cron, czeka 100 s (60 s na dotarcie wstrzymania do wszystkich lokalizacji KV i 30 s na zakończenie cyklu, który mógł go nie widzieć) i przywraca wybraną wersję. `status` pokazuje, czy cron jest wstrzymany, czy wycofanie zostało dokończone i czy plik strony zgadza się z przywróconą wersją. `resume` wznawia cron najwcześniej 70 s po przywróceniu, gdy przywrócony stan dotarł już wszędzie. Kod Workera wycofuje się osobno, przez wersje w Cloudflare.
 
 Z `--local` polecenia działają na lokalnym KV z `vite preview`. Lokalny cron uruchamia:
 

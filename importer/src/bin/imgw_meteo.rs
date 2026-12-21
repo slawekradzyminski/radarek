@@ -85,11 +85,15 @@ fn run() -> Result<(), String> {
             applied.withdrawn.len()
         ),
     }
+    state.prune(at);
     write_atomic(&state_path, &state)?;
 
-    let data = imgw::view(&state, boundaries, at)?;
-    for u in &data.unassigned {
-        eprintln!("  bez przypisania: {} rev {} obszar „{}”", u.event, u.revision, u.area);
+    // Earlier moments keep what the previous data file showed for them.
+    let previous: Option<serde_json::Value> =
+        std::fs::read_to_string(&out).ok().and_then(|t| serde_json::from_str(&t).ok());
+    let data = imgw::view_keeping(&state, boundaries, at, previous.as_ref())?;
+    for u in data["unassigned"].as_array().into_iter().flatten() {
+        eprintln!("  bez przypisania: {} rev {} obszar „{}”", u["event"], u["revision"], u["area"]);
     }
     write_atomic(&out, &data)?;
     eprintln!("wrote {} and {}", state_path.display(), out.display());

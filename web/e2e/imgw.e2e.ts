@@ -164,3 +164,55 @@ test.describe('phase 3: coverage and delay are visible', () => {
     await expect(page.locator('#health')).not.toContainText('temu');
   });
 });
+
+test.describe('review 3: a slow request', () => {
+  /** First request answered at once; later ones wait until the test releases them. */
+  async function holdLater(page: import('@playwright/test').Page) {
+    const waiting: import('@playwright/test').Route[] = [];
+    let calls = 0;
+    await page.unroute('**/data/imgw.json');
+    await page.route('**/data/imgw.json', (route) => {
+      calls += 1;
+      if (calls === 1) return route.fulfill({ contentType: 'application/json', body: view });
+      waiting.push(route);
+    });
+    return { waiting, calls: () => calls };
+  }
+
+  test('a late answer to an earlier request cannot replace a newer file', async ({ page }) => {
+    const net = await holdLater(page);
+    await page.goto('/?powiat=1206');
+    await expect(page.locator('.clock__step')).toHaveCount(1);
+
+    // Request 2 hangs; the page gives up on it after 20 s and sends no other meanwhile.
+    await page.clock.fastForward('05:00');
+    await expect.poll(() => net.waiting.length).toBe(1);
+    await page.clock.fastForward('01:00');
+    expect(net.calls()).toBe(2);
+
+    // Request 3 brings the 16:40 file.
+    await page.clock.fastForward('05:00');
+    await expect.poll(() => net.waiting.length).toBe(2);
+    await net.waiting[1].fulfill({ contentType: 'application/json', body: fixture('imgw-view-next') });
+    const at1640 = page.getByRole('button', { name: 'Pokaż stan o 16:40 czasu polskiego' });
+    await expect(at1640).toHaveAttribute('aria-pressed', 'true');
+
+    // The answer to request 2 (16:30) arrives last: it must not take the page back.
+    await net.waiting[0].fulfill({ contentType: 'application/json', body: view }).catch(() => {});
+    await page.clock.fastForward('01:00');
+    await expect(at1640).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#cards article').first()).toContainText('Gęsta mgła');
+  });
+
+  test('the data turns stale on time while a request hangs', async ({ page }) => {
+    const net = await holdLater(page);
+    await page.goto('/?powiat=1263');
+    await expect(page.locator('#cards article').first().locator('.state')).toHaveText('Obowiązuje');
+    await page.clock.fastForward('05:00');
+    await expect.poll(() => net.waiting.length).toBe(1);
+
+    await page.clock.fastForward('01:31:00');
+    await expect(page.locator('#banner')).toContainText('brak aktualnych danych');
+    await expect(page.locator('#health')).toContainText('1 źródło bez aktualnych danych');
+  });
+});

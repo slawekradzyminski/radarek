@@ -401,6 +401,46 @@ pub fn view(state: &FeedState, boundaries: Boundaries, at: DateTime<Utc>) -> Res
     Ok(build(from_parts(view_scenario(state, at), boundaries, state.revisions.clone())?))
 }
 
+/// Like [`view`], but a moment the previous data file already showed keeps
+/// that file's snapshot unchanged. Only the newest check is computed afresh,
+/// so pruning old checks, a state from before `observed_at` or a rollback
+/// never rewrites what an earlier moment on the clock showed.
+pub fn view_keeping(
+    state: &FeedState,
+    boundaries: Boundaries,
+    at: DateTime<Utc>,
+    previous: Option<&serde_json::Value>,
+) -> Result<serde_json::Value, String> {
+    let mut out = serde_json::to_value(view(state, boundaries, at)?).map_err(|e| e.to_string())?;
+    if let Some(prev) = previous {
+        keep_earlier_snapshots(&mut out, prev);
+    }
+    Ok(out)
+}
+
+fn keep_earlier_snapshots(out: &mut serde_json::Value, prev: &serde_json::Value) {
+    let newest = out["default_time"].clone();
+    let shown: BTreeMap<String, &serde_json::Value> = prev["snapshots"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|s| Some((s["at"].as_str()?.to_string(), s)))
+        .collect();
+    if let Some(snaps) = out["snapshots"].as_array_mut() {
+        for snap in snaps.iter_mut().filter(|s| s["at"] != newest) {
+            if let Some(kept) = snap["at"].as_str().and_then(|at| shown.get(at)) {
+                *snap = (*kept).clone();
+            }
+        }
+    }
+    // Names for counties that only a kept snapshot still mentions.
+    if let (Some(areas), Some(old)) = (out["areas"].as_object_mut(), prev["areas"].as_object()) {
+        for (code, area) in old {
+            areas.entry(code.clone()).or_insert_with(|| area.clone());
+        }
+    }
+}
+
 /// One GET with a time limit. Any status other than 200 is a failure.
 #[cfg(feature = "net")]
 pub fn fetch(url: &str, timeout_secs: u64) -> Fetch {

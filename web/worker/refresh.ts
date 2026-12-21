@@ -44,45 +44,68 @@ export interface Deps {
 /** What `list` shows for an archived version without reading it. */
 export interface ArchiveMeta {
   at: string;
+  /** Newest moment of the archived page file, i.e. the last successful check. */
+  last_success: string;
   active: number;
   new: number;
   updated: number;
   withdrawn: number;
-  rejected: boolean;
 }
 
-export type Outcome = { held: unknown } | { applied: Applied };
+export type Outcome = { held: unknown } | { applied: Applied; archived: boolean };
 
-export async function refresh(kv: Store, deps: Deps, at = new Date()): Promise<Outcome> {
+/**
+ * Longest time from the hold check to the last write. A rollback waits for
+ * KV to show the hold everywhere (60 s) plus this, so no cycle that missed the
+ * hold can still write after the restore (web/scripts/imgw-data.mjs).
+ */
+export const MAX_CYCLE_MS = 30_000;
+
+export async function refresh(
+  kv: Store,
+  deps: Deps,
+  at = new Date(),
+  clock: () => number = Date.now,
+): Promise<Outcome> {
+  const started = clock();
   const hold = await kv.get(HOLD_KEY);
   if (hold) {
     // A person rolled the data back; nothing is fetched or written until resumed.
     return { held: JSON.parse(hold) };
   }
-  const raw = await kv.get(STATE_KEY);
-  const state = raw ? JSON.parse(raw) : null;
+  const [rawState, rawView] = await Promise.all([kv.get(STATE_KEY), kv.get(VIEW_KEY)]);
   const fetchResult = await deps.readFeed();
-  const out = await deps.process({ state, fetch: fetchResult, at: at.toISOString() });
+  const out = await deps.process({
+    state: rawState ? JSON.parse(rawState) : null,
+    fetch: fetchResult,
+    at: at.toISOString(),
+    // Earlier moments on the clock keep what this file showed for them.
+    previous_view: rawView ? JSON.parse(rawView) : null,
+  });
   if (out.error || !out.state || !out.view || !out.applied) {
     // Nothing is written, so the last valid data file stays.
     throw new Error(`adapter: ${out.error ?? 'no output'}`);
   }
-  const stateJson = JSON.stringify(out.state);
-  const viewJson = JSON.stringify(out.view);
-  await kv.put(STATE_KEY, stateJson);
-  await kv.put(VIEW_KEY, viewJson);
+  if (clock() - started > MAX_CYCLE_MS) {
+    throw new Error(`cycle took over ${MAX_CYCLE_MS / 1000} s; nothing written (a rollback may be under way)`);
+  }
+  await kv.put(STATE_KEY, JSON.stringify(out.state));
+  await kv.put(VIEW_KEY, JSON.stringify(out.view));
   const a = out.applied;
+  // Only a successful check is a version worth restoring; a failed one only
+  // repeats the previous data and would hide how old it is.
+  if (a.rejected !== null) return { applied: a, archived: false };
   const meta: ArchiveMeta = {
     at: at.toISOString(),
+    last_success: at.toISOString(),
     active: out.view.snapshots?.at(-1)?.alerts?.filter((x) => x.state === 'active').length ?? 0,
     new: a.new.length,
     updated: a.updated.length,
     withdrawn: a.withdrawn.length,
-    rejected: a.rejected !== null,
   };
   await kv.put(`${ARCHIVE_PREFIX}${meta.at}`, JSON.stringify({ state: out.state, view: out.view }), {
     expirationTtl: ARCHIVE_TTL_S,
     metadata: meta,
   });
-  return { applied: a };
+  return { applied: a, archived: true };
 }

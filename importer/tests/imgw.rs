@@ -445,3 +445,65 @@ fn later_checks_do_not_rewrite_earlier_moments() {
         ]
     );
 }
+
+/// One cron cycle as the Worker runs it: apply, prune, then the page file
+/// built on top of the previous one.
+fn cycle(s: &mut FeedState, previous: &mut Option<serde_json::Value>, at: &str, fetch: Fetch) {
+    s.apply(t(at), fetch);
+    s.prune(t(at));
+    *previous = Some(imgw::view_keeping(s, boundaries(), t(at), previous.as_ref()).unwrap());
+}
+
+fn moment<'a>(view: &'a serde_json::Value, at: &str) -> &'a serde_json::Value {
+    let at = t(at).to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true);
+    view["snapshots"].as_array().unwrap().iter().find(|s| s["at"] == at.as_str()).unwrap_or_else(|| panic!("no moment {at}"))
+}
+
+#[test]
+fn review_3_pruning_does_not_rewrite_an_earlier_moment() {
+    let (mut s, mut v) = (FeedState::default(), None);
+    cycle(&mut s, &mut v, "2026-12-21T15:00:00Z", fixture("01-dwa-ostrzezenia.json"));
+    cycle(&mut s, &mut v, "2026-12-23T14:50:00Z", Fetch::Failed("HTTP 500".into()));
+    let before = moment(v.as_ref().unwrap(), "2026-12-23T14:50:00Z").clone();
+    assert_eq!(before["sources"][0]["state"], "stale");
+    assert_eq!(before["alerts"].as_array().unwrap().len(), 2);
+
+    // The source recovers; pruning drops the 21.12 check the 14:50 moment relied on.
+    cycle(&mut s, &mut v, "2026-12-23T15:10:00Z", fixture("02-aktualizacja.json"));
+    assert!(s.checks.iter().all(|c| c.at > t("2026-12-21T15:00:00Z")), "the old check is pruned");
+    assert_eq!(*moment(v.as_ref().unwrap(), "2026-12-23T14:50:00Z"), before);
+}
+
+#[test]
+fn review_3_state_from_before_observed_at_does_not_rewrite_an_earlier_moment() {
+    let (mut s, mut v) = (FeedState::default(), None);
+    cycle(&mut s, &mut v, "2026-12-21T15:00:00Z", fixture("01-dwa-ostrzezenia.json"));
+    cycle(&mut s, &mut v, "2026-12-21T15:10:00Z", fixture("02-aktualizacja.json"));
+    let fog_at_15 = |v: &serde_json::Value| {
+        moment(v, "2026-12-21T15:00:00Z")["alerts"].as_array().unwrap().iter().find(|a| a["event"] == FOG).unwrap()["areas"]
+            .as_array()
+            .unwrap()
+            .len()
+    };
+    assert_eq!(fog_at_15(v.as_ref().unwrap()), 3);
+    // A state saved by the version before observed_at existed.
+    for r in &mut s.revisions {
+        r.observed_at = None;
+    }
+    cycle(&mut s, &mut v, "2026-12-21T15:20:00Z", fixture("03-bez-mgly.json"));
+    assert_eq!(fog_at_15(v.as_ref().unwrap()), 3, "still the three counties seen at 15:00");
+}
+
+#[test]
+fn review_3_publication_up_to_15_minutes_ahead_is_tolerated_not_more() {
+    // 02 with the fog published at 16:15 or 16:15:01 Polish time, read at 16:00.
+    let ahead = |published: &str| {
+        let body = std::fs::read_to_string(root().join("examples/imgw/02-aktualizacja.json"))
+            .unwrap()
+            .replace("2026-12-21 11:20:00", published);
+        let mut s = FeedState::default();
+        s.apply(t("2026-12-21T15:00:00Z"), Fetch::Body(body))
+    };
+    assert_eq!(ahead("2026-12-21 16:15:00").rejected, None);
+    assert!(ahead("2026-12-21 16:15:01").rejected.unwrap().contains("po czasie sprawdzenia"));
+}
