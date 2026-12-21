@@ -147,13 +147,15 @@ curl -X POST -H 'content-type: application/json' -d '{"cron":"*/10 * * * *"}' 'h
 
 ### Adapter lokalnie
 
-Program `imgw-meteo` robi to samo z linii poleceń. Zapisuje stan w `data/imgw/state.json`, a plik dla strony w `data/imgw/view.json`. Katalog `data/` jest poza repozytorium.
+Program `read-sources` robi to samo z linii poleceń. Zapisuje stan w `data/imgw/state.json`, a plik dla strony w `data/imgw/view.json`. Katalog `data/` jest poza repozytorium.
 
 ```bash
-cargo run -q -p radarek-importer --bin imgw-meteo -- --state data/imgw/state.json --boundaries web/public/geo/powiaty.geojson --out data/imgw/view.json --fetch --hydro-fetch
+cargo run -q -p radarek-importer --bin read-sources -- --state data/imgw/state.json --boundaries web/public/geo/powiaty.geojson --out data/imgw/view.json --fetch imgw-meteo --fetch imgw-hydro --fetch gios-air
 ```
 
-Serwer deweloperski (`npm --prefix web run dev`) podaje ten plik pod `/data/imgw.json`, więc http://127.0.0.1:5173 pokazuje lokalny odczyt. Zamiast `--fetch` można podać zapisaną odpowiedź (`--file examples/imgw/02-aktualizacja.json`) albo nieudane sprawdzenie (`--fail "HTTP 500"`), a `--at` ustala czas sprawdzenia. Ostrzeżenia hydrologiczne dochodzą z `--hydro-fetch`, `--hydro-file` (np. `examples/imgw-hydro/01-dwa-ostrzezenia.json`) albo `--hydro-fail`.
+Serwer deweloperski (`npm --prefix web run dev`) podaje ten plik pod `/data/imgw.json`, więc http://127.0.0.1:5173 pokazuje lokalny odczyt. Zamiast `--fetch` można podać zapisaną odpowiedź (`--file imgw-meteo=examples/imgw/02-aktualizacja.json`) albo nieudane sprawdzenie (`--fail "imgw-hydro=http: HTTP 500"`), a `--at` ustala czas sprawdzenia. GIOŚ pozwala na dwa odczyty na godzinę.
+
+Nowe źródło to moduł adaptera, wpis w [`importer/src/sources.rs`](importer/src/sources.rs) i w [`web/worker/feed.ts`](web/worker/feed.ts). Test pilnuje, żeby oba spisy były zgodne.
 
 Zasady adaptera:
 
@@ -180,7 +182,7 @@ Odświeżenie spisu stacji:
 python3 -I scripts/gios/stations.py
 ```
 
-Program `imgw-meteo` przyjmuje też `--air-fetch`, `--air-file` (np. `examples/gios/01-dwa-powiadomienia.json`) i `--air-fail`. Testy są w [`importer/tests/gios.rs`](importer/tests/gios.rs).
+Testy na fikcyjnych odpowiedziach ([`examples/gios/`](examples/gios/)) są w [`importer/tests/gios.rs`](importer/tests/gios.rs).
 
 Ocena pozostałych źródeł, m.in. pożarów lasów i zagrożeń z powietrza: [`docs/zrodla-etap-5.md`](docs/zrodla-etap-5.md).
 

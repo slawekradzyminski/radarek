@@ -19,10 +19,10 @@ const applied: Applied = { new: ['a'], updated: [], unchanged: 0, withdrawn: [],
 const ok = (n: number): ProcessOut => ({
   state: { n },
   view: { snapshots: [{ alerts: [{ state: 'active' }, { state: 'upcoming' }] }] },
-  applied,
+  applied: { 'imgw-meteo': applied },
 });
 const deps = (out: ProcessOut, calls: unknown[] = []): Deps => ({
-  readFeed: async () => ({ body: '[]' }),
+  read: async () => ({ body: '[]' }),
   process: async (input) => {
     calls.push(input);
     return out;
@@ -33,7 +33,7 @@ const at = new Date('2026-12-21T18:20:00Z');
 describe('phase 3: each refresh keeps a version that can be restored', () => {
   it('writes state, view and a 48 h archive entry with a summary', async () => {
     const kv = memory();
-    expect(await refresh(kv, deps(ok(1)), at)).toEqual({ applied, archived: true });
+    expect(await refresh(kv, deps(ok(1)), at)).toEqual({ applied: { 'imgw-meteo': applied }, archived: true });
     expect(JSON.parse(kv.data.get(STATE_KEY)!.value)).toEqual({ n: 1 });
     expect(kv.data.has(VIEW_KEY)).toBe(true);
     const entry = kv.data.get(`${ARCHIVE_PREFIX}2026-12-21T18:20:00.000Z`)!;
@@ -59,7 +59,7 @@ describe('phase 3: each refresh keeps a version that can be restored', () => {
     const calls: unknown[] = [];
     await refresh(kv, deps(ok(8), calls), at);
     expect(calls).toEqual([
-      { state: { n: 7 }, fetch: { body: '[]' }, at: '2026-12-21T18:20:00.000Z', previous_view: { v: 7 } },
+      { state: { n: 7 }, reads: { 'imgw-meteo': { body: '[]' }, 'imgw-hydro': { body: '[]' } }, at: '2026-12-21T18:20:00.000Z', previous_view: { v: 7 } },
     ]);
   });
 
@@ -69,7 +69,7 @@ describe('phase 3: each refresh keeps a version that can be restored', () => {
     await kv.put(HOLD_KEY, JSON.stringify(hold));
     await kv.put(STATE_KEY, '{"n":1}');
     let fetched = false;
-    const d = { ...deps(ok(2)), readFeed: async () => ((fetched = true), { body: '[]' }) };
+    const d = { ...deps(ok(2)), read: async () => ((fetched = true), { body: '[]' }) };
     expect(await refresh(kv, d, at)).toEqual({ held: hold });
     expect(fetched).toBe(false);
     expect(kv.data.get(STATE_KEY)!.value).toBe('{"n":1}');
@@ -87,7 +87,7 @@ describe('review 3: refresh cycles and rollback', () => {
   it('keeps no archive copy of a failed check', async () => {
     const kv = memory();
     const failed = { ...applied, new: [], rejected: 'HTTP 206' };
-    expect(await refresh(kv, deps({ ...ok(2), applied: failed }), at)).toEqual({ applied: failed, archived: false });
+    expect(await refresh(kv, deps({ ...ok(2), applied: { 'imgw-meteo': failed } }), at)).toEqual({ applied: { 'imgw-meteo': failed }, archived: false });
     expect(kv.data.has(STATE_KEY)).toBe(true);
     expect([...kv.data.keys()].some((k) => k.startsWith(ARCHIVE_PREFIX))).toBe(false);
   });
@@ -96,7 +96,7 @@ describe('review 3: refresh cycles and rollback', () => {
     const kv = memory();
     let now = 0;
     const slow: Deps = {
-      readFeed: async () => {
+      read: async () => {
         now += MAX_CYCLE_MS + 1;
         return { body: '[]' };
       },
@@ -110,16 +110,16 @@ describe('review 3: refresh cycles and rollback', () => {
 describe('phase 4: the hydro feed in the same cycle', () => {
   it('reads both feeds and passes hydro to the adapter', async () => {
     const calls: unknown[] = [];
-    const d: Deps = { ...deps(ok(1), calls), readHydro: async () => ({ failed: 'HTTP 500' }) };
+    const d: Deps = { ...deps(ok(1), calls), read: async (f) => (f.id === 'imgw-hydro' ? { failed: 'HTTP 500' } : { body: '[]' }) };
     await refresh(memory(), d, at);
-    expect(calls[0]).toMatchObject({ fetch: { body: '[]' }, hydro: { failed: 'HTTP 500' } });
+    expect(calls[0]).toMatchObject({ reads: { 'imgw-meteo': { body: '[]' }, 'imgw-hydro': { failed: 'HTTP 500' } } });
   });
 
   it('a meteo check that succeeds is archived even when hydro failed', async () => {
     const kv = memory();
     const hydroFailed = { ...applied, rejected: 'HTTP 500' };
-    const out = await refresh(kv, deps({ ...ok(1), applied_hydro: hydroFailed }), at);
-    expect(out).toMatchObject({ archived: true, applied_hydro: hydroFailed });
+    const out = await refresh(kv, deps({ ...ok(1), applied: { 'imgw-meteo': applied, 'imgw-hydro': hydroFailed } }), at);
+    expect(out).toMatchObject({ archived: true, applied: { 'imgw-hydro': hydroFailed } });
   });
 });
 
@@ -137,14 +137,14 @@ describe('review 4: the archive follows every source', () => {
   for (const [name, meteo, hydro, archived] of cases) {
     it(name, async () => {
       const kv = memory();
-      const out = await refresh(kv, deps({ ...ok(1), applied: meteo, ...(hydro ? { applied_hydro: hydro } : {}) }), at);
+      const out = await refresh(kv, deps({ ...ok(1), applied: { 'imgw-meteo': meteo, ...(hydro ? { 'imgw-hydro': hydro } : {}) } }), at);
       expect(out).toMatchObject({ archived });
       expect([...kv.data.keys()].some((k) => k.startsWith(ARCHIVE_PREFIX))).toBe(archived);
     });
   }
   it('counts the changes of the sources that were read, and records each source', async () => {
     const kv = memory();
-    await refresh(kv, deps({ ...ok(1), applied: failed('http: HTTP 500'), applied_hydro: withChanges }), at);
+    await refresh(kv, deps({ ...ok(1), applied: { 'imgw-meteo': failed('http: HTTP 500'), 'imgw-hydro': withChanges } }), at);
     const entry = [...kv.data].find(([k]) => k.startsWith(ARCHIVE_PREFIX))![1];
     const meta = (entry.opts as { metadata: ArchiveMeta }).metadata;
     expect(meta).toMatchObject({ new: 1, updated: 1, sources: { 'imgw-meteo': 'http: HTTP 500', 'imgw-hydro': 'ok' } });
@@ -156,7 +156,7 @@ describe('phase 5: the GIOŚ list, read at most twice an hour', () => {
     const reads: string[] = [];
     for (let m = 0; m < 60; m += 10) {
       const time = new Date(Date.UTC(2026, 11, 21, 18, m, 24));
-      const d: Deps = { ...deps({ error: 'broken' }), readAir: async () => (reads.push(time.toISOString().slice(11, 16)), { body: '[]' }) };
+      const d: Deps = { ...deps({ error: 'broken' }), read: async (f) => (f.id === 'gios-air' && reads.push(time.toISOString().slice(11, 16)), { body: '[]' }) };
       await expect(refresh(memory(), d, time)).rejects.toThrow('broken');
     }
     expect(reads).toEqual(['18:00', '18:30']);
@@ -166,10 +166,10 @@ describe('phase 5: the GIOŚ list, read at most twice an hour', () => {
     const kv = memory();
     const calls: unknown[] = [];
     const air = { ...applied, new: ['9002'] };
-    const d: Deps = { ...deps({ ...ok(1), applied_air: air }, calls), readAir: async () => ({ body: '[1]' }) };
+    const d: Deps = { ...deps({ ...ok(1), applied: { 'imgw-meteo': applied, 'gios-air': air } }, calls), read: async (f) => ({ body: f.id }) };
     const out = await refresh(kv, d, new Date('2026-12-21T18:30:24Z'));
-    expect(calls[0]).toMatchObject({ air: { body: '[1]' } });
-    expect(out).toMatchObject({ archived: true, applied_air: air });
+    expect(calls[0]).toMatchObject({ reads: { 'gios-air': { body: 'gios-air' } } });
+    expect(out).toMatchObject({ archived: true, applied: { 'gios-air': air } });
     const entry = [...kv.data].find(([k]) => k.startsWith(ARCHIVE_PREFIX))![1];
     expect((entry.opts as { metadata: ArchiveMeta }).metadata).toMatchObject({ new: 2, sources: { 'gios-air': 'ok' } });
   });

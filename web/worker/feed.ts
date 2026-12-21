@@ -1,8 +1,5 @@
 /** Reading the source lists. Kept apart from the wasm so it can be tested in Node. */
 
-export const FEED = 'https://danepubliczne.imgw.pl/api/data/warningsmeteo';
-export const HYDRO_FEED = 'https://danepubliczne.imgw.pl/api/data/warningshydro';
-export const AIR_FEED = 'https://api.gios.gov.pl/pjp-api/v1/rest/levels/getWarnings';
 export const TIMEOUT_MS = 20_000;
 
 export type FetchInput = { body: string } | { failed: string };
@@ -12,16 +9,28 @@ export type FetchInput = { body: string } | { failed: string };
  * read in the cycles of minutes 0-9 and 30-39. A fixed slot, not "30 minutes
  * since the last check": a cycle that saved nothing must not read again at once.
  */
-export function airDue(at: Date): boolean {
-  return Math.floor(at.getUTCMinutes() / 10) % 3 === 0;
+const twiceAnHour = (at: Date) => Math.floor(at.getUTCMinutes() / 10) % 3 === 0;
+
+export interface Feed {
+  /** The source id in importer/src/sources.rs. */
+  id: string;
+  url: string;
+  /** Whether the cycle at this time reads it; every cycle if not set. */
+  due?: (at: Date) => boolean;
 }
+
+export const FEEDS: Feed[] = [
+  { id: 'imgw-meteo', url: 'https://danepubliczne.imgw.pl/api/data/warningsmeteo' },
+  { id: 'imgw-hydro', url: 'https://danepubliczne.imgw.pl/api/data/warningshydro' },
+  { id: 'gios-air', url: 'https://api.gios.gov.pl/pjp-api/v1/rest/levels/getWarnings', due: twiceAnHour },
+];
 
 /**
  * One request to the feed. Only HTTP 200 counts as the full list: a 206
  * (partial content) or 204 with a valid-looking body is still rejected, so the
  * adapter keeps the last good data instead of treating every warning as gone.
  */
-export async function readFeed(fetcher: typeof fetch = fetch, url = FEED): Promise<FetchInput> {
+export async function readFeed(url: string, fetcher: typeof fetch = fetch): Promise<FetchInput> {
   try {
     const r = await fetcher(url, {
       signal: AbortSignal.timeout(TIMEOUT_MS),

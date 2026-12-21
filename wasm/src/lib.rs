@@ -1,6 +1,6 @@
 //! One call for the Worker's cron: the previous adapter state and the result
-//! of one read of the IMGW feed in, the new state and the page's data file out.
-//! The same Rust code as `imgw-meteo`, without network access or a clock.
+//! of one read of each due source in, the new state and the page's data file
+//! out. The same Rust code as `read-sources`, without network access or a clock.
 //!
 //! ABI: the host writes UTF-8 JSON into memory from `alloc`, calls `run`, and
 //! reads the result at the returned pointer: a little-endian u32 length, then
@@ -8,8 +8,11 @@
 
 use chrono::{DateTime, Utc};
 use radarek_importer::areas::Boundaries;
-use radarek_importer::imgw::{self, Applied, FeedState, Fetch};
+use radarek_importer::feed::{Applied, FeedState, Fetch};
+use radarek_importer::live_view::view_keeping;
+use radarek_importer::sources::{adapter, ADAPTERS};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 /// Codes and labels of the PRG counties, generated from the GeoJSON.
 const INDEX: &str = include_str!("../powiaty-index.json");
@@ -25,13 +28,8 @@ pub enum FetchInput {
 pub struct Input {
     #[serde(default)]
     pub state: Option<FeedState>,
-    pub fetch: FetchInput,
-    /// The hydro feed read in the same cycle, when the host reads it.
-    #[serde(default)]
-    pub hydro: Option<FetchInput>,
-    /// The GIOŚ list, in the cycles that read it (twice an hour).
-    #[serde(default)]
-    pub air: Option<FetchInput>,
+    /// Source id → what this cycle read. A source left out is not checked.
+    pub reads: BTreeMap<String, FetchInput>,
     pub at: DateTime<Utc>,
     /// The data file currently served; its earlier moments are kept as they were.
     #[serde(default)]
@@ -42,11 +40,8 @@ pub struct Input {
 pub struct Output {
     pub state: FeedState,
     pub view: serde_json::Value,
-    pub applied: Applied,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub applied_hydro: Option<Applied>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub applied_air: Option<Applied>,
+    /// Source id → result of its check.
+    pub applied: BTreeMap<&'static str, Applied>,
 }
 
 #[derive(Serialize)]
@@ -55,18 +50,23 @@ struct Failure {
 }
 
 pub fn process(input: &str) -> Result<Output, String> {
-    let input: Input = serde_json::from_str(input).map_err(|e| format!("input: {e}"))?;
+    let mut input: Input = serde_json::from_str(input).map_err(|e| format!("input: {e}"))?;
+    for id in input.reads.keys() {
+        adapter(id)?;
+    }
     let mut state = input.state.unwrap_or_default();
-    let to_fetch = |f: FetchInput| match f {
-        FetchInput::Body(b) => Fetch::Body(b),
-        FetchInput::Failed(e) => Fetch::Failed(e),
-    };
-    let applied = state.apply(input.at, to_fetch(input.fetch));
-    let applied_hydro = input.hydro.map(|h| radarek_importer::imgw_hydro::apply(&mut state, input.at, to_fetch(h)));
-    let applied_air = input.air.map(|a| radarek_importer::gios::apply(&mut state, input.at, to_fetch(a)));
+    let mut applied = BTreeMap::new();
+    for a in &ADAPTERS {
+        let fetch = match input.reads.remove(a.id) {
+            None => continue,
+            Some(FetchInput::Body(b)) => Fetch::Body(b),
+            Some(FetchInput::Failed(e)) => Fetch::Failed(e),
+        };
+        applied.insert(a.id, (a.apply)(&mut state, input.at, fetch));
+    }
     state.prune(input.at);
-    let view = imgw::view_keeping(&state, Boundaries::from_index(INDEX)?, input.at, input.previous_view.as_ref())?;
-    Ok(Output { state, view, applied, applied_hydro, applied_air })
+    let view = view_keeping(&state, Boundaries::from_index(INDEX)?, input.at, input.previous_view.as_ref())?;
+    Ok(Output { state, view, applied })
 }
 
 /// Reserves `len` bytes for the host to write the input into.
@@ -100,4 +100,19 @@ pub unsafe extern "C" fn run(ptr: *mut u8, len: usize) -> *mut u8 {
     let out = bytes.as_mut_ptr();
     std::mem::forget(bytes);
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn checks_only_the_sources_read_and_refuses_an_unknown_one() {
+        let run = |reads: &str| process(&format!(r#"{{"reads": {reads}, "at": "2026-12-21T15:00:00Z"}}"#));
+        let out = run(r#"{"imgw-meteo": {"body": "[]"}, "gios-air": {"failed": "http: HTTP 500"}}"#).unwrap();
+        assert_eq!(out.applied.keys().copied().collect::<Vec<_>>(), ["gios-air", "imgw-meteo"]);
+        assert_eq!(out.state.checks.len(), 2);
+        assert_eq!(out.applied["gios-air"].rejected.as_deref(), Some("http: HTTP 500"));
+        assert!(run(r#"{"imgw-metoe": {"body": "[]"}}"#).is_err());
+    }
 }

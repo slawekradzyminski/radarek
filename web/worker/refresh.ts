@@ -7,7 +7,7 @@
  *   imgw/archive/<at>     state and view after each successful cycle, kept 48 h
  *   imgw/hold             set by a rollback: the cron leaves the data alone
  */
-import { airDue, type FetchInput } from './feed';
+import { FEEDS, type Feed, type FetchInput } from './feed';
 
 export const STATE_KEY = 'imgw/state';
 export const VIEW_KEY = 'imgw/view';
@@ -32,18 +32,13 @@ export interface Applied {
 export interface ProcessOut {
   state?: unknown;
   view?: { snapshots?: { alerts?: { state: string }[] }[] };
-  applied?: Applied;
-  applied_hydro?: Applied;
-  applied_air?: Applied;
+  /** By source id, for the sources read in this cycle. */
+  applied?: Record<string, Applied>;
   error?: string;
 }
 
 export interface Deps {
-  readFeed(): Promise<FetchInput>;
-  /** The hydro feed, read in the same cycle; each source keeps its own status. */
-  readHydro?(): Promise<FetchInput>;
-  /** The GIOŚ list, read only in the cycles where it is due. */
-  readAir?(): Promise<FetchInput>;
+  read(feed: Feed): Promise<FetchInput>;
   process(input: unknown): Promise<ProcessOut>;
 }
 
@@ -60,7 +55,7 @@ export interface ArchiveMeta {
   sources: Record<string, string>;
 }
 
-export type Outcome = { held: unknown } | { applied: Applied; applied_hydro?: Applied; applied_air?: Applied; archived: boolean };
+export type Outcome = { held: unknown } | { applied: Record<string, Applied>; archived: boolean };
 
 /**
  * Longest time from the hold check to the last write. A rollback waits for
@@ -82,16 +77,12 @@ export async function refresh(
     return { held: JSON.parse(hold) };
   }
   const [rawState, rawView] = await Promise.all([kv.get(STATE_KEY), kv.get(VIEW_KEY)]);
-  const [fetchResult, hydro, air] = await Promise.all([
-    deps.readFeed(),
-    deps.readHydro?.(),
-    airDue(at) ? deps.readAir?.() : undefined,
-  ]);
+  // All at once; each source keeps its own status, so one failure harms no other.
+  const due = FEEDS.filter((f) => f.due?.(at) ?? true);
+  const reads = Object.fromEntries(await Promise.all(due.map(async (f) => [f.id, await deps.read(f)] as const)));
   const out = await deps.process({
     state: rawState ? JSON.parse(rawState) : null,
-    fetch: fetchResult,
-    ...(hydro ? { hydro } : {}),
-    ...(air ? { air } : {}),
+    reads,
     at: at.toISOString(),
     // Earlier moments on the clock keep what this file showed for them.
     previous_view: rawView ? JSON.parse(rawView) : null,
@@ -105,17 +96,12 @@ export async function refresh(
   }
   await kv.put(STATE_KEY, JSON.stringify(out.state));
   await kv.put(VIEW_KEY, JSON.stringify(out.view));
-  const a = out.applied;
-  const others = {
-    ...(out.applied_hydro ? { applied_hydro: out.applied_hydro } : {}),
-    ...(out.applied_air ? { applied_air: out.applied_air } : {}),
-  };
-  const result = (x: Applied) => x.rejected ?? 'ok';
+  const { applied } = out;
   // A cycle where at least one source was read is a version worth restoring;
   // one where every source failed only repeats the previous data and would
   // hide how old it is. Changes are counted from the sources that were read.
-  const read = [a, out.applied_hydro, out.applied_air].filter((x): x is Applied => !!x && x.rejected === null);
-  if (!read.length) return { applied: a, ...others, archived: false };
+  const read = Object.values(applied).filter((x) => x.rejected === null);
+  if (!read.length) return { applied, archived: false };
   const sum = (f: (x: Applied) => number) => read.reduce((n, x) => n + f(x), 0);
   const meta: ArchiveMeta = {
     at: at.toISOString(),
@@ -124,15 +110,11 @@ export async function refresh(
     new: sum((x) => x.new.length),
     updated: sum((x) => x.updated.length),
     withdrawn: sum((x) => x.withdrawn.length),
-    sources: {
-      'imgw-meteo': result(a),
-      ...(out.applied_hydro ? { 'imgw-hydro': result(out.applied_hydro) } : {}),
-      ...(out.applied_air ? { 'gios-air': result(out.applied_air) } : {}),
-    },
+    sources: Object.fromEntries(Object.entries(applied).map(([id, x]) => [id, x.rejected ?? 'ok'])),
   };
   await kv.put(`${ARCHIVE_PREFIX}${meta.at}`, JSON.stringify({ state: out.state, view: out.view }), {
     expirationTtl: ARCHIVE_TTL_S,
     metadata: meta,
   });
-  return { applied: a, ...others, archived: true };
+  return { applied, archived: true };
 }

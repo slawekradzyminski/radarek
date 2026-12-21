@@ -5,7 +5,7 @@ import { defineConfig, type Plugin } from 'vite';
 
 /**
  * `vite` (dev) only: serves the local IMGW preview written by
- * `cargo run --bin imgw-meteo` (data/imgw/view.json) at /data/imgw.json, the
+ * `cargo run --bin read-sources` (data/imgw/view.json) at /data/imgw.json, the
  * path the Worker answers in production from KV.
  */
 const localImgw = (): Plugin => ({
@@ -20,7 +20,7 @@ const localImgw = (): Plugin => ({
       } catch {
         res.statusCode = 503;
         res.setHeader('content-type', 'application/json');
-        res.end(JSON.stringify({ error: 'Brak data/imgw/view.json: uruchom cargo run -p radarek-importer --bin imgw-meteo' }));
+        res.end(JSON.stringify({ error: 'Brak data/imgw/view.json: uruchom cargo run -p radarek-importer --bin read-sources' }));
       }
     });
   },

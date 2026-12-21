@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
 default-run = "radarek-importer"
-description = "Builds Radarek data files from synthetic events and the IMGW meteo feed."
+description = "Builds Radarek data files from synthetic events and the live sources."
 
 [[bin]]
 name = "radarek-importer"
@@ -23,6 +23,6 @@ default = ["net"]
 net = ["dep:ureq", "chrono/clock"]
 
 [[bin]]
-name = "imgw-meteo"
-path = "src/bin/imgw_meteo.rs"
+name = "read-sources"
+path = "src/bin/read_sources.rs"
 required-features = ["net"]

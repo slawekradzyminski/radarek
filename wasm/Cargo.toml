@@ -3,7 +3,7 @@ name = "radarek-wasm"
 version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
-description = "The IMGW meteo adapter as a WebAssembly module for the Cloudflare Worker."
+description = "The source adapters as a WebAssembly module for the Cloudflare Worker."
 publish = false
 
 [lib]
