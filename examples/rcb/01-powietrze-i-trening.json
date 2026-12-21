@@ -1,0 +1,22 @@
+{
+  "articles": [
+    {
+      "date": "21.12.2026",
+      "path": "/web/rcb/alert-rcb---test-nowy",
+      "title": "Alert RCB - test nieznanego układu (21.12)",
+      "html": "<div class=\"editor-content\"><p>Komunikat testowy bez zdania o odbiorcach.</p></div>"
+    },
+    {
+      "date": "21.12.2026",
+      "path": "/web/rcb/alert-rcb---test-powietrze",
+      "title": "Alert RCB - zagrożenie z powietrza (21.12)",
+      "html": "<div class=\"editor-content\"><p><strong>2. Godz. 15:20</strong></p><p>„UWAGA! Test: zagrożenie atakiem z powietrza. Znajdź bezpieczne miejsce.”</p><p>Alert RCB został wysłany do odbiorców na terenie części województwa lubelskiego - powiaty: Chełm, chełmski.</p><p>-----</p><p><strong>1. Godz. 15:00</strong></p><p>„UWAGA! Test: atak powietrzny na Ukrainie. Sytuacja jest monitorowana.”</p><p>Alert RCB został wysłany do odbiorców na terenie części województwa:</p><p>- lubelskiego - powiaty: Chełm, chełmski, włodawski;</p><p>- podkarpackiego - powiaty: Rzeszów, rzeszowski.</p><p>-----</p></div>"
+    },
+    {
+      "date": "21.12.2026",
+      "path": "/web/rcb/alert-rcb---test-syreny",
+      "title": "Alert RCB - trening z wykorzystaniem syren (21.12)",
+      "html": "<div class=\"editor-content\"><p><strong></strong></p><p>„ĆWICZENIA: Dziś (21.12) w godz. 17-18 na terenie Krakowa odbędzie się fikcyjny trening systemu alarmowania z wykorzystaniem syren.”</p><p>Alert RCB został wysłany do odbiorców na terenie miasta Kraków (woj. małopolskie).</p><p>-----</p></div>"
+    }
+  ]
+}

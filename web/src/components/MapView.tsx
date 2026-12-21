@@ -124,7 +124,7 @@ export function MapView({ ref, counties, voivodeships, coverage, regional, stati
         `Ostrzeżenia: <a href="https://danepubliczne.imgw.pl/" target="_blank" rel="noopener">IMGW-PIB</a> (<a href="${PROCESSING_DOC}" target="_blank" rel="noopener">dane przetworzone</a>)`,
       );
       m.attributionControl.addAttribution(
-        'Powietrze: <a href="https://powietrze.gios.gov.pl/" target="_blank" rel="noopener">GIOŚ - EKOINFONET</a>',
+        'Powietrze: <a href="https://powietrze.gios.gov.pl/" target="_blank" rel="noopener">GIOŚ - EKOINFONET</a>, <a href="https://www.gov.pl/web/rcb/komunikaty" target="_blank" rel="noopener">Alerty RCB</a>',
       );
     }
     L.control.zoom({ position: 'topright', zoomInTitle: 'Przybliż', zoomOutTitle: 'Oddal' }).addTo(m);

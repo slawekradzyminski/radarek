@@ -1,0 +1,922 @@
+//! Adapter for Alert RCB (`https://www.gov.pl/web/rcb/komunikaty`).
+//!
+//! RCB has no API: each alert is an article. Its body repeats one block per
+//! sending, newest first: an optional heading with the time, the text of the
+//! message and the sentence "Alert RCB został wysłany do odbiorców na terenie …"
+//! with voivodeships or counties. The Worker reads the list and the recent
+//! articles and hands them over as [`Listing`].
+//!
+//! The rules are strict on purpose. An article that is not understood in full
+//! is still shown, with its text, but is not placed in any county.
+
+use crate::areas::VOIVODESHIPS;
+use crate::feed::{Applied, FeedState, Fetch};
+use crate::model::{EventRevision, IssuerStatus, Scope, Source};
+use crate::polish_time::warsaw_to_utc;
+use chrono::{DateTime, Datelike, Duration, NaiveDate, NaiveTime, Utc};
+use serde::Deserialize;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::OnceLock;
+
+pub const SOURCE_ID: &str = "rcb-alert";
+pub const FEED_URL: &str = "https://www.gov.pl/web/rcb/komunikaty";
+const SITE: &str = "https://www.gov.pl";
+
+/// Radarek's rule for an air threat whose end RCB has not announced.
+const AIR_SHOWN_HOURS: i64 = 24;
+/// Alerts that ended longer ago than this are not added when first read.
+const ENDED_HOURS: i64 = 12;
+/// What stands for the area of an article that could not be placed.
+pub const AREA_IN_TEXT: &str = "obszar podany w treści komunikatu";
+
+pub fn source() -> Source {
+    Source {
+        id: SOURCE_ID.into(),
+        name: "Alert RCB".into(),
+        publisher: "Rządowe Centrum Bezpieczeństwa".into(),
+        category: "rcb".into(),
+        url: FEED_URL.into(),
+        stale_after_minutes: 60,
+        scope: Scope::County,
+        counties: vec![],
+    }
+}
+
+/// What the Worker read: the articles of the last three days, newest first.
+#[derive(Debug, Deserialize)]
+pub struct Listing {
+    pub articles: Vec<Article>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Article {
+    /// Publication day as the list shows it, "21.12.2026".
+    pub date: String,
+    /// "/web/rcb/alert-rcb---silny-wiatr-1912"
+    pub path: String,
+    pub title: String,
+    /// The article's body, HTML.
+    pub html: String,
+}
+
+// ---------- HTML to lines ----------
+
+fn entity(name: &str) -> Option<char> {
+    if let Some(code) = name.strip_prefix('#') {
+        let n = match code.strip_prefix(['x', 'X']) {
+            Some(hex) => u32::from_str_radix(hex, 16).ok()?,
+            None => code.parse().ok()?,
+        };
+        return char::from_u32(n);
+    }
+    Some(match name {
+        "amp" => '&',
+        "lt" => '<',
+        "gt" => '>',
+        "quot" => '"',
+        "apos" => '\'',
+        "nbsp" => ' ',
+        "oacute" => 'ó',
+        "Oacute" => 'Ó',
+        "bdquo" => '„',
+        "rdquo" => '”',
+        "ldquo" => '“',
+        "lsquo" => '‘',
+        "rsquo" => '’',
+        "sbquo" => '‚',
+        "ndash" => '–',
+        "mdash" => '—',
+        "hellip" => '…',
+        _ => return None,
+    })
+}
+
+/// Visible text, one line per block element or `<br>`, spaces collapsed.
+fn lines(html: &str) -> Vec<String> {
+    let mut text = String::new();
+    let mut rest = html;
+    while let Some(c) = rest.chars().next() {
+        if c == '<' {
+            let end = rest.find('>').map_or(rest.len(), |i| i + 1);
+            let name: String = rest[1..end]
+                .trim_start_matches('/')
+                .chars()
+                .take_while(char::is_ascii_alphanumeric)
+                .collect::<String>()
+                .to_lowercase();
+            if matches!(name.as_str(), "p" | "br" | "div" | "li" | "ul" | "ol" | "hr" | "tr")
+                || (name.len() == 2 && name.starts_with('h'))
+            {
+                text.push('\n');
+            }
+            rest = &rest[end..];
+            continue;
+        }
+        if c == '&' {
+            if let Some((name, ch)) =
+                rest.find(';').filter(|i| *i < 12).and_then(|i| Some((&rest[1..i], entity(&rest[1..i])?)))
+            {
+                text.push(ch);
+                rest = &rest[name.len() + 2..];
+                continue;
+            }
+        }
+        // Source line breaks are only spaces; so are the invisible characters.
+        text.push(match c {
+            '\n' | '\r' | '\t' | '\u{a0}' => ' ',
+            '\u{200b}' | '\u{feff}' | '\u{ad}' => {
+                rest = &rest[c.len_utf8()..];
+                continue;
+            }
+            other => other,
+        });
+        rest = &rest[c.len_utf8()..];
+    }
+    text.split('\n').map(|l| l.split_whitespace().collect::<Vec<_>>().join(" ")).filter(|l| !l.is_empty()).collect()
+}
+
+// ---------- blocks of an article ----------
+
+#[derive(Debug, PartialEq)]
+struct Block {
+    time: Option<NaiveTime>,
+    text: String,
+    areas: BTreeSet<String>,
+}
+
+/// "21:06", "4.06" or "17" from the start of `s`, and what follows.
+fn clock(s: &str) -> Option<(NaiveTime, &str)> {
+    let digits = |s: &str| s.bytes().take_while(u8::is_ascii_digit).count();
+    let h = digits(s);
+    if h == 0 || h > 2 {
+        return None;
+    }
+    let (hour, rest) = s.split_at(h);
+    if let Some(m) = rest.strip_prefix([':', '.']).filter(|m| digits(m) == 2) {
+        return Some((NaiveTime::from_hms_opt(hour.parse().ok()?, m[..2].parse().ok()?, 0)?, &m[2..]));
+    }
+    Some((NaiveTime::from_hms_opt(hour.parse().ok()?, 0, 0)?, rest))
+}
+
+/// A heading above a block: "7. Godz. 21:06", "Aktualizacja! - godz. 8:33",
+/// "Aktualizacja:". None for any other line, `Some(None)` for one without a time.
+fn heading(line: &str) -> Option<Option<NaiveTime>> {
+    let lower = line.to_lowercase();
+    let mut s = lower.as_str();
+    let number = s.trim_start_matches(|c: char| c.is_ascii_digit());
+    if let Some(rest) = number.strip_prefix('.').filter(|r| number.len() < s.len() && r.starts_with(' ')) {
+        s = rest;
+    }
+    let trim = |s: &'_ str| s.trim_start_matches([' ', '!', '-', '–', ':']).to_owned();
+    let mut s = trim(s);
+    let update = s.starts_with("aktualizacja");
+    if update {
+        s = trim(&s["aktualizacja".len()..]);
+    }
+    let hour = ["godz.", "godz", "g."].iter().find_map(|p| s.strip_prefix(p).map(trim));
+    if !update && hour.is_none() {
+        return None;
+    }
+    let s = hour.unwrap_or(s);
+    if s.is_empty() {
+        return Some(None);
+    }
+    clock(&s).filter(|(_, rest)| rest.trim_matches([' ', ':', '.']).is_empty()).map(|(t, _)| Some(t))
+}
+
+const QUOTES: [char; 9] = ['„', '”', '“', '"', '\'', ',', '’', '‚', ' '];
+
+fn unquote(text: &str) -> String {
+    let t = text.trim();
+    let t = t.strip_suffix('.').filter(|x| x.ends_with(['”', '"', '\'', '“'])).unwrap_or(t);
+    t.trim_matches(QUOTES).to_owned()
+}
+
+/// The blocks of an article, newest first as RCB writes them.
+fn blocks(lines: &[String]) -> Result<Vec<Block>, String> {
+    let mut out: Vec<Block> = Vec::new();
+    let (mut time, mut quote): (Option<Option<NaiveTime>>, Vec<&str>) = (None, Vec::new());
+    let mut i = 0;
+    while i < lines.len() {
+        let line = lines[i].as_str();
+        i += 1;
+        if line.chars().all(|c| matches!(c, '-' | '–' | '—' | '_' | '*' | ' '))
+            || line.to_lowercase().starts_with("uwaga! alert rcb")
+        {
+            continue;
+        }
+        if let Some(t) = heading(line) {
+            if !quote.is_empty() || time.is_some() {
+                return Err("a message without its recipients".into());
+            }
+            time = Some(t);
+            continue;
+        }
+        let sent = line.find("Alert RCB").filter(|s| line[*s..].contains("do odbiorców"));
+        let Some(sent) = sent else {
+            quote.push(line);
+            continue;
+        };
+        if !line[..sent].trim().is_empty() {
+            quote.push(&line[..sent]);
+        }
+        let (_, to) = line[sent..].split_once("na terenie").ok_or("recipients without an area")?;
+        let mut to = to.to_owned();
+        // The list of areas may go on below, one voivodeship per line.
+        while let Some(next) = lines.get(i) {
+            let goes_on = next.starts_with(['-', '–']) && next.chars().any(char::is_alphabetic);
+            if !goes_on && !to.trim_end().ends_with([':', ',', ';']) {
+                break;
+            }
+            to.push_str(" ; ");
+            to.push_str(next);
+            i += 1;
+        }
+        let areas = recipients(&to)?;
+        let text = unquote(&quote.join(" "));
+        if text.is_empty() {
+            // The sentence about the recipients written twice.
+            match out.last() {
+                Some(b) if time.is_none() && areas.is_subset(&b.areas) => continue,
+                _ => return Err("recipients without a message".into()),
+            }
+        }
+        out.push(Block { time: time.take().flatten(), text, areas });
+        quote.clear();
+    }
+    if time.is_some() {
+        return Err("a message without its recipients".into());
+    }
+    if out.is_empty() {
+        return Err("no message with recipients".into());
+    }
+    Ok(out)
+}
+
+// ---------- recipients to counties ----------
+
+/// Cities with county rights whose genitive is used in "na terenie Szczecina".
+const CITY_GENITIVE: [(&str, &str); 66] = [
+    ("białegostoku", "białystok"),
+    ("białej podlaskiej", "biała podlaska"),
+    ("bielska-białej", "bielsko-biała"),
+    ("bydgoszczy", "bydgoszcz"),
+    ("bytomia", "bytom"),
+    ("chełma", "chełm"),
+    ("chorzowa", "chorzów"),
+    ("częstochowy", "częstochowa"),
+    ("dąbrowy górniczej", "dąbrowa górnicza"),
+    ("elbląga", "elbląg"),
+    ("gdańska", "gdańsk"),
+    ("gdyni", "gdynia"),
+    ("gliwic", "gliwice"),
+    ("gorzowa wielkopolskiego", "gorzów wielkopolski"),
+    ("grudziądza", "grudziądz"),
+    ("jastrzębia-zdroju", "jastrzębie-zdrój"),
+    ("jaworzna", "jaworzno"),
+    ("jeleniej góry", "jelenia góra"),
+    ("kalisza", "kalisz"),
+    ("katowic", "katowice"),
+    ("kielc", "kielce"),
+    ("konina", "konin"),
+    ("koszalina", "koszalin"),
+    ("krakowa", "kraków"),
+    ("krosna", "krosno"),
+    ("legnicy", "legnica"),
+    ("leszna", "leszno"),
+    ("lublina", "lublin"),
+    ("łodzi", "łódź"),
+    ("łomży", "łomża"),
+    ("mysłowic", "mysłowice"),
+    ("nowego sącza", "nowy sącz"),
+    ("olsztyna", "olsztyn"),
+    ("opola", "opole"),
+    ("ostrołęki", "ostrołęka"),
+    ("piekar śląskich", "piekary śląskie"),
+    ("piotrkowa trybunalskiego", "piotrków trybunalski"),
+    ("płocka", "płock"),
+    ("poznania", "poznań"),
+    ("przemyśla", "przemyśl"),
+    ("radomia", "radom"),
+    ("rudy śląskiej", "ruda śląska"),
+    ("rybnika", "rybnik"),
+    ("rzeszowa", "rzeszów"),
+    ("siedlec", "siedlce"),
+    ("siemianowic śląskich", "siemianowice śląskie"),
+    ("skierniewic", "skierniewice"),
+    ("słupska", "słupsk"),
+    ("sopotu", "sopot"),
+    ("sosnowca", "sosnowiec"),
+    ("suwałk", "suwałki"),
+    ("szczecina", "szczecin"),
+    ("świętochłowic", "świętochłowice"),
+    ("świnoujścia", "świnoujście"),
+    ("tarnobrzega", "tarnobrzeg"),
+    ("tarnowa", "tarnów"),
+    ("torunia", "toruń"),
+    ("tychów", "tychy"),
+    ("wałbrzycha", "wałbrzych"),
+    ("warszawy", "warszawa"),
+    ("włocławka", "włocławek"),
+    ("wrocławia", "wrocław"),
+    ("zabrza", "zabrze"),
+    ("zamościa", "zamość"),
+    ("zielonej góry", "zielona góra"),
+    ("żor", "żory"),
+];
+
+/// Short name in lower case ("włodawski", "nowy sącz") → codes of its counties.
+fn counties() -> &'static BTreeMap<String, Vec<String>> {
+    static INDEX: OnceLock<BTreeMap<String, Vec<String>>> = OnceLock::new();
+    INDEX.get_or_init(|| {
+        #[derive(Deserialize)]
+        struct County {
+            teryt: String,
+            label: String,
+        }
+        let list: Vec<County> =
+            serde_json::from_str(include_str!("../../wasm/powiaty-index.json")).expect("valid county index");
+        let mut out: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for c in list {
+            let label = c.label.to_lowercase();
+            out.entry(label.strip_prefix("powiat ").unwrap_or(&label).to_owned()).or_default().push(c.teryt);
+        }
+        out
+    })
+}
+
+/// "włodawskiego" → "włodawski", "warszawskiego zachodniego" → "warszawski zachodni".
+fn nominative(name: &str) -> String {
+    if let Some((_, city)) = CITY_GENITIVE.iter().find(|(genitive, _)| *genitive == name) {
+        return (*city).to_owned();
+    }
+    name.split(' ').map(|w| w.strip_suffix("ego").unwrap_or(w)).collect::<Vec<_>>().join(" ")
+}
+
+/// The one county of this name, within a voivodeship if it is known.
+fn county(name: &str, voivodeship: Option<&str>) -> Result<String, String> {
+    let codes = counties().get(name).or_else(|| counties().get(&nominative(name)));
+    let mut found = codes.into_iter().flatten().filter(|c| voivodeship.is_none_or(|v| c.starts_with(v)));
+    match (found.next(), found.next()) {
+        (Some(code), None) => Ok(code.clone()),
+        (None, _) => Err(format!("unknown area {name:?}")),
+        _ => Err(format!("ambiguous area {name:?}")),
+    }
+}
+
+/// "lubelskiego" or "lubelskie" → "06".
+fn voivodeship(name: &str) -> Option<&'static str> {
+    VOIVODESHIPS
+        .iter()
+        .find(|(_, n)| *n == name || name.strip_suffix("go").is_some_and(|stem| stem == *n))
+        .map(|(code, _)| *code)
+}
+
+#[derive(Debug, PartialEq)]
+enum Token {
+    Voivodeship,
+    County,
+    /// A dash or colon between a voivodeship and its counties.
+    Link,
+    Separator,
+    Open,
+    Close,
+    Name(String),
+}
+
+/// Tokens of the sentence, and whether it speaks of a part of a voivodeship.
+fn tokens(text: &str) -> (Vec<Token>, bool) {
+    let mut spaced = String::new();
+    let chars: Vec<char> = text.to_lowercase().chars().collect();
+    for (i, &c) in chars.iter().enumerate() {
+        let next_to_space = |j: Option<usize>| j.and_then(|j| chars.get(j)).is_none_or(|c| c.is_whitespace());
+        match c {
+            ',' | ';' | ':' | '(' | ')' => spaced.extend([' ', c, ' ']),
+            // A hyphen inside a name ("bielsko-biała") stays in it.
+            '-' | '–' | '—' if next_to_space(i.checked_sub(1)) || next_to_space(Some(i + 1)) => {
+                spaced.push_str(" - ")
+            }
+            _ => spaced.push(c),
+        }
+    }
+    let (mut out, mut name, mut partial) = (Vec::new(), Vec::new(), false);
+    fn flush(name: &mut Vec<String>, out: &mut Vec<Token>) {
+        if !name.is_empty() {
+            out.push(Token::Name(std::mem::take(name).join(" ")));
+        }
+    }
+    for word in spaced.split_whitespace() {
+        let token = match word {
+            "," | ";" | "i" | "oraz" | "." => Some(Token::Separator),
+            "-" | ":" => Some(Token::Link),
+            "(" => Some(Token::Open),
+            ")" => Some(Token::Close),
+            "woj." | "woj" => Some(Token::Voivodeship),
+            "pow." => Some(Token::County),
+            "m." | "miasta" | "miasto" | "miast" => Some(Token::Separator),
+            "części" => {
+                partial = true;
+                continue;
+            }
+            "na" | "terenie" | "również" => continue,
+            w if w.starts_with("województw") => Some(Token::Voivodeship),
+            "powiat" | "powiatu" | "powiaty" | "powiatów" => Some(Token::County),
+            _ => None,
+        };
+        if let Some(t) = token {
+            flush(&mut name, &mut out);
+            out.push(t);
+        } else if let Some(w) = word.strip_suffix('.') {
+            name.push(w.to_owned());
+            flush(&mut name, &mut out);
+            out.push(Token::Separator);
+        } else {
+            name.push(word.to_owned());
+        }
+    }
+    flush(&mut name, &mut out);
+    (out, partial)
+}
+
+/// County codes of "części województwa lubelskiego - powiaty: włodawski, …" or
+/// "powiatu polickiego (woj. zachodniopomorskie)". A whole voivodeship means
+/// all its counties. Any word not understood is an error, never a guess.
+fn recipients(text: &str) -> Result<BTreeSet<String>, String> {
+    let (tokens, partial) = tokens(text);
+    let mut out = BTreeSet::new();
+    // Names still waiting for "(woj. …)" behind them.
+    let mut waiting: Vec<&str> = Vec::new();
+    // The voivodeship named before its counties, and whether any was listed.
+    let mut group: Option<(&str, bool)> = None;
+    let (mut of_voivodeship, mut in_brackets) = (false, false);
+    let close = |group: Option<(&str, bool)>, out: &mut BTreeSet<String>| match group {
+        Some((v, false)) if partial => Err(format!("part of voivodeship {v} without its counties")),
+        Some((v, false)) => {
+            out.extend(counties().values().flatten().filter(|c| c.starts_with(v)).cloned());
+            Ok(())
+        }
+        _ => Ok(()),
+    };
+    for (i, t) in tokens.iter().enumerate() {
+        match t {
+            Token::Voivodeship => of_voivodeship = true,
+            Token::County => of_voivodeship = false,
+            Token::Open => in_brackets = true,
+            Token::Close => (in_brackets, of_voivodeship) = (false, false),
+            Token::Link | Token::Separator => {}
+            Token::Name(n) if in_brackets => {
+                let v = voivodeship(n).filter(|_| of_voivodeship).ok_or(format!("unknown voivodeship {n:?}"))?;
+                if waiting.is_empty() {
+                    return Err(format!("voivodeship {n:?} without its counties"));
+                }
+                for name in waiting.drain(..) {
+                    out.insert(county(name, Some(v))?);
+                }
+            }
+            Token::Name(n) => {
+                let after = tokens[i + 1..].iter().find(|t| **t != Token::Link);
+                match voivodeship(n).filter(|_| of_voivodeship || after == Some(&Token::County)) {
+                    Some(v) => {
+                        close(group.take(), &mut out)?;
+                        group = Some((v, false));
+                    }
+                    None => match &mut group {
+                        Some((v, listed)) => {
+                            out.insert(county(n, Some(v))?);
+                            *listed = true;
+                        }
+                        None if of_voivodeship => return Err(format!("unknown voivodeship {n:?}")),
+                        None => waiting.push(n),
+                    },
+                }
+            }
+        }
+    }
+    close(group, &mut out)?;
+    for name in waiting {
+        out.insert(county(name, None)?);
+    }
+    if out.is_empty() {
+        return Err("no area".into());
+    }
+    Ok(out)
+}
+
+// ---------- what a message says ----------
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Air {
+    /// An attack on Ukraine is watched; no threat in Poland is announced.
+    Watch,
+    /// "Zagrożenie atakiem z powietrza. Znajdź bezpieczne miejsce."
+    Threat,
+    /// It is over.
+    End,
+}
+
+fn air(text: &str) -> Option<Air> {
+    let t = text.to_lowercase();
+    let has = |words: &[&str]| words.iter().any(|w| t.contains(w));
+    if has(&["zakończył się atak", "odwołano zagrożenie", "zagrożenie minęło", "alarm odwołany"]) {
+        Some(Air::End)
+    } else if has(&["zagrożenie atakiem z powietrza", "zagrożeniem atakiem z powietrza"]) {
+        Some(Air::Threat)
+    } else if has(&["atak powietrzny"]) {
+        Some(Air::Watch)
+    } else {
+        None
+    }
+}
+
+fn day(text: &str) -> Result<NaiveDate, String> {
+    NaiveDate::parse_from_str(text.trim(), "%d.%m.%Y").map_err(|_| format!("unreadable date {text:?}"))
+}
+
+/// Midnight in Poland at the start of `day`; `hours` later on the clock.
+fn local(day: NaiveDate, time: NaiveTime) -> Result<DateTime<Utc>, String> {
+    warsaw_to_utc(day.and_time(time))
+}
+
+/// The last day the text names, "(19/20.12)", if it is the article's day or the next.
+fn named_day(text: &str, published: NaiveDate) -> Option<NaiveDate> {
+    let compact: String = text.replace(". ", ".");
+    let mut found = None;
+    for (i, _) in compact.match_indices('.') {
+        let before: String =
+            compact[..i].chars().rev().take_while(char::is_ascii_digit).collect::<Vec<_>>().into_iter().rev().collect();
+        let after: String = compact[i + 1..].chars().take_while(char::is_ascii_digit).collect();
+        let (Ok(d), Ok(m), 2) = (before.parse::<u32>(), after.parse::<u32>(), after.len()) else { continue };
+        let candidates = [published, published + Duration::days(1)];
+        found = found.max(candidates.into_iter().find(|c| (c.day(), c.month()) == (d, m)));
+    }
+    found
+}
+
+/// "w godz. 09:00-10:00", "w godz. 17-18", "o godz. 11:00".
+fn hours(text: &str) -> Option<(NaiveTime, Option<NaiveTime>)> {
+    let (_, rest) = text.split_once("godz.")?;
+    let (from, rest) = clock(rest.trim_start())?;
+    let rest = rest.trim_start();
+    let to = ["-", "–", "do "].iter().find_map(|p| rest.strip_prefix(p)).and_then(|r| clock(r.trim_start()));
+    Some((from, to.map(|(t, _)| t).filter(|t| *t > from)))
+}
+
+/// "Alert RCB - silny wiatr (19/20.12)" → "Silny wiatr".
+fn short_title(title: &str) -> String {
+    let t = title.trim();
+    let t = if t.to_lowercase().starts_with("alert rcb") { &t["alert rcb".len()..] } else { t };
+    let t = t.split('(').next().unwrap_or(t).trim_matches([' ', '-', '–', ':']);
+    let mut c = t.chars();
+    c.next().map_or("Alert RCB".into(), |first| first.to_uppercase().chain(c).collect())
+}
+
+// ---------- articles to events ----------
+
+fn revision(article: &Article, id: String, time: DateTime<Utc>, date_only: bool) -> EventRevision {
+    EventRevision {
+        source: SOURCE_ID.into(),
+        event: id,
+        revision: 1,
+        time,
+        status: IssuerStatus::Active,
+        areas: vec![],
+        text: String::new(),
+        title: None,
+        level: None,
+        valid_from: None,
+        valid_until: None,
+        probability: None,
+        issued_by: None,
+        comment: None,
+        observed_at: None,
+        area_notes: BTreeMap::new(),
+        area_parts: BTreeMap::new(),
+        measurement: None,
+        url: Some(format!("{SITE}{}", article.path)),
+        exercise: false,
+        end_assumed: false,
+        date_only,
+    }
+}
+
+fn slug(a: &Article) -> &str {
+    a.path.rsplit('/').next().unwrap_or(&a.path)
+}
+
+/// An air threat or a watched attack, from its first message to its end.
+struct Episode {
+    kind: Air,
+    rev: EventRevision,
+    areas: BTreeSet<String>,
+    open: bool,
+}
+
+/// Follows the messages in time order. In each county the newest one decides:
+/// a threat replaces a watched attack there and an end closes both.
+fn follow(episodes: &mut Vec<Episode>, article: &Article, blocks: Vec<(DateTime<Utc>, bool, Block)>) {
+    for (n, (time, date_only, b)) in blocks.into_iter().enumerate() {
+        let kind = air(&b.text).expect("checked by the caller");
+        for e in episodes.iter_mut().filter(|e| e.open && e.kind != kind) {
+            let left: BTreeSet<String> = e.areas.difference(&b.areas).cloned().collect();
+            if left.len() == e.areas.len() {
+                continue;
+            }
+            e.rev.time = time;
+            e.rev.date_only = date_only;
+            if !left.is_empty() {
+                e.areas = left;
+                continue;
+            }
+            // The areas stay as they were, so the end is seen where it applied.
+            e.open = false;
+            if kind == Air::End {
+                e.rev.status = IssuerStatus::Cancelled;
+                e.rev.text = b.text.clone();
+            } else {
+                e.rev.valid_until = Some(time);
+            }
+        }
+        if kind == Air::End {
+            continue;
+        }
+        let until = Some(time + Duration::hours(AIR_SHOWN_HOURS));
+        let current = episodes.iter_mut().find(|e| e.open && e.kind == kind && e.rev.valid_until > Some(time));
+        if let Some(e) = current {
+            e.areas.extend(b.areas);
+            (e.rev.time, e.rev.date_only, e.rev.text, e.rev.valid_until) = (time, date_only, b.text, until);
+            continue;
+        }
+        let mut rev = revision(article, format!("{}/{}", slug(article), n + 1), time, date_only);
+        rev.title = Some(
+            if kind == Air::Threat { "Zagrożenie atakiem z powietrza" } else { "Atak powietrzny na Ukrainę" }.into(),
+        );
+        rev.text = b.text;
+        rev.valid_from = Some(time).filter(|_| !date_only);
+        rev.valid_until = until;
+        rev.end_assumed = true;
+        episodes.push(Episode { kind, rev, areas: b.areas, open: true });
+    }
+}
+
+/// Times of the blocks, oldest first. A clock that jumps back by hours means
+/// the next day; the oldest block may have no time, only the article's day.
+fn timed(published: NaiveDate, newest_first: Vec<Block>) -> Result<Vec<(DateTime<Utc>, bool, Block)>, String> {
+    let mut day = published;
+    let mut out: Vec<(DateTime<Utc>, bool, Block)> = Vec::new();
+    for b in newest_first.into_iter().rev() {
+        let last = out.last().map(|(t, d, _)| (*t, *d));
+        let (time, date_only) = match (b.time, last) {
+            (None, None) => (local(day, NaiveTime::MIN)?, true),
+            (None, Some(last)) => last,
+            (Some(t), None) => (local(day, t)?, false),
+            (Some(t), Some((before, _))) => {
+                if local(day, t)? < before - Duration::hours(6) {
+                    day += Duration::days(1);
+                }
+                (local(day, t)?.max(before), false)
+            }
+        };
+        out.push((time, date_only, b));
+    }
+    Ok(out)
+}
+
+/// Any other message: weather, smoke, a siren exercise. Blocks with the same
+/// text are one alert sent to more areas.
+fn plain(article: &Article, published: NaiveDate, blocks: Vec<Block>) -> Result<Vec<EventRevision>, String> {
+    let mut merged: Vec<Block> = Vec::new();
+    for b in blocks.into_iter().rev() {
+        match merged.iter_mut().find(|m| m.text == b.text) {
+            Some(m) => m.areas.extend(b.areas),
+            None => merged.push(b),
+        }
+    }
+    let mut out = Vec::new();
+    for (n, b) in merged.into_iter().enumerate() {
+        let lower = b.text.to_lowercase();
+        if lower.contains("odwołan") || lower.contains("zagrożenie minęło") {
+            // An end without a rule for what it ends must not look like an alert.
+            return Err("a cancellation that is not about an air threat".into());
+        }
+        let time = match b.time {
+            Some(t) => local(published, t)?,
+            None => local(published, NaiveTime::MIN)?,
+        };
+        let mut rev = revision(article, format!("{}/{}", slug(article), n + 1), time, b.time.is_none());
+        rev.exercise = lower.starts_with("ćwiczeni");
+        rev.title = Some(if rev.exercise && lower.contains("syren") {
+            "Trening syren alarmowych".into()
+        } else {
+            short_title(&article.title)
+        });
+        let named = named_day(&b.text, published);
+        let last_day = named.unwrap_or(published);
+        let next = last_day + Duration::days(1);
+        match hours(&b.text).filter(|_| rev.exercise) {
+            Some((from, Some(to))) => {
+                rev.valid_from = Some(local(last_day, from)?);
+                rev.valid_until = Some(local(last_day, to)?);
+            }
+            Some((from, None)) => {
+                rev.valid_from = Some(local(last_day, from)?);
+                rev.valid_until = Some(local(next, NaiveTime::MIN)?);
+                rev.end_assumed = true;
+            }
+            None => {
+                // A day named in the text ends at midnight. Without one the
+                // alert stays until noon, so one from late evening is not lost.
+                let end =
+                    if named.is_some() { NaiveTime::MIN } else { NaiveTime::from_hms_opt(12, 0, 0).expect("noon") };
+                rev.valid_until = Some(local(next, end)?);
+                rev.end_assumed = true;
+            }
+        }
+        rev.areas = b.areas.into_iter().collect();
+        rev.text = b.text;
+        out.push(rev);
+    }
+    Ok(out)
+}
+
+/// An article the rules do not cover: its text, in no county.
+fn unplaced(article: &Article, published: NaiveDate, lines: &[String]) -> Result<EventRevision, String> {
+    let mut rev = revision(article, slug(article).to_owned(), local(published, NaiveTime::MIN)?, true);
+    rev.title = Some(short_title(&article.title));
+    rev.text = if lines.is_empty() { article.title.trim().to_owned() } else { lines.join("\n") };
+    if rev.text.chars().count() > 1500 {
+        rev.text = rev.text.chars().take(1500).chain(['…']).collect();
+    }
+    rev.areas = vec![AREA_IN_TEXT.into()];
+    rev.valid_until =
+        Some(local(published + Duration::days(1), NaiveTime::from_hms_opt(12, 0, 0).expect("valid time"))?);
+    rev.end_assumed = true;
+    Ok(rev)
+}
+
+/// What the articles say at `at`, and why some were left out or not placed.
+#[derive(Debug, Default)]
+pub struct Parsed {
+    pub alerts: Vec<EventRevision>,
+    pub notes: Vec<String>,
+}
+
+pub fn parse_listing(body: &str, at: DateTime<Utc>) -> Result<Parsed, String> {
+    let listing: Listing = serde_json::from_str(body).map_err(|e| format!("invalid JSON: {e}"))?;
+    let mut out = Parsed::default();
+    let mut episodes: Vec<Episode> = Vec::new();
+    // Oldest first: an end may come in a later article than its start.
+    let mut air_articles = Vec::new();
+    for article in listing.articles.iter().rev() {
+        let published = day(&article.date)?;
+        if !article.title.trim().to_lowercase().starts_with("alert rcb") {
+            out.notes.push(format!("{}: not an Alert RCB", slug(article)));
+            continue;
+        }
+        let lines = lines(&article.html);
+        let read = blocks(&lines).and_then(|blocks| {
+            if blocks.iter().all(|b| air(&b.text).is_none()) {
+                return Ok((plain(article, published, blocks)?, None));
+            }
+            if blocks.iter().any(|b| air(&b.text).is_none()) {
+                return Err("an air threat mixed with another message".into());
+            }
+            let timed = timed(published, blocks)?;
+            if timed.last().is_some_and(|(t, ..)| *t > at + Duration::minutes(10)) {
+                return Err("a message from the future".into());
+            }
+            Ok((vec![], Some(timed)))
+        });
+        match read {
+            Ok((alerts, timed)) => {
+                out.alerts.extend(alerts);
+                air_articles.extend(timed.map(|t| (article, t)));
+            }
+            Err(why) => {
+                out.notes.push(format!("{}: not placed: {why}", slug(article)));
+                out.alerts.push(unplaced(article, published, &lines)?);
+            }
+        }
+    }
+    air_articles.sort_by_key(|(_, t)| t[0].0);
+    for (article, timed) in air_articles {
+        follow(&mut episodes, article, timed);
+    }
+    out.alerts.extend(episodes.into_iter().filter_map(|e| {
+        let mut rev = e.rev;
+        // Replaced at the very moment it was sent: it was never in force alone.
+        let empty = rev.valid_from.is_some() && rev.valid_until <= rev.valid_from;
+        rev.areas = e.areas.into_iter().collect();
+        (!empty).then_some(rev)
+    }));
+    let long_ago = at - Duration::hours(ENDED_HOURS);
+    out.alerts.retain(|r| {
+        let ended = if r.status == IssuerStatus::Cancelled { Some(r.time) } else { r.valid_until };
+        ended.is_none_or(|t| t > long_ago)
+    });
+    Ok(out)
+}
+
+/// Records one check of the RCB articles made at `at`.
+pub fn apply(state: &mut FeedState, at: DateTime<Utc>, fetch: Fetch) -> Applied {
+    let mut skipped = Vec::new();
+    let applied = state.apply_source(SOURCE_ID, at, fetch, |body| {
+        let parsed = parse_listing(body, at)?;
+        skipped = parsed.notes;
+        Ok(parsed.alerts)
+    });
+    Applied { skipped, ..applied }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn codes(text: &str) -> Result<Vec<String>, String> {
+        recipients(text).map(|s| s.into_iter().collect())
+    }
+
+    #[test]
+    fn every_city_with_county_rights_has_a_genitive() {
+        let cities: BTreeSet<&str> = CITY_GENITIVE.iter().map(|(_, city)| *city).collect();
+        let list: Vec<serde_json::Value> = serde_json::from_str(include_str!("../../wasm/powiaty-index.json")).unwrap();
+        let index: BTreeSet<String> =
+            list.iter().filter(|c| c["kind"] == "city").map(|c| c["label"].as_str().unwrap().to_lowercase()).collect();
+        assert_eq!(cities.into_iter().map(str::to_owned).collect::<BTreeSet<_>>(), index);
+    }
+
+    #[test]
+    fn recipients_as_rcb_writes_them() {
+        for (text, expected) in [
+            ("Szczecina i powiatu polickiego (woj. zachodniopomorskie).", vec!["3211", "3262"]),
+            ("miasta Katowice (woj. śląskie).", vec!["2469"]),
+            // The county, not the voivodeship.
+            ("powiatu lubelskiego (woj. lubelskie).", vec!["0609"]),
+            ("części województwa lubelskiego - włodawski, Chełm.", vec!["0619", "0662"]),
+            ("części województwa podkarpackiego -powiaty: : jasielski, Krosno", vec!["1805", "1861"]),
+            (
+                "części województwa: śląskiego - powiaty: bielski, Bielsko-Biała, woj. małopolskiego - powiaty: suski.",
+                vec!["1215", "2402", "2461"],
+            ),
+            (
+                "województwa: śląskiego - powiaty: żywiecki oraz małopolskiego - powiat tatrzański.",
+                vec!["1217", "2417"],
+            ),
+            (
+                "części województwa: ; - lubelskiego - powiaty: Zamość; ; - podkarpackiego - powiaty: Rzeszów.",
+                vec!["0664", "1863"],
+            ),
+            ("powiatów: gorlickiego, m. Nowy Sącz i wadowickiego (woj. małopolskie).", vec!["1205", "1218", "1262"]),
+            ("części województwa lubelskiego - powiaty: rycki. Podkarpackiego- powiaty: Krosno.", vec!["0616", "1861"]),
+        ] {
+            assert_eq!(codes(text).unwrap(), expected, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_whole_voivodeship_is_all_its_counties() {
+        assert_eq!(codes("województwa lubuskiego.").unwrap().len(), 14);
+        let two = codes("woj. lubelskiego i podkarpackiego.").unwrap();
+        assert!(two.iter().all(|c| c.starts_with("06") || c.starts_with("18")));
+        assert_eq!(two.len(), 24 + 25);
+    }
+
+    #[test]
+    fn anything_unclear_is_an_error() {
+        for text in [
+            "gminy Ełk",
+            "części województwa lubelskiego",
+            "powiatu bielskiego",
+            "powiatu nowotarskiego z wyłączeniem gminy Rabka-Zdrój (woj. małopolskie)",
+            "powiatu włodawskiego (woj. śląskie)",
+            "całej Polski",
+            "",
+        ] {
+            assert!(codes(text).is_err(), "{text}: {:?}", codes(text));
+        }
+    }
+
+    #[test]
+    fn headings() {
+        let t = |h, m| Some(NaiveTime::from_hms_opt(h, m, 0));
+        assert_eq!(heading("7. Godz. 21:06"), t(21, 6));
+        assert_eq!(heading("1.  Godz. 4.06"), t(4, 6));
+        assert_eq!(heading("Aktualizacja! - godz. 8:33"), t(8, 33));
+        assert_eq!(heading("2. Aktualizacja - g. 10:53"), t(10, 53));
+        assert_eq!(heading("Aktualizacja! - 23:06"), t(23, 6));
+        assert_eq!(heading("Aktualizacja:"), Some(None));
+        assert_eq!(heading("„UWAGA! Rosyjski atak powietrzny na Ukrainie."), None);
+    }
+
+    #[test]
+    fn days_and_hours_in_the_text() {
+        let d = |d, m| NaiveDate::from_ymd_opt(2026, m, d);
+        let published = d(19, 12).unwrap();
+        assert_eq!(named_day("Dziś i jutro (19/20.12) prognozowany", published), d(20, 12));
+        assert_eq!(named_day("Dziś (19. 12) w godz. 12:00-13:00", published), d(19, 12));
+        assert_eq!(named_day("Pożar hali.", published), None);
+        let t = |h, m| NaiveTime::from_hms_opt(h, m, 0).unwrap();
+        assert_eq!(hours("w godz. 09-13 na"), Some((t(9, 0), Some(t(13, 0)))));
+        assert_eq!(hours("w godz. 11:00-11:40 na"), Some((t(11, 0), Some(t(11, 40)))));
+        assert_eq!(hours("o godz. 11:00 na"), Some((t(11, 0), None)));
+    }
+}

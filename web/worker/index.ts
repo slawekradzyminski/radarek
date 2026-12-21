@@ -1,6 +1,6 @@
 /**
- * radarek.pl Worker. Every 10 minutes it reads the IMGW warnings once and,
- * twice an hour, the GIOŚ air quality notices,
+ * radarek.pl Worker. Every 10 minutes it reads the IMGW warnings and the
+ * RCB alerts once and, twice an hour, the GIOŚ air quality notices,
  * runs the Rust adapter (compiled to WebAssembly from /wasm) and keeps the
  * adapter state, the page's data file and 48 h of earlier versions in KV
  * (worker/refresh.ts); scripts/imgw-data.mjs lists and rolls back versions.
@@ -9,6 +9,7 @@
  */
 import wasm from './radarek_wasm.wasm?module';
 import { readFeed } from './feed';
+import { readRcb } from './rcb';
 import { VIEW_KEY, refresh, type ProcessOut } from './refresh';
 
 interface Env {
@@ -45,7 +46,7 @@ async function process(input: unknown): Promise<ProcessOut> {
 }
 
 async function cycle(env: Env, at = new Date()): Promise<void> {
-  const out = await refresh(env.RADAREK, { read: (feed) => readFeed(feed.url), process }, at);
+  const out = await refresh(env.RADAREK, { read: (feed) => (feed.id === 'rcb-alert' ? readRcb(feed.url, at) : readFeed(feed.url)), process }, at);
   console.log(JSON.stringify({ at: at.toISOString(), ...out }));
 }
 

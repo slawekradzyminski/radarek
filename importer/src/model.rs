@@ -66,6 +66,18 @@ pub struct EventRevision {
     /// notice says nothing about the rest of the county the station is in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub measurement: Option<Measurement>,
+    /// The issuer's page about this alert, when it has its own (RCB).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    /// An announced exercise (sirens), not a threat. Never colours the map.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub exercise: bool,
+    /// `valid_until` is Radarek's rule: the issuer gave no end.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub end_assumed: bool,
+    /// The issuer gave only the day of publication; `time` is its midnight.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub date_only: bool,
 }
 
 /// What one station measured, as the issuer reports it.

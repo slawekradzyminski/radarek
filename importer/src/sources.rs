@@ -3,7 +3,7 @@
 
 use crate::feed::{Applied, FeedState, Fetch};
 use crate::model::Source;
-use crate::{gios, imgw, imgw_hydro};
+use crate::{gios, imgw, imgw_hydro, rcb};
 use chrono::{DateTime, Utc};
 
 pub struct Adapter {
@@ -15,7 +15,7 @@ pub struct Adapter {
     pub apply: fn(&mut FeedState, DateTime<Utc>, Fetch) -> Applied,
 }
 
-pub static ADAPTERS: [Adapter; 3] = [
+pub static ADAPTERS: [Adapter; 4] = [
     Adapter { id: imgw::SOURCE_ID, url: imgw::FEED_URL, source: imgw::source, apply: FeedState::apply },
     Adapter {
         id: imgw_hydro::SOURCE_ID,
@@ -24,6 +24,7 @@ pub static ADAPTERS: [Adapter; 3] = [
         apply: imgw_hydro::apply,
     },
     Adapter { id: gios::SOURCE_ID, url: gios::FEED_URL, source: gios::source, apply: gios::apply },
+    Adapter { id: rcb::SOURCE_ID, url: rcb::FEED_URL, source: rcb::source, apply: rcb::apply },
 ];
 
 pub fn adapter(id: &str) -> Result<&'static Adapter, String> {

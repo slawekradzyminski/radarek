@@ -159,7 +159,7 @@ test.describe('phase 3: coverage and delay are visible', () => {
     await page.goto('/');
     // A file with the meteo source only says so; with hydro, see phase 4.
     await expect(page.locator('#coverage')).toContainText('ostrzeżenia meteorologiczne IMGW-PIB dla powiatów');
-    await expect(page.locator('#coverage')).toContainText('Ostrzeżenia hydrologiczne i komunikaty Alert RCB nie są jeszcze podłączone');
+    await expect(page.locator('#coverage')).toContainText('Ostrzeżenia hydrologiczne nie są jeszcze podłączone. Komunikaty Alert RCB nie są jeszcze podłączone');
   });
 
   test('the check time comes with how long ago it was, updated while open', async ({ page }) => {

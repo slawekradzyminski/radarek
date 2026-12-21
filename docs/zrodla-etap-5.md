@@ -6,7 +6,8 @@ Stan sprawdzony 21 grudnia 2026. Nowa warstwa trafia na mapę dopiero wtedy, gdy
 |---|---|---|
 | GIOŚ, jakość powietrza | **podłączone** | otwarta licencja, publiczne API, znana stacja i powiat |
 | Lasy Państwowe / IBL, zagrożenie pożarowe lasów | **odłożone** | zgłoszenie do BDL wysłane 21.12.2026, czekamy na odpowiedź, a sezon jest zamknięty |
-| Alert RCB, zagrożenia z powietrza | **niepodłączone** | brak znalezionego API, obszar i czas tylko w treści artykułu |
+| Alert RCB, zagrożenia z powietrza | **podłączone w fazie 7** | brak API, ale artykuły podają powiaty i godziny w stałym układzie |
+| alerts.in.ua, alarmy w Ukrainie | **czekamy na token** | wniosek wysłany 21.12.2026, dane przez API dotyczą terytorium Ukrainy |
 | Regionalny System Ostrzegania | **niepodłączone** | dawny adres XML nie działa, nie znaleziono innego |
 | GDDKiA, utrudnienia na drogach | **niepodłączone** | licencja CC0, ale serwer z danymi nie odpowiada |
 | PAA, moc dawki promieniowania | **poza zakresem** | pomiary bez ostrzeżeń, warunki niesprawdzone |
@@ -29,9 +30,13 @@ Stan sprawdzony 21 grudnia 2026. Nowa warstwa trafia na mapę dopiero wtedy, gdy
 
 ## Zagrożenia z powietrza i Alert RCB
 
-RCB publikuje komunikaty jako artykuły na gov.pl, np. [Alert RCB o zagrożeniu z powietrza](https://www.gov.pl/web/rcb/alert-rcb---zagrozenie-z-powietrza2). Teksty serwisu mają licencję CC BY-SA 4.0, więc przeszkodą nie jest licencja. Nie znaleźliśmy API ani kanału z obszarem, początkiem, końcem i odwołaniem. Odczytywanie ich z tekstu mogłoby pokazać nieaktualne zagrożenie albo zły powiat, a przy zagrożeniu z powietrza to błąd nie do przyjęcia. alerts.in.ua wymaga tokena, a warunki dalszego udostępniania danych dla Polski są nieznane. Warstwa wymaga odpowiedzi RCB.
-
-Sprawdzone ponownie 21 grudnia 2026: RCB ma w dane.gov.pl [dwa zbiory](https://dane.gov.pl/pl/institution/91,rzadowe-centrum-bezpieczenstwa), oba z dokumentami z 2017 roku i bez alertów. Dawny serwis `alert.rcb.gov.pl` przekierowuje na gov.pl. Pełne treści alertów są na [liście komunikatów RCB](https://www.gov.pl/web/rcb/komunikaty), ale to strona HTML bez RSS. Alert o wietrze z 19/20.12 i alerty o zagrożeniu z powietrza z 19.12 nie podają na niej obszaru, więc nie da się ich przypisać do powiatów.
+- **Pochodzenie.** [Lista komunikatów RCB](https://www.gov.pl/web/rcb/komunikaty) na gov.pl i artykuły, do których prowadzi. API ani RSS nie znaleźliśmy. Dwa zbiory RCB w [dane.gov.pl](https://dane.gov.pl/pl/institution/91,rzadowe-centrum-bezpieczenstwa) to dokumenty z 2017 roku.
+- **Warunki.** Teksty gov.pl mają licencję CC BY-SA 4.0. Podajemy źródło i licencję, a treść cytujemy.
+- **Sprostowanie.** Wcześniejsza ocena mówiła, że alerty nie podają obszaru. To prawda o liście, ale nie o artykułach. Każda wysyłka ma w artykule zdanie „Alert RCB został wysłany do odbiorców na terenie…”, a przy zagrożeniach z powietrza także godzinę i komunikat o zakończeniu.
+- **Sprawdzenie.** W 36 wpisach z 25.11–21.12.2026 były 34 alerty. Reguły odczytały obszar we wszystkich. Dwa pozostałe wpisy (stopnie alarmowe, komunikat o smogu) nie są alertami RCB i ich nie pokazujemy.
+- **Zasady.** Odczyt jest ścisły i bez AI ([`rcb.rs`](../importer/src/rcb.rs)). Jeśli choć jedna nazwa lub blok jest niejasny, cały artykuł pokazujemy bez przypisania do powiatu, a w każdym powiecie jest o tym informacja. W danym powiecie decyduje najnowsza wiadomość. Bez komunikatu o zakończeniu zagrożenie z powietrza pokazujemy przez 24 godziny i piszemy, że to nasza zasada.
+- **Treningi syren** są osobno, poza mapą i licznikiem alertów.
+- **Ograniczenia.** Czytamy listę co 10 minut, a gov.pl może podać kopię sprzed 10 minut. Alert o ataku trwa czasem krócej. Radarek nie zastępuje SMS-a od RCB. Zmiana układu artykułu przeniesie alerty na listę bez obszaru.
 
 ## Pozostałe
 

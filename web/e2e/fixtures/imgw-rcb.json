@@ -1,0 +1,448 @@
+{
+  "areas": {
+    "0201": {
+      "kind": "county",
+      "label": "powiat bolesławiecki"
+    },
+    "0261": {
+      "kind": "city",
+      "label": "Jelenia Góra"
+    },
+    "0603": {
+      "kind": "county",
+      "label": "powiat chełmski"
+    },
+    "0619": {
+      "kind": "county",
+      "label": "powiat włodawski"
+    },
+    "0662": {
+      "kind": "city",
+      "label": "Chełm"
+    },
+    "1201": {
+      "kind": "county",
+      "label": "powiat bocheński"
+    },
+    "1216": {
+      "kind": "county",
+      "label": "powiat tarnowski"
+    },
+    "1261": {
+      "kind": "city",
+      "label": "Kraków"
+    },
+    "1263": {
+      "kind": "city",
+      "label": "Tarnów"
+    },
+    "1816": {
+      "kind": "county",
+      "label": "powiat rzeszowski"
+    },
+    "1863": {
+      "kind": "city",
+      "label": "Rzeszów"
+    },
+    "3064": {
+      "kind": "city",
+      "label": "Poznań"
+    }
+  },
+  "clock": [
+    "2026-12-21T15:30:00Z"
+  ],
+  "default_time": "2026-12-21T15:30:00Z",
+  "generated_by": "radarek-importer 0.1.0",
+  "import": {
+    "added": 6,
+    "conflicts": [],
+    "duplicates": 0
+  },
+  "label": "IMGW-PIB · ostrzeżenia meteorologiczne, Alert RCB (dane przetworzone)",
+  "snapshots": [
+    {
+      "alerts": [
+        {
+          "areas": [
+            "1201",
+            "1216",
+            "1263"
+          ],
+          "comment": null,
+          "event": "Fk20261221090500001",
+          "history": [
+            {
+              "areas": [
+                "1201",
+                "1216",
+                "1263"
+              ],
+              "change": null,
+              "observed_at": "2026-12-21T15:30:00Z",
+              "revision": 1,
+              "status": "active",
+              "text": "Fikcyjne ostrzeżenie testowe. Prognozuje się gęste mgły ograniczające widzialność miejscami poniżej 200 m.",
+              "time": "2026-12-21T09:05:00Z"
+            }
+          ],
+          "issued_at": "2026-12-21T09:05:00Z",
+          "issued_by": "Biuro testowe (fikcyjne)",
+          "key": "imgw-meteo/Fk20261221090500001",
+          "level": "1",
+          "probability": "80",
+          "revision": 1,
+          "source": "imgw-meteo",
+          "state": "active",
+          "text": "Fikcyjne ostrzeżenie testowe. Prognozuje się gęste mgły ograniczające widzialność miejscami poniżej 200 m.",
+          "title": "Gęsta mgła",
+          "unassigned": [],
+          "valid_from": "2026-12-21T15:00:00Z",
+          "valid_until": "2026-12-22T09:00:00Z"
+        },
+        {
+          "areas": [
+            "0201",
+            "0261",
+            "3064"
+          ],
+          "comment": "Fikcyjny komentarz: najniższa temperatura w dolinach.",
+          "event": "Fk20261221091000002",
+          "history": [
+            {
+              "areas": [
+                "0201",
+                "0261",
+                "3064"
+              ],
+              "change": null,
+              "observed_at": "2026-12-21T15:30:00Z",
+              "revision": 1,
+              "status": "active",
+              "text": "Fikcyjne ostrzeżenie testowe. Prognozuje się temperaturę minimalną od -22°C do -18°C.",
+              "time": "2026-12-21T09:10:00Z"
+            }
+          ],
+          "issued_at": "2026-12-21T09:10:00Z",
+          "issued_by": "Biuro testowe (fikcyjne)",
+          "key": "imgw-meteo/Fk20261221091000002",
+          "level": "2",
+          "probability": "90",
+          "revision": 1,
+          "source": "imgw-meteo",
+          "state": "upcoming",
+          "text": "Fikcyjne ostrzeżenie testowe. Prognozuje się temperaturę minimalną od -22°C do -18°C.",
+          "title": "Silny mróz",
+          "unassigned": [],
+          "valid_from": "2026-12-21T19:00:00Z",
+          "valid_until": "2026-12-23T07:00:00Z"
+        },
+        {
+          "areas": [],
+          "comment": null,
+          "date_only": true,
+          "end_assumed": true,
+          "event": "alert-rcb---test-nowy",
+          "history": [
+            {
+              "areas": [],
+              "change": null,
+              "date_only": true,
+              "observed_at": "2026-12-21T15:30:00Z",
+              "revision": 1,
+              "status": "active",
+              "text": "Komunikat testowy bez zdania o odbiorcach.",
+              "time": "2026-12-20T23:00:00Z"
+            }
+          ],
+          "issued_at": "2026-12-20T23:00:00Z",
+          "issued_by": null,
+          "key": "rcb-alert/alert-rcb---test-nowy",
+          "level": null,
+          "probability": null,
+          "revision": 1,
+          "source": "rcb-alert",
+          "state": "active",
+          "text": "Komunikat testowy bez zdania o odbiorcach.",
+          "title": "Test nieznanego układu",
+          "unassigned": [
+            "obszar podany w treści komunikatu"
+          ],
+          "url": "https://www.gov.pl/web/rcb/alert-rcb---test-nowy",
+          "valid_from": null,
+          "valid_until": "2026-12-22T11:00:00Z"
+        },
+        {
+          "areas": [
+            "0619",
+            "1816",
+            "1863"
+          ],
+          "comment": null,
+          "end_assumed": true,
+          "event": "alert-rcb---test-powietrze/1",
+          "history": [
+            {
+              "areas": [
+                "0619",
+                "1816",
+                "1863"
+              ],
+              "change": null,
+              "observed_at": "2026-12-21T15:30:00Z",
+              "revision": 1,
+              "status": "active",
+              "text": "UWAGA! Test: atak powietrzny na Ukrainie. Sytuacja jest monitorowana.",
+              "time": "2026-12-21T14:20:00Z"
+            }
+          ],
+          "issued_at": "2026-12-21T14:20:00Z",
+          "issued_by": null,
+          "key": "rcb-alert/alert-rcb---test-powietrze/1",
+          "level": null,
+          "probability": null,
+          "revision": 1,
+          "source": "rcb-alert",
+          "state": "active",
+          "text": "UWAGA! Test: atak powietrzny na Ukrainie. Sytuacja jest monitorowana.",
+          "title": "Atak powietrzny na Ukrainę",
+          "unassigned": [],
+          "url": "https://www.gov.pl/web/rcb/alert-rcb---test-powietrze",
+          "valid_from": "2026-12-21T14:00:00Z",
+          "valid_until": "2026-12-22T14:00:00Z"
+        },
+        {
+          "areas": [
+            "0603",
+            "0662"
+          ],
+          "comment": null,
+          "end_assumed": true,
+          "event": "alert-rcb---test-powietrze/2",
+          "history": [
+            {
+              "areas": [
+                "0603",
+                "0662"
+              ],
+              "change": null,
+              "observed_at": "2026-12-21T15:30:00Z",
+              "revision": 1,
+              "status": "active",
+              "text": "UWAGA! Test: zagrożenie atakiem z powietrza. Znajdź bezpieczne miejsce.",
+              "time": "2026-12-21T14:20:00Z"
+            }
+          ],
+          "issued_at": "2026-12-21T14:20:00Z",
+          "issued_by": null,
+          "key": "rcb-alert/alert-rcb---test-powietrze/2",
+          "level": null,
+          "probability": null,
+          "revision": 1,
+          "source": "rcb-alert",
+          "state": "active",
+          "text": "UWAGA! Test: zagrożenie atakiem z powietrza. Znajdź bezpieczne miejsce.",
+          "title": "Zagrożenie atakiem z powietrza",
+          "unassigned": [],
+          "url": "https://www.gov.pl/web/rcb/alert-rcb---test-powietrze",
+          "valid_from": "2026-12-21T14:20:00Z",
+          "valid_until": "2026-12-22T14:20:00Z"
+        },
+        {
+          "areas": [
+            "1261"
+          ],
+          "comment": null,
+          "date_only": true,
+          "event": "alert-rcb---test-syreny/1",
+          "exercise": true,
+          "history": [
+            {
+              "areas": [
+                "1261"
+              ],
+              "change": null,
+              "date_only": true,
+              "observed_at": "2026-12-21T15:30:00Z",
+              "revision": 1,
+              "status": "active",
+              "text": "ĆWICZENIA: Dziś (21.12) w godz. 17-18 na terenie Krakowa odbędzie się fikcyjny trening systemu alarmowania z wykorzystaniem syren.",
+              "time": "2026-12-20T23:00:00Z"
+            }
+          ],
+          "issued_at": "2026-12-20T23:00:00Z",
+          "issued_by": null,
+          "key": "rcb-alert/alert-rcb---test-syreny/1",
+          "level": null,
+          "probability": null,
+          "revision": 1,
+          "source": "rcb-alert",
+          "state": "upcoming",
+          "text": "ĆWICZENIA: Dziś (21.12) w godz. 17-18 na terenie Krakowa odbędzie się fikcyjny trening systemu alarmowania z wykorzystaniem syren.",
+          "title": "Trening syren alarmowych",
+          "unassigned": [],
+          "url": "https://www.gov.pl/web/rcb/alert-rcb---test-syreny",
+          "valid_from": "2026-12-21T16:00:00Z",
+          "valid_until": "2026-12-21T17:00:00Z"
+        }
+      ],
+      "at": "2026-12-21T15:30:00Z",
+      "by_area": {
+        "0201": [
+          {
+            "covers_now": false,
+            "key": "imgw-meteo/Fk20261221091000002",
+            "revisions": [
+              1
+            ]
+          }
+        ],
+        "0261": [
+          {
+            "covers_now": false,
+            "key": "imgw-meteo/Fk20261221091000002",
+            "revisions": [
+              1
+            ]
+          }
+        ],
+        "0603": [
+          {
+            "covers_now": true,
+            "key": "rcb-alert/alert-rcb---test-powietrze/2",
+            "revisions": [
+              1
+            ]
+          }
+        ],
+        "0619": [
+          {
+            "covers_now": true,
+            "key": "rcb-alert/alert-rcb---test-powietrze/1",
+            "revisions": [
+              1
+            ]
+          }
+        ],
+        "0662": [
+          {
+            "covers_now": true,
+            "key": "rcb-alert/alert-rcb---test-powietrze/2",
+            "revisions": [
+              1
+            ]
+          }
+        ],
+        "1201": [
+          {
+            "covers_now": true,
+            "key": "imgw-meteo/Fk20261221090500001",
+            "revisions": [
+              1
+            ]
+          }
+        ],
+        "1216": [
+          {
+            "covers_now": true,
+            "key": "imgw-meteo/Fk20261221090500001",
+            "revisions": [
+              1
+            ]
+          }
+        ],
+        "1261": [
+          {
+            "covers_now": false,
+            "key": "rcb-alert/alert-rcb---test-syreny/1",
+            "revisions": [
+              1
+            ]
+          }
+        ],
+        "1263": [
+          {
+            "covers_now": true,
+            "key": "imgw-meteo/Fk20261221090500001",
+            "revisions": [
+              1
+            ]
+          }
+        ],
+        "1816": [
+          {
+            "covers_now": true,
+            "key": "rcb-alert/alert-rcb---test-powietrze/1",
+            "revisions": [
+              1
+            ]
+          }
+        ],
+        "1863": [
+          {
+            "covers_now": true,
+            "key": "rcb-alert/alert-rcb---test-powietrze/1",
+            "revisions": [
+              1
+            ]
+          }
+        ],
+        "3064": [
+          {
+            "covers_now": false,
+            "key": "imgw-meteo/Fk20261221091000002",
+            "revisions": [
+              1
+            ]
+          }
+        ]
+      },
+      "sources": [
+        {
+          "alert_count": 1,
+          "id": "imgw-meteo",
+          "last_check": "2026-12-21T15:30:00Z",
+          "last_error": null,
+          "last_success": "2026-12-21T15:30:00Z",
+          "state": "current"
+        },
+        {
+          "alert_count": 3,
+          "id": "rcb-alert",
+          "last_check": "2026-12-21T15:30:00Z",
+          "last_error": null,
+          "last_success": "2026-12-21T15:30:00Z",
+          "state": "current"
+        }
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "category": "meteo",
+      "id": "imgw-meteo",
+      "name": "IMGW-PIB · ostrzeżenia meteorologiczne",
+      "publisher": "Instytut Meteorologii i Gospodarki Wodnej – PIB",
+      "scope": "county",
+      "stale_after_minutes": 90,
+      "url": "https://meteo.imgw.pl/"
+    },
+    {
+      "category": "rcb",
+      "id": "rcb-alert",
+      "name": "Alert RCB",
+      "publisher": "Rządowe Centrum Bezpieczeństwa",
+      "scope": "county",
+      "stale_after_minutes": 60,
+      "url": "https://www.gov.pl/web/rcb/komunikaty"
+    }
+  ],
+  "unassigned": [
+    {
+      "area": "obszar podany w treści komunikatu",
+      "event": "alert-rcb---test-nowy",
+      "revision": 1,
+      "source": "rcb-alert"
+    }
+  ]
+}

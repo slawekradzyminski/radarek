@@ -4,11 +4,11 @@
 
 Radarek to niezależny projekt open source. Chcemy, by po wybraniu miejsca na mapie każdy mógł szybko sprawdzić, jakie alerty obowiązują w okolicy, jakiego obszaru dotyczą i do kiedy są ważne.
 
-**Mapa działa na [radarek.pl](https://radarek.pl) z ostrzeżeniami meteorologicznymi i hydrologicznymi IMGW-PIB.** Ostrzeżenia hydrologiczne są wydawane dla zlewni rzek, więc na mapie zaznaczamy całe województwo z ich liczbą, a szczegóły pokazujemy na liście. Mapa zaznacza też stacje GIOŚ, które zmierzyły przekroczenie poziomu informowania lub alarmowego zanieczyszczeń powietrza. Alert RCB jest dopiero planowany. Radarek nie zastępuje oficjalnych komunikatów, które publikują m.in. [Rządowe Centrum Bezpieczeństwa](https://www.gov.pl/web/rcb) i [IMGW-PIB](https://meteo.imgw.pl/).
+**Mapa działa na [radarek.pl](https://radarek.pl) z ostrzeżeniami meteorologicznymi i hydrologicznymi IMGW-PIB.** Ostrzeżenia hydrologiczne są wydawane dla zlewni rzek, więc na mapie zaznaczamy całe województwo z ich liczbą, a szczegóły pokazujemy na liście. Mapa zaznacza też stacje GIOŚ, które zmierzyły przekroczenie poziomu informowania lub alarmowego zanieczyszczeń powietrza. Pokazuje też alerty RCB, w tym o zagrożeniu z powietrza, w powiatach wymienionych w komunikacie. Radarek nie zastępuje oficjalnych komunikatów, które publikują m.in. [Rządowe Centrum Bezpieczeństwa](https://www.gov.pl/web/rcb) i [IMGW-PIB](https://meteo.imgw.pl/).
 
 ## Co znajdziesz na mapie
 
-Na początek planujemy połączyć komunikaty Alert RCB z ostrzeżeniami meteorologicznymi i hydrologicznymi IMGW-PIB. Docelowo chcemy pokazywać również ostrzeżenia o pożarach, zagrożeniach z powietrza i inne publiczne komunikaty służb.
+Łączymy ostrzeżenia IMGW-PIB, powiadomienia GIOŚ i alerty RCB, w tym o zagrożeniach z powietrza. Docelowo chcemy pokazywać również ostrzeżenia o pożarach i inne publiczne komunikaty służb.
 
 Jeśli dla wybranego miejsca obowiązują jednocześnie ostrzeżenie przed burzą i alert o zagrożeniu powodziowym, zobaczysz oba. Przy każdym sprawdzisz:
 
@@ -161,7 +161,7 @@ Program `read-sources` robi to samo z linii poleceń. Zapisuje stan w `data/imgw
 cargo run -q -p radarek-importer --bin read-sources -- --state data/imgw/state.json --boundaries web/public/geo/powiaty.geojson --out data/imgw/view.json --fetch imgw-meteo --fetch imgw-hydro --fetch gios-air
 ```
 
-Serwer deweloperski (`npm --prefix web run dev`) podaje ten plik pod `/data/imgw.json`, więc http://127.0.0.1:5173 pokazuje lokalny odczyt. Zamiast `--fetch` można podać zapisaną odpowiedź (`--file imgw-meteo=examples/imgw/02-aktualizacja.json`) albo nieudane sprawdzenie (`--fail "imgw-hydro=http: HTTP 500"`), a `--at` ustala czas sprawdzenia. GIOŚ pozwala na dwa odczyty na godzinę.
+Serwer deweloperski (`npm --prefix web run dev`) podaje ten plik pod `/data/imgw.json`, więc http://127.0.0.1:5173 pokazuje lokalny odczyt. Zamiast `--fetch` można podać zapisaną odpowiedź (`--file imgw-meteo=examples/imgw/02-aktualizacja.json`) albo nieudane sprawdzenie (`--fail "imgw-hydro=http: HTTP 500"`), a `--at` ustala czas sprawdzenia. GIOŚ pozwala na dwa odczyty na godzinę. RCB to lista i artykuły, więc najpierw zapisz je przez `node web/scripts/rcb-read.mjs data/imgw/rcb.json`, a potem podaj `--file rcb-alert=data/imgw/rcb.json`.
 
 Nowe źródło to moduł adaptera, wpis w [`importer/src/sources.rs`](importer/src/sources.rs) i w [`web/worker/feed.ts`](web/worker/feed.ts). Test pilnuje, żeby oba spisy były zgodne.
 

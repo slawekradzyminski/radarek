@@ -157,7 +157,8 @@ describe('review 5: what changed and when it was seen', () => {
     expect(revisionMoment(gone, issued)).toEqual({ at: '2026-12-21T15:40:00Z', seen: true });
     expect(revisionMoment(back, gone)).toEqual({ at: '2026-12-21T15:50:00Z', seen: true });
     const a: Alert = { ...alert('m', 'imgw-meteo', ['1061']), state: 'withdrawn', issued_at: gone.time, history: [issued, gone] };
-    expect(publishedAt(a)).toBe(issued.time);
+    expect(publishedAt(a)).toBe('21 grudnia 10:05');
+    expect(publishedAt({ ...a, history: [{ ...issued, date_only: true }, gone] })).toBe('21 grudnia 2026');
   });
   it('an end given to a warning "until withdrawn" does not read as missing before', () => {
     const h = entry(2, { change: { added: [], removed: [], status_from: null, text_changed: false, fields: [{ field: 'valid_until', from: null, to: '2026-12-28T11:00:00Z' }] } });

@@ -1,5 +1,5 @@
 import { isCounty, type AreaCard } from '../model/alerts';
-import { formatDateTime, formatShortDay, formatTime, plural, spansDays } from '../model/format';
+import { formatShortDay, formatTime, plural, spansDays } from '../model/format';
 import {
   MANY_AREAS,
   describeRevision,
@@ -88,8 +88,8 @@ function History({ card, ctx }: { card: AreaCard; ctx: CardContext }) {
         {rows.map(({ h, at, seen }, i) => (
           <li key={h.revision} className={i === rows.length - 1 ? 'is-current' : ''}>
             <time dateTime={at}>
-              {days && `${formatShortDay(at)} `}
-              {formatTime(at)}
+              {/* Without an hour from the issuer the day is all there is. */}
+              {h.date_only && !seen ? formatShortDay(at) : `${days ? `${formatShortDay(at)} ` : ''}${formatTime(at)}`}
             </time>
             <span>
               {describeRevision(h, ctx.nameOf, h.revision === a.history[0].revision, isOpenEnded(ctx.sourceOf(a.source)))}
@@ -122,7 +122,7 @@ export function AlertCard({ card, ctx }: { card: AreaCard; ctx: CardContext }) {
     );
 
   return (
-    <article className={`card card--${src.category}${card.coversNow ? '' : ' is-inactive'}`} aria-label={title}>
+    <article className={`card card--${src.category}${card.exercise ? ' card--exercise' : ''}${card.coversNow ? '' : ' is-inactive'}`} aria-label={title}>
       <div className="card__band">
         <span className="state">{stateText}</span>
         <span className="card__source">{src.name}</span>
@@ -144,11 +144,16 @@ export function AlertCard({ card, ctx }: { card: AreaCard; ctx: CardContext }) {
               <dd>{v.from}</dd>
               <dt>Do</dt>
               <dd className={v.missingEnd ? 'missing' : ''}>{v.until}</dd>
-              <dt>Stopień</dt>
-              <dd>
-                {a.level ? `${a.level} w skali wydawcy` : 'Wydawca nie podał stopnia'}
-                {a.probability ? ` · prawdopodobieństwo ${a.probability}%` : ''}
-              </dd>
+              {/* RCB alerts have no level at all, so there is nothing missing. */}
+              {src.category !== 'rcb' && (
+                <>
+                  <dt>Stopień</dt>
+                  <dd>
+                    {a.level ? `${a.level} w skali wydawcy` : 'Wydawca nie podał stopnia'}
+                    {a.probability ? ` · prawdopodobieństwo ${a.probability}%` : ''}
+                  </dd>
+                </>
+              )}
             </>
           )}
           <dt>Wydawca</dt>
@@ -163,11 +168,16 @@ export function AlertCard({ card, ctx }: { card: AreaCard; ctx: CardContext }) {
             </>
           )}
           <dt>Opublikowano</dt>
-          <dd>{formatDateTime(publishedAt(a))}</dd>
+          <dd>{publishedAt(a)}</dd>
         </dl>
         {a.measurement && text}
         {/* One version of a measurement has no changes to tell. */}
         {!(a.measurement && card.history.length === 1) && <History card={card} ctx={ctx} />}
+        {src.category === 'rcb' && card.coversNow && !card.exercise && (
+          <p className="card__warning">
+            Odczytujemy RCB co 10 minut, więc zmiana lub odwołanie może pojawić się tu z opóźnieniem. Kieruj się SMS-em i poleceniami służb.
+          </p>
+        )}
         {health && !hasProblem(health) && (
           <p className="card__health">
             <span className="dot" />
@@ -178,7 +188,7 @@ export function AlertCard({ card, ctx }: { card: AreaCard; ctx: CardContext }) {
           <p className="card__health card__health--warn">{sourceHealthText(health, src, ctx.healthNow)}. To ostatni poprawny stan.</p>
         )}
         <div className="card__links">
-          <a href={src.url} target="_blank" rel="noopener">
+          <a href={a.url ?? src.url} target="_blank" rel="noopener">
             Oryginał u wydawcy ↗
           </a>
         </div>

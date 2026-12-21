@@ -14,6 +14,8 @@ export interface PanelModel {
   regional: AreaCard[];
   /** Measurements at stations (GIOŚ), listed apart, never counted as alerts in force. */
   stations: AreaCard[];
+  /** Siren exercises (RCB), listed apart, never counted as alerts. */
+  exercises: AreaCard[];
   /** Own alerts in force. */
   active: number;
   regionalActive: number;
@@ -35,7 +37,10 @@ export function panelModel(
   categories: Set<string>,
 ): PanelModel {
   const cards = cardsFor(snap, sources, code, categories);
-  const own = cards.filter((c) => !c.regional && !c.station);
+  const own = cards.filter((c) => !c.regional && !c.station && !c.exercise);
+  const exercises = cards.filter((c) => c.exercise);
+  const planned = exercises.filter((c) => c.alert.state === 'active' || c.alert.state === 'upcoming').length;
+  const exerciseText = planned ? `${planned} ${plural(planned, 'trening syren', 'treningi syren', 'treningów syren')}` : '';
   const stations = cards.filter((c) => c.station);
   const regional = cards.filter((c) => c.regional);
   const active = own.filter((c) => c.coversNow).length;
@@ -51,7 +56,7 @@ export function panelModel(
     code && only === 'hydro' ? cardsFor(snap, sources, null, categories).filter((c) => c.regional && c.coversNow).length : 0;
   const countryAir =
     code && only === 'air' ? cardsFor(snap, sources, null, categories).filter((c) => c.station && c.coversNow).length : 0;
-  const base = { own, regional, stations, active, regionalActive, stationsActive, countryHydro, countryAir, gap, empty: !cards.length };
+  const base = { own, regional, stations, exercises, active, regionalActive, stationsActive, countryHydro, countryAir, gap, empty: !cards.length };
 
   if (!code) {
     const counties = coverage(snap, sources, categories).size;
@@ -62,6 +67,7 @@ export function panelModel(
         : '',
       regionalActive ? `${regionalActive} ${hydroWord(regionalActive)} w województwach` : '',
       airText,
+      exerciseText,
     ].filter(Boolean);
     const summary = `${parts.join(', ')}${gap.total ? ` (filtr ukrywa ${gap.total})` : ''}. Kliknij obszar na mapie lub wyszukaj nazwę.`;
     return { ...base, summary };
@@ -85,6 +91,7 @@ export function panelModel(
           : 'Brak obowiązujących alertów',
     regionalActive ? `${regionalActive} ${hydroWord(regionalActive)} w województwie` : '',
     airText,
+    exerciseText,
     cancelled ? `${cancelled} ${cancelled === 1 ? 'odwołany' : 'odwołane'}` : '',
     expired ? `${expired} ${expired === 1 ? 'wygasły' : 'wygasłe'}` : '',
     upcoming ? `${upcoming} ${upcoming === 1 ? 'zaplanowany' : 'zaplanowane'}` : '',

@@ -29,8 +29,15 @@ export const isRegionalAlert = (a: Pick<Alert, 'source'>, sources: Source[]) =>
  */
 export const isStationAlert = (a: Pick<Alert, 'measurement'>) => !!a.measurement;
 
+/**
+ * An announced siren exercise (RCB). It is worth knowing about, but it is not
+ * a threat: listed apart, off the map and never counted as an alert.
+ */
+export const isExercise = (a: Pick<Alert, 'exercise'>) => !!a.exercise;
+
 export interface AreaCard {
   alert: Alert;
+  exercise?: boolean;
   /** A measurement at a station in this county, not a warning for all of it. */
   station?: boolean;
   /**
@@ -64,7 +71,7 @@ export function cardsFor(
         if (!alert) return [];
         const history = alert.history.filter((h) => aa.revisions.includes(h.revision));
         const isRegional = regional || isRegionalAlert(alert, sources);
-        return [{ alert, coversNow: aa.covers_now, history, ...(isRegional ? { regional: true } : {}), ...(isStationAlert(alert) ? { station: true } : {}) }];
+        return [{ alert, coversNow: aa.covers_now, history, ...(isRegional ? { regional: true } : {}), ...(isStationAlert(alert) ? { station: true } : {}), ...(isExercise(alert) ? { exercise: true } : {}) }];
       });
     cards = [...forArea(teryt, false), ...(isCounty(teryt) ? forArea(teryt.slice(0, 2), true) : [])];
   } else {
@@ -74,6 +81,7 @@ export function cardsFor(
       history: alert.history,
       ...(isRegionalAlert(alert, sources) ? { regional: true } : {}),
       ...(isStationAlert(alert) ? { station: true } : {}),
+      ...(isExercise(alert) ? { exercise: true } : {}),
     }));
   }
   return cards
@@ -106,7 +114,7 @@ export function coverage(
     const now = list
       .filter((aa) => aa.covers_now)
       .map((aa) => byKey.get(aa.key)!)
-      .filter((a) => !isRegionalAlert(a, sources) && !isStationAlert(a))
+      .filter((a) => !isRegionalAlert(a, sources) && !isStationAlert(a) && !isExercise(a))
       .filter((a) => categories.has(sources.find((s) => s.id === a.source)?.category ?? ''));
     if (!now.length) continue;
     const cats = [...new Set(now.map((a) => sources.find((s) => s.id === a.source)!.category))].sort(
@@ -187,7 +195,7 @@ export function filterGap(
   scope: 'all' | 'own' = 'all',
 ): FilterGap {
   const everything = cardsFor(snap, sources, teryt, new Set(sources.map((s) => s.category))).filter(
-    (c) => scope === 'all' || (!c.regional && !c.station),
+    (c) => scope === 'all' || (!c.regional && !c.station && !c.exercise),
   );
   const byCat = new Map<string, { count: number; inForce: number }>();
   for (const c of everything) {
@@ -195,7 +203,7 @@ export function filterGap(
     if (categories.has(cat)) continue;
     const e = byCat.get(cat) ?? { count: 0, inForce: 0 };
     e.count += 1;
-    if (c.coversNow && !c.station) e.inForce += 1;
+    if (c.coversNow && !c.station && !c.exercise) e.inForce += 1;
     byCat.set(cat, e);
   }
   const hidden = [...byCat].map(([category, e]) => ({ category, ...e }));

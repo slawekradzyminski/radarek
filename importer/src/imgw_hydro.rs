@@ -161,6 +161,10 @@ pub fn to_revision(w: &HydroWarning) -> Result<EventRevision, String> {
         area_notes,
         area_parts,
         measurement: None,
+        url: None,
+        exercise: false,
+        end_assumed: false,
+        date_only: false,
     })
 }
 

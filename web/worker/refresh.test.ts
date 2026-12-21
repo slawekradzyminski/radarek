@@ -59,7 +59,7 @@ describe('phase 3: each refresh keeps a version that can be restored', () => {
     const calls: unknown[] = [];
     await refresh(kv, deps(ok(8), calls), at);
     expect(calls).toEqual([
-      { state: { n: 7 }, reads: { 'imgw-meteo': { body: '[]' }, 'imgw-hydro': { body: '[]' } }, at: '2026-12-21T18:20:00.000Z', previous_view: { v: 7 } },
+      { state: { n: 7 }, reads: { 'imgw-meteo': { body: '[]' }, 'imgw-hydro': { body: '[]' }, 'rcb-alert': { body: '[]' } }, at: '2026-12-21T18:20:00.000Z', previous_view: { v: 7 } },
     ]);
   });
 

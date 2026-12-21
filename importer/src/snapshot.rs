@@ -64,7 +64,7 @@ fn field_changes(a: &EventRevision, b: &EventRevision) -> Vec<FieldChange> {
             ("probability", r.probability.clone()),
             ("valid_from", time(r.valid_from)),
             // For a measurement this is our display rule, not the issuer's.
-            ("valid_until", time(r.valid_until.filter(|_| measured.is_none()))),
+            ("valid_until", time(r.valid_until.filter(|_| measured.is_none() && !r.end_assumed))),
             ("hours", measured.and_then(|m| m.hours).map(|h| h.to_string())),
             ("value", measured.and_then(|m| m.value).map(|v| v.to_string())),
             ("comment", r.comment.clone()),
@@ -130,6 +130,8 @@ pub struct HistoryEntry {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub observed_at: Option<DateTime<Utc>>,
     pub status: IssuerStatus,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub date_only: bool,
     pub areas: Vec<String>,
     pub text: String,
     /// Issuer's description per area in this revision, as in [`Alert::area_notes`].
@@ -161,6 +163,14 @@ pub struct Alert {
     pub area_notes: BTreeMap<String, String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub measurement: Option<Measurement>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub exercise: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub end_assumed: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub date_only: bool,
     /// TERYT codes of the current revision.
     pub areas: Vec<String>,
     /// Source identifiers that could not be matched to a county.
@@ -283,6 +293,7 @@ pub fn snapshot(
                 time: rev.time,
                 observed_at: rev.observed_at,
                 status: rev.status,
+                date_only: rev.date_only,
                 areas: areas.clone(),
                 text: rev.text.clone(),
                 area_notes: notes_by_code(resolver, rev),
@@ -331,6 +342,10 @@ pub fn snapshot(
             comment: current.comment.clone(),
             area_notes: notes_by_code(resolver, current),
             measurement: current.measurement.clone(),
+            url: current.url.clone(),
+            exercise: current.exercise,
+            end_assumed: current.end_assumed,
+            date_only: current.date_only,
             areas,
             unassigned,
             history,

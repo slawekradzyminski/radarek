@@ -77,11 +77,19 @@ pub struct Applied {
     pub rejected: Option<String>,
 }
 
+/// The next version of a known warning. An adapter lists it as active, or as
+/// cancelled when the issuer says so (RCB).
+fn next_version(prev: &EventRevision, rev: EventRevision) -> EventRevision {
+    let status = if rev.status == IssuerStatus::Cancelled { rev.status } else { IssuerStatus::Updated };
+    EventRevision { revision: prev.revision + 1, status, ..rev }
+}
+
 /// Same content apart from the adapter's revision number and status.
 fn same_content(a: &EventRevision, b: &EventRevision) -> bool {
     let strip = |r: &EventRevision| EventRevision {
         revision: 0,
-        status: IssuerStatus::Active,
+        // Only a cancellation is part of the content.
+        status: if r.status == IssuerStatus::Cancelled { r.status } else { IssuerStatus::Active },
         observed_at: None,
         // The end of a measurement is our display rule, not the issuer's text.
         valid_until: r.valid_until.filter(|_| r.measurement.is_none()),
@@ -250,7 +258,7 @@ impl FeedState {
                         );
                     }
                     out.updated.push(rev.event.clone());
-                    add.push(EventRevision { revision: prev.revision + 1, status: IssuerStatus::Updated, ..rev });
+                    add.push(next_version(prev, rev));
                 }
                 Some(prev) if missing_parts.contains(&rev.event) => {
                     out.unchanged += 1;
@@ -270,7 +278,7 @@ impl FeedState {
                 }
                 Some(prev) => {
                     out.updated.push(rev.event.clone());
-                    add.push(EventRevision { revision: prev.revision + 1, status: IssuerStatus::Updated, ..rev });
+                    add.push(next_version(prev, rev));
                 }
             }
         }

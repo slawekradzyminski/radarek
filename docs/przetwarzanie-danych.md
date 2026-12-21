@@ -8,7 +8,7 @@ Radarek pokazuje też powiadomienia GIOŚ o jakości powietrza. Źródło danych
 
 ## Zakres
 
-Radarek pokazuje ostrzeżenia meteorologiczne IMGW-PIB dla powiatów i miast na prawach powiatu oraz ostrzeżenia hydrologiczne IMGW-PIB dla województw i zlewni rzek. Komunikaty Alert RCB nie są jeszcze podłączone. Strona mówi to wprost.
+Radarek pokazuje ostrzeżenia meteorologiczne IMGW-PIB dla powiatów i miast na prawach powiatu oraz ostrzeżenia hydrologiczne IMGW-PIB dla województw i zlewni rzek. Alerty RCB odczytujemy z artykułów na gov.pl, a zasady opisuje [ocena źródeł](zrodla-etap-5.md#zagrożenia-z-powietrza-i-alert-rcb).
 
 ## Pobieranie
 
@@ -41,6 +41,19 @@ Kod: [`importer/src/gios.rs`](../importer/src/gios.rs). Listę `levels/getWarnin
 4. **Jak długo.** GIOŚ nie podaje końca, a stare powiadomienia pozostają na liście jako `active`. Nasza zasada: powiadomienie jest oznaczone jako najnowsze do następnego powiadomienia tej stacji o tym samym zanieczyszczeniu, najwyżej 27 godzin od publikacji i 48 godzin po końcu pomiaru. Starszych z listy nie wczytujemy.
 5. **Zmiany.** Wersje, znikanie z listy, odrzucanie odpowiedzi i 90 minut do oznaczenia danych jako nieaktualne działają tak samo jak dla IMGW. Powiadomienie z `active: false` traktujemy jak nieobecne na liście. Są trzy różnice. Usterka w starym wpisie, którego i tak nie pokazujemy, nie odrzuca całej listy. Pokazujemy tylko powiadomienia rodzaju „Przekroczenie”, a inne zapisujemy w logach. GIOŚ nie zmienia czasu publikacji przy poprawkach, więc opóźnionej, starszej kopii listy nie umiemy rozpoznać i jej treść zapisałaby się jako kolejna wersja.
 
+## Alerty RCB
+
+Kod: [`web/worker/rcb.ts`](../web/worker/rcb.ts) (pobieranie) i [`importer/src/rcb.rs`](../importer/src/rcb.rs) (znaczenie). RCB nie ma API, więc co 10 minut czytamy listę komunikatów na gov.pl i artykuły z ostatnich trzech dni.
+
+1. **Całość albo nic.** Gdy nie uda się lista lub choć jeden artykuł, cały odczyt jest nieudany. Pominięty artykuł wyglądałby jak odwołany alert. Lista i artykuły mają razem 20 sekund, żeby wolne gov.pl nie zatrzymało pozostałych źródeł.
+2. **Obszar.** Bierzemy go tylko ze zdania „Alert RCB został wysłany do odbiorców na terenie…”. Gdy jakaś nazwa lub układ artykułu są niejasne, pokazujemy treść bez przypisania do powiatu.
+3. **Zagrożenie z powietrza.** W każdym powiecie decyduje najnowsza wiadomość. Zagrożenie zastępuje wcześniejszą informację o ataku na Ukrainę, a komunikat o zakończeniu kończy alert tylko w wymienionych powiatach.
+4. **Koniec.** Jeśli RCB go nie podaje, karta mówi to wprost i podaje, do kiedy pokazujemy alert: 24 godziny dla zagrożenia z powietrza, koniec ostatniego dnia z treści dla pogody, a bez dnia w treści 12:00 następnego dnia.
+5. **Treningi syren** pokazujemy osobno. Nie są na mapie ani w liczbie alertów.
+6. **Opóźnienie.** Wiadomość może pojawić się u nas około 20 minut po publikacji na gov.pl. Radarek nie zastępuje SMS-a od RCB.
+
+Przykłady testowe są fikcyjne: [`examples/rcb/`](../examples/rcb/), [`importer/tests/rcb.rs`](../importer/tests/rcb.rs).
+
 ## Błędy źródła
 
 Odpowiedź odrzucamy w całości, gdy przyjdzie z kodem innym niż 200 (także 206, czyli odpowiedź częściowa), nie przyjdzie w ciągu 20 sekund, zawiera uszkodzony JSON, kod spoza formatu TERYT (meteo) albo ostrzeżenie bez numeru, treści lub obszaru (hydro), jest starsza niż ostatnio zapisana wersja lub ma czas publikacji późniejszy niż czas odczytu o więcej niż 15 minut. Tolerancja pokrywa różnicę zegarów między IMGW a Workerem. Wersja opublikowana do 15 minut „w przyszłości” jest pokazywana od odczytu, w którym ją zobaczyliśmy. Odrzucona odpowiedź nie zmienia danych na stronie. Strona pokazuje czas ostatniego poprawnego odczytu, a po 90 minutach bez poprawnego odczytu oznacza dane jako nieaktualne. Poprawna pusta lista oznacza brak ostrzeżeń IMGW. Brak odczytu to inna sytuacja.
@@ -61,4 +74,4 @@ Testy adaptera działają na fikcyjnych odpowiedziach w kształcie API IMGW: [`e
 
 ## Warunki
 
-Korzystamy z danych zgodnie z [regulaminem udostępniania danych IMGW-PIB](https://danepubliczne.imgw.pl/): bezpłatnie, w celu niezarobkowym, bez reklam, z podaniem źródła i informacją o przetworzeniu. Kod Radarka jest dostępny na licencji Apache 2.0. Ta licencja nie obejmuje danych IMGW-PIB.
+Korzystamy z danych zgodnie z [regulaminem udostępniania danych IMGW-PIB](https://danepubliczne.imgw.pl/): bezpłatnie, w celu niezarobkowym, bez reklam, z podaniem źródła i informacją o przetworzeniu. Kod Radarka jest dostępny na licencji Apache 2.0. Ta licencja nie obejmuje danych IMGW-PIB. Treść alertów RCB pochodzi z gov.pl i jest dostępna na licencji [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.pl).

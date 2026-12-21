@@ -9,6 +9,7 @@ pub mod imgw_hydro;
 pub mod live_view;
 pub mod model;
 pub mod polish_time;
+pub mod rcb;
 pub mod snapshot;
 pub mod sources;
 pub mod store;

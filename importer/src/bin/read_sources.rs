@@ -7,7 +7,7 @@ use radarek_importer::areas::Boundaries;
 use radarek_importer::feed::{self, FeedState, Fetch};
 use radarek_importer::live_view::view_keeping;
 use radarek_importer::sources::{adapter, ADAPTERS};
-use radarek_importer::write_atomic;
+use radarek_importer::{rcb, write_atomic};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -19,9 +19,10 @@ const USAGE: &str = "read-sources --state FILE --boundaries FILE --out FILE READ
   --out FILE         data file for the page
   --at TIME          time of the check (RFC 3339); default now
 
-READ, at least one; ID is imgw-meteo, imgw-hydro or gios-air:
+READ, at least one; ID is imgw-meteo, imgw-hydro, gios-air or rcb-alert:
   --fetch ID         read the live feed once (gios-air: at most twice an hour)
-  --file ID=FILE     use a saved response instead of the network
+  --file ID=FILE     use a saved response instead of the network (the only way
+                     for rcb-alert: node web/scripts/rcb-read.mjs FILE)
   --fail ID=TEXT     record a failed check, e.g. \"imgw-meteo=http: HTTP 500\"";
 
 const FETCH_TIMEOUT_S: u64 = 20;
@@ -59,6 +60,9 @@ fn run() -> Result<(), String> {
             "--boundaries" => boundaries = Some(PathBuf::from(value)),
             "--out" => out = Some(PathBuf::from(value)),
             "--at" => at = Some(value.parse::<DateTime<Utc>>().map_err(|e| format!("--at {value}: {e}"))?),
+            "--fetch" if value == rcb::SOURCE_ID => {
+                return Err("rcb-alert is many pages: save them with web/scripts/rcb-read.mjs, then --file".into());
+            }
             "--fetch" => {
                 reads.insert(adapter(&value)?.id, Read::Live);
             }

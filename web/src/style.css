@@ -367,6 +367,10 @@ a { color: var(--focus); }
 #root { height: 100%; }
 
 /* Country view: hydro warnings grouped by voivodeship. */
+.card__warning { margin: 0; font-size: 13px; line-height: 1.5; color: var(--ink-2); border-left: 3px solid var(--line); padding-left: 10px; }
+#exercises .regional__title { color: var(--ink-2); }
+#exercises .regional__note { background: #f1f5f9; }
+.card--exercise .card__band { background: #f1f5f9; color: var(--ink-2); }
 .regional__group { display: flex; flex-direction: column; gap: 10px; }
 .regional__group-title { margin: 6px 0 0; font-size: 15px; font-weight: 600; color: var(--ink); display: flex; align-items: center; gap: 8px; }
 .regional__count { font-size: 12px; font-weight: 600; color: var(--hydro-ink); background: var(--hydro-band); border-radius: 999px; padding: 1px 8px; }

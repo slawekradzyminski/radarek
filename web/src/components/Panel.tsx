@@ -2,13 +2,14 @@ import { useLayoutEffect, useRef, type PointerEvent, type ReactNode } from 'reac
 import { LIVE } from '../app/config';
 import { scopeOf } from '../model/alerts';
 import { filterName } from '../model/categories';
-import { airWord, hydroWord } from '../model/format';
+import { airWord, hydroWord, plural } from '../model/format';
 import { areaKindLabel } from '../model/search';
 import { hasProblem, hiddenText, sourceHealthText } from '../model/wording';
 import type { PanelModel } from '../model/panel';
 import type { AreaInfo, DemoData, Snapshot } from '../types';
 import { AlertCard, type CardContext } from './AlertCard';
 import { Attribution } from './Attribution';
+import { ExerciseSection } from './ExerciseSection';
 import { CloseIcon, LinkIcon, StarIcon } from './Icons';
 import { RegionalSection } from './RegionalSection';
 import { StationSection } from './StationSection';
@@ -31,7 +32,7 @@ interface Props {
   onCopyLink: () => void;
   onShowAll: () => void;
   onSelect: (code: string) => void;
-  onShowCountry: (category: 'hydro' | 'air') => void;
+  onShowCountry: (category: 'hydro' | 'air' | 'rcb') => void;
 }
 
 /** Peek height of the closed sheet on phones, in px. */
@@ -151,6 +152,8 @@ function CardList({ data, snap, model, area, categories, ctx, onShowAll, onShowC
   // No station in the county: no notice then says nothing about its air.
   const measured = data.sources.find((s) => scopeOf(s) === 'station')?.counties;
   const unmeasured = !!area && !!measured && !measured.includes(area.teryt);
+  // Alerts whose area our rules did not recognise: a county must not look free of them.
+  const unplaced = snap.alerts.filter((a) => a.state === 'active' && !a.areas.length && ctx.sourceOf(a.source).category === 'rcb');
   const onlyAir = categories.size === 1 && categories.has('air');
   const airUnread = unread.some((x) => ctx.sourceOf(x.id).category === 'air');
   let body: ReactNode;
@@ -195,6 +198,7 @@ function CardList({ data, snap, model, area, categories, ctx, onShowAll, onShowC
         {model.own.map((c) => (
           <AlertCard key={c.alert.key} card={c} ctx={ctx} />
         ))}
+        <ExerciseSection cards={model.exercises} ctx={ctx} />
         <RegionalSection
           cards={model.regional}
           county={area?.teryt ?? null}
@@ -229,11 +233,19 @@ function CardList({ data, snap, model, area, categories, ctx, onShowAll, onShowC
           </button>
         </div>
       )}
+      {area && unplaced.length > 0 && (
+        <div className="filter-note" id="unplaced">
+          {`${unplaced.length} ${plural(unplaced.length, 'komunikat RCB', 'komunikaty RCB', 'komunikatów RCB')} bez rozpoznanego obszaru. Może dotyczyć także tego powiatu. `}
+          <button className="btn" type="button" onClick={() => onShowCountry('rcb')}>
+            Zobacz na liście całej Polski
+          </button>
+        </div>
+      )}
       {data.unassigned.length > 0 && !area && (
         <div className="empty">
           <strong>Bez przypisanego obszaru</strong>
           {data.unassigned.map((u) => (
-            <div key={`${u.source}/${u.event}/${u.revision}/${u.area}`}>{`${u.source}/${u.event}: „${u.area}”`}</div>
+            <div key={`${u.source}/${u.event}/${u.revision}/${u.area}`}>{`${snap.alerts.find((a) => a.source === u.source && a.event === u.event)?.title ?? `${u.source}/${u.event}`}: „${u.area}”`}</div>
           ))}
         </div>
       )}

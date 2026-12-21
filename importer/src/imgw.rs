@@ -124,6 +124,10 @@ pub fn to_revision(w: &Warning, revision: u32, status: IssuerStatus) -> Result<E
         area_notes: BTreeMap::new(),
         area_parts: BTreeMap::new(),
         measurement: None,
+        url: None,
+        exercise: false,
+        end_assumed: false,
+        date_only: false,
     })
 }
 

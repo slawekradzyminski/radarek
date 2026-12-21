@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { LIVE } from '../app/config';
-import { isStationAlert } from '../model/alerts';
+import { isExercise, isStationAlert } from '../model/alerts';
 import { airWord, alertsWord, appliesWord, formatDay, formatShortDay, formatTime, plural, spansDays } from '../model/format';
 import type { Snapshot, Source } from '../types';
 
@@ -28,7 +28,7 @@ export function Clock({ clock, time, snap, sources, health, onPick }: Props) {
   // Around midnight the moments fall on two days: each button then names its day.
   const days = spansDays(clock);
   // Measurements are not alerts in force, so they are counted on their own.
-  const alerts = snap.alerts.filter((a) => !isStationAlert(a));
+  const alerts = snap.alerts.filter((a) => !isStationAlert(a) && !isExercise(a));
   const air = snap.alerts.filter((a) => isStationAlert(a) && a.state === 'active').length;
   const active = alerts.filter((a) => a.state === 'active').length;
   const upcoming = alerts.filter((a) => a.state === 'upcoming').length;

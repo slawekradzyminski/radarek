@@ -226,6 +226,10 @@ fn to_revision(h: &Head, n: &Notice, until: DateTime<Utc>) -> Result<EventRevisi
             from,
             hours: h.duration,
         }),
+        url: None,
+        exercise: false,
+        end_assumed: false,
+        date_only: false,
     })
 }
 

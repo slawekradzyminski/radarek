@@ -51,6 +51,8 @@ export interface HistoryEntry {
   /** The check that first read this version (live sources). */
   observed_at?: string;
   status: IssuerStatus;
+  /** Only the day of publication is known. */
+  date_only?: boolean;
   areas: string[];
   text: string;
   area_notes?: Record<string, string>;
@@ -90,6 +92,14 @@ export interface Alert {
   /** Issuer's description per area (IMGW hydro: the river basin), by code. */
   area_notes?: Record<string, string>;
   measurement?: Measurement;
+  /** The issuer's page about this alert, when it has its own (RCB). */
+  url?: string;
+  /** An announced exercise, not a threat. */
+  exercise?: boolean;
+  /** The issuer gave no end; `valid_until` is our rule. */
+  end_assumed?: boolean;
+  /** Only the day of publication is known. */
+  date_only?: boolean;
   areas: string[];
   unassigned: string[];
   history: HistoryEntry[];

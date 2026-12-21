@@ -23,6 +23,8 @@ export const FEEDS: Feed[] = [
   { id: 'imgw-meteo', url: 'https://danepubliczne.imgw.pl/api/data/warningsmeteo' },
   { id: 'imgw-hydro', url: 'https://danepubliczne.imgw.pl/api/data/warningshydro' },
   { id: 'gios-air', url: 'https://api.gios.gov.pl/pjp-api/v1/rest/levels/getWarnings', due: twiceAnHour },
+  // Read by worker/rcb.ts: a list and its articles, not one file.
+  { id: 'rcb-alert', url: 'https://www.gov.pl/web/rcb/komunikaty' },
 ];
 
 /**
@@ -30,11 +32,11 @@ export const FEEDS: Feed[] = [
  * (partial content) or 204 with a valid-looking body is still rejected, so the
  * adapter keeps the last good data instead of treating every warning as gone.
  */
-export async function readFeed(url: string, fetcher: typeof fetch = fetch): Promise<FetchInput> {
+export async function readFeed(url: string, fetcher: typeof fetch = fetch, accept = 'application/json'): Promise<FetchInput> {
   try {
     const r = await fetcher(url, {
       signal: AbortSignal.timeout(TIMEOUT_MS),
-      headers: { accept: 'application/json', 'user-agent': 'radarek-importer/0.1' },
+      headers: { accept, 'user-agent': 'radarek-importer/0.1' },
     });
     if (r.status !== 200) return { failed: `http: HTTP ${r.status}` };
     return { body: await r.text() };

@@ -17,6 +17,9 @@ export function measuredText(m: Measurement, short = false): string {
 }
 
 export function stateLabel(a: Alert): string {
+  if (a.exercise && a.state === 'active') return 'Ćwiczenia, nie alarm';
+  if (a.exercise && a.state === 'upcoming') return `Ćwiczenia od ${a.valid_from ? formatDateTime(a.valid_from) : ''}`.trim();
+  if (a.exercise && a.state === 'expired') return 'Ćwiczenia zakończone';
   // A past measurement is never "in force", and its display end is our rule.
   if (a.measurement && a.state === 'active') return 'Najnowsze powiadomienie';
   if (a.measurement && a.state === 'expired') return 'Wcześniejsze powiadomienie';
@@ -89,15 +92,21 @@ export function describeRevision(h: HistoryEntry, names: (code: string) => strin
 export const isOpenEnded = (src: Source) => scopeOf(src) === 'voivodeship';
 
 export function validityText(a: Alert, src: Source): { from: string; until: string; missingEnd: boolean } {
-  const from = formatDateTime(a.valid_from ?? a.history[0]?.time ?? a.issued_at);
+  const first = a.history[0];
+  const from = a.valid_from ? formatDateTime(a.valid_from) : publishedText(first?.time ?? a.issued_at, first?.date_only ?? a.date_only);
+  if (a.end_assumed && a.valid_until) return { from, until: `Wydawca nie podał końca. Pokazujemy do ${formatDateTime(a.valid_until)}`, missingEnd: true };
   if (!a.valid_until && isOpenEnded(src)) return { from, until: 'Do odwołania', missingEnd: false };
   if (!a.valid_until) return { from, until: 'Wydawca nie podał terminu końca', missingEnd: true };
   return { from, until: formatDateTime(a.valid_until), missingEnd: false };
 }
 
+/** The day alone when the issuer gave no hour, never a made-up midnight. */
+export const publishedText = (iso: string, dateOnly?: boolean) => (dateOnly ? formatDay(iso) : formatDateTime(iso));
+
 /** When the issuer last published it; a disappearance is our observation, not a publication. */
 export function publishedAt(a: Alert): string {
-  return a.history.findLast((h) => h.status !== 'withdrawn')?.time ?? a.issued_at;
+  const last = a.history.findLast((h) => h.status !== 'withdrawn');
+  return publishedText(last?.time ?? a.issued_at, last ? last.date_only : a.date_only);
 }
 
 /** The one rule for a warning dot: no current data, or the newest check failed. */

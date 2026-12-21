@@ -31,7 +31,7 @@ export function Filters({ snap, sourceOf, available, categories, onChange }: Pro
             </button>
           );
         }
-        const n = snap.alerts.filter((a) => a.state === 'active' && sourceOf(a.source).category === cat).length;
+        const n = snap.alerts.filter((a) => a.state === 'active' && !a.exercise && sourceOf(a.source).category === cat).length;
         const on = !all && categories.has(cat);
         return (
           <button

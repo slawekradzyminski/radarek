@@ -123,12 +123,12 @@ export function App({ initial, geo }: { initial: DemoData; geo: Geo }) {
     if ((picked === 'hydro' || picked === 'air') && next.has(picked)) reveal(picked);
   };
 
-  const reveal = (category: 'hydro' | 'air') => {
+  const reveal = (category: 'hydro' | 'air' | 'rcb') => {
     if (phone) setSheetOpen(true);
-    requestAnimationFrame(() => document.getElementById(category === 'hydro' ? 'regional' : 'air')?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+    requestAnimationFrame(() => document.getElementById({ hydro: 'regional', air: 'air', rcb: 'cards' }[category])?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
   };
 
-  const showCountry = (category: 'hydro' | 'air') => {
+  const showCountry = (category: 'hydro' | 'air' | 'rcb') => {
     select(null, false);
     reveal(category);
   };
@@ -162,8 +162,8 @@ export function App({ initial, geo }: { initial: DemoData; geo: Geo }) {
           <BrandMark />
           <span className="brand__name">Radarek</span>
           {LIVE ? (
-            <span className="demo-badge demo-badge--live" title={`Ostrzeżenia meteorologiczne i hydrologiczne IMGW-PIB, sprawdzane co 10 minut${available.has('air') ? '. Powiadomienia GIOŚ o jakości powietrza, sprawdzane co 30 minut' : ''}`}>
-              Dane IMGW-PIB{available.has('air') && ' i GIOŚ'}
+            <span className="demo-badge demo-badge--live" title={`Ostrzeżenia meteorologiczne i hydrologiczne IMGW-PIB, sprawdzane co 10 minut${available.has('air') ? '. Powiadomienia GIOŚ o jakości powietrza, sprawdzane co 30 minut' : ''}${available.has('rcb') ? '. Alerty RCB, sprawdzane co 10 minut' : ''}`}>
+              {available.has('rcb') ? 'Dane IMGW, GIOŚ i RCB' : `Dane IMGW-PIB${available.has('air') ? ' i GIOŚ' : ''}`}
             </span>
           ) : (
             <span className="demo-badge" title="Wszystkie komunikaty w tej wersji są fikcyjne">
