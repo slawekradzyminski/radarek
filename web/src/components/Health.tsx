@@ -1,4 +1,6 @@
-import { CATEGORY_LABEL, agoText, formatTime, sourceHealthText } from '../logic';
+import { CATEGORY_LABEL } from '../model/categories';
+import { agoText, formatTime } from '../model/format';
+import { sourceHealthText } from '../model/wording';
 import type { Snapshot, Source } from '../types';
 import { WarnIcon } from './Icons';
 

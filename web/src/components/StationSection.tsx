@@ -1,4 +1,5 @@
-import { isAlarmLevel, measuredText, type AreaCard } from '../logic';
+import { isAlarmLevel, type AreaCard } from '../model/alerts';
+import { measuredText } from '../model/wording';
 import { AlertCard, type CardContext } from './AlertCard';
 
 interface Props {

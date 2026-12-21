@@ -1,6 +1,9 @@
 import { useLayoutEffect, useRef, type PointerEvent, type ReactNode } from 'react';
 import { LIVE } from '../app/config';
-import { airWord, areaKindLabel, filterName, hiddenText, hydroWord, sourceHealthText } from '../logic';
+import { filterName } from '../model/categories';
+import { airWord, hydroWord } from '../model/format';
+import { areaKindLabel } from '../model/search';
+import { hiddenText, sourceHealthText } from '../model/wording';
 import type { PanelModel } from '../model/panel';
 import type { AreaInfo, DemoData, Snapshot } from '../types';
 import { AlertCard, type CardContext } from './AlertCard';

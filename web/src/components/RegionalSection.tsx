@@ -1,4 +1,4 @@
-import type { AreaCard } from '../logic';
+import type { AreaCard } from '../model/alerts';
 import { AlertCard, type CardContext } from './AlertCard';
 
 interface Group {

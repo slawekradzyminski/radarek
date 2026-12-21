@@ -1,0 +1,200 @@
+// Which alerts belong to a county, a voivodeship or a station. Pure; alert
+// state comes from Rust.
+
+import { KNOWN_CATEGORIES } from './categories';
+import type { Alert, HistoryEntry, Measurement, Snapshot, Source } from '../types';
+
+/** A county (4 digits) rather than a voivodeship (2 digits). */
+export const isCounty = (code: string) => code.length === 4;
+
+/**
+ * Sources that give voivodeships and river basins, never counties (mirrors
+ * VOIVODESHIP_SOURCES in importer/src/areas.rs). Their warnings are listed
+ * apart and never colour the map, whatever their areas resolve to.
+ */
+export const REGIONAL_SOURCES: ReadonlySet<string> = new Set(['imgw-hydro']);
+
+export const isRegionalAlert = (a: Pick<Alert, 'source'>) => REGIONAL_SOURCES.has(a.source);
+
+/**
+ * A measurement at one station (GIOŚ). It is listed apart and marked at the
+ * station: it neither colours the county nor counts as an alert in force there.
+ */
+export const isStationAlert = (a: Pick<Alert, 'measurement'>) => !!a.measurement;
+
+export interface AreaCard {
+  alert: Alert;
+  /** A measurement at a station in this county, not a warning for all of it. */
+  station?: boolean;
+  /**
+   * Issued for the county's whole voivodeship (IMGW hydro gives river basins,
+   * not counties): it may or may not reach this county.
+   */
+  regional?: boolean;
+  /** Active and its current revision covers the selected county. */
+  coversNow: boolean;
+  /** History the person in this county should see. */
+  history: HistoryEntry[];
+}
+
+/**
+ * Alerts for one county (or the whole country when `teryt` is null), filtered
+ * by category. Active ones first, then cancelled or expired.
+ */
+export function cardsFor(
+  snap: Snapshot,
+  sources: Source[],
+  teryt: string | null,
+  categories: Set<string>,
+): AreaCard[] {
+  const cat = (a: Alert) => sources.find((s) => s.id === a.source)?.category ?? '';
+  const byKey = new Map(snap.alerts.map((a) => [a.key, a]));
+  let cards: AreaCard[];
+  if (teryt) {
+    const forArea = (code: string, regional: boolean) =>
+      (snap.by_area[code] ?? []).flatMap((aa) => {
+        const alert = byKey.get(aa.key);
+        if (!alert) return [];
+        const history = alert.history.filter((h) => aa.revisions.includes(h.revision));
+        const isRegional = regional || isRegionalAlert(alert);
+        return [{ alert, coversNow: aa.covers_now, history, ...(isRegional ? { regional: true } : {}), ...(isStationAlert(alert) ? { station: true } : {}) }];
+      });
+    cards = [...forArea(teryt, false), ...(isCounty(teryt) ? forArea(teryt.slice(0, 2), true) : [])];
+  } else {
+    cards = snap.alerts.map((alert) => ({
+      alert,
+      coversNow: alert.state === 'active',
+      history: alert.history,
+      ...(isRegionalAlert(alert) ? { regional: true } : {}),
+      ...(isStationAlert(alert) ? { station: true } : {}),
+    }));
+  }
+  return cards
+    .filter((c) => categories.has(cat(c.alert)))
+    .sort(
+      (x, y) =>
+        // Past measurements last: they must not push warnings in force away.
+        Number(!!x.station) - Number(!!y.station) ||
+        Number(!!x.regional) - Number(!!y.regional) ||
+        Number(y.coversNow) - Number(x.coversNow) ||
+        // Among measurements the alert level comes first, then the higher value.
+        Number(isAlarmLevel(y.alert.measurement)) - Number(isAlarmLevel(x.alert.measurement)) ||
+        (y.alert.measurement?.value ?? 0) - (x.alert.measurement?.value ?? 0) ||
+        y.alert.issued_at.localeCompare(x.alert.issued_at),
+    );
+}
+
+/** County → categories of alerts covering it now (after filters). */
+export function coverage(
+  snap: Snapshot,
+  sources: Source[],
+  categories: Set<string>,
+): Map<string, { count: number; categories: string[]; staleOnly: boolean }> {
+  const out = new Map<string, { count: number; categories: string[]; staleOnly: boolean }>();
+  const byKey = new Map(snap.alerts.map((a) => [a.key, a]));
+  const stale = new Set(snap.sources.filter((s) => s.state !== 'current').map((s) => s.id));
+  for (const [teryt, list] of Object.entries(snap.by_area)) {
+    // A voivodeship-wide warning does not colour every county in it.
+    if (!isCounty(teryt)) continue;
+    const now = list
+      .filter((aa) => aa.covers_now)
+      .map((aa) => byKey.get(aa.key)!)
+      .filter((a) => !isRegionalAlert(a) && !isStationAlert(a))
+      .filter((a) => categories.has(sources.find((s) => s.id === a.source)?.category ?? ''));
+    if (!now.length) continue;
+    const cats = [...new Set(now.map((a) => sources.find((s) => s.id === a.source)!.category))].sort(
+      (a, b) => KNOWN_CATEGORIES.indexOf(a) - KNOWN_CATEGORIES.indexOf(b),
+    );
+    out.set(teryt, { count: now.length, categories: cats, staleOnly: now.every((a) => stale.has(a.source)) });
+  }
+  return out;
+}
+
+/**
+ * Regional alerts (hydro) in force, per voivodeship. The map marks the
+ * voivodeship as a whole; it says nothing about any one county in it.
+ */
+export function regionalCoverage(snap: Snapshot, sources: Source[], categories: Set<string>): Map<string, { count: number; stale: boolean }> {
+  const out = new Map<string, { count: number; stale: boolean }>();
+  const byKey = new Map(snap.alerts.map((a) => [a.key, a]));
+  for (const [code, list] of Object.entries(snap.by_area)) {
+    if (isCounty(code)) continue;
+    const now = list
+      .filter((aa) => aa.covers_now)
+      .map((aa) => byKey.get(aa.key)!)
+      .filter((a) => isRegionalAlert(a) && categories.has(sources.find((s) => s.id === a.source)?.category ?? ''));
+    if (!now.length) continue;
+    const stale = now.every((a) => snap.sources.find((s) => s.id === a.source)?.state !== 'current');
+    out.set(code, { count: now.length, stale });
+  }
+  return out;
+}
+
+export interface StationPin {
+  id: number;
+  lat: number;
+  lon: number;
+  /** Exceeded pollutants, e.g. "PM10" or "PM10, O3". */
+  label: string;
+  stale: boolean;
+  /** At least one of its current notices is about the alert level. */
+  alarm: boolean;
+}
+
+/** The alert level is the higher of the two GIOŚ levels; the word is the issuer's. */
+export const isAlarmLevel = (m: Pick<Measurement, 'threshold'> | undefined) => /alarmow/i.test(m?.threshold ?? '');
+
+/** Stations with a current notice, one pin each. */
+export function stationPins(snap: Snapshot, sources: Source[], categories: Set<string>): StationPin[] {
+  const out = new Map<number, StationPin & { codes: Set<string> }>();
+  for (const a of snap.alerts) {
+    const m = a.measurement;
+    if (!m || m.lat === null || m.lon === null || a.state !== 'active') continue;
+    if (!categories.has(sources.find((s) => s.id === a.source)?.category ?? '')) continue;
+    const stale = snap.sources.find((s) => s.id === a.source)?.state !== 'current';
+    const pin = out.get(m.station_id) ?? { id: m.station_id, lat: m.lat, lon: m.lon, label: '', stale, alarm: false, codes: new Set<string>() };
+    pin.alarm ||= isAlarmLevel(m);
+    pin.codes.add(m.pollutant);
+    out.set(m.station_id, pin);
+  }
+  return [...out.values()].map(({ codes, ...pin }) => ({ ...pin, label: [...codes].sort().join(', ') }));
+}
+
+export interface FilterGap {
+  /** Cards for this place that the category filter hides, by category. */
+  hidden: { category: string; count: number; inForce: number }[];
+  total: number;
+  /** Alerts in force; a past measurement is never one. */
+  inForce: number;
+}
+
+/**
+ * What the category filter hides for one county (or the whole country), so the
+ * interface never presents a filtered-out alert as "no alerts".
+ */
+export function filterGap(
+  snap: Snapshot,
+  sources: Source[],
+  teryt: string | null,
+  categories: Set<string>,
+  scope: 'all' | 'own' = 'all',
+): FilterGap {
+  const everything = cardsFor(snap, sources, teryt, new Set(sources.map((s) => s.category))).filter(
+    (c) => scope === 'all' || (!c.regional && !c.station),
+  );
+  const byCat = new Map<string, { count: number; inForce: number }>();
+  for (const c of everything) {
+    const cat = sources.find((s) => s.id === c.alert.source)?.category ?? '';
+    if (categories.has(cat)) continue;
+    const e = byCat.get(cat) ?? { count: 0, inForce: 0 };
+    e.count += 1;
+    if (c.coversNow && !c.station) e.inForce += 1;
+    byCat.set(cat, e);
+  }
+  const hidden = [...byCat].map(([category, e]) => ({ category, ...e }));
+  return {
+    hidden,
+    total: hidden.reduce((n, h) => n + h.count, 0),
+    inForce: hidden.reduce((n, h) => n + h.inForce, 0),
+  };
+}

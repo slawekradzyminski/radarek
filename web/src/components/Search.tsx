@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { alertsWord, searchAreas } from '../logic';
+import { alertsWord } from '../model/format';
+import { searchAreas } from '../model/search';
 import type { AreaInfo } from '../types';
 import { SearchIcon } from './Icons';
 

@@ -1,4 +1,4 @@
-import { wordDiff } from '../logic';
+import { wordDiff } from '../model/wordDiff';
 import type { Alert, HistoryEntry } from '../types';
 
 /** What changed in the text since the previous version, word by word, no interpretation. */

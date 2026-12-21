@@ -1,19 +1,6 @@
-import {
-  describeRevision,
-  formatDateTime,
-  formatShortDay,
-  formatTime,
-  isCounty,
-  MANY_AREAS,
-  measuredText,
-  plural,
-  revisionMoment,
-  sourceHealthText,
-  spansDays,
-  stateLabel,
-  validityText,
-  type AreaCard,
-} from '../logic';
+import { isCounty, type AreaCard } from '../model/alerts';
+import { formatDateTime, formatShortDay, formatTime, plural, spansDays } from '../model/format';
+import { describeRevision, MANY_AREAS, measuredText, revisionMoment, sourceHealthText, stateLabel, validityText } from '../model/wording';
 import { TextDiff as TextDiffSlot } from './TextDiff';
 import type { Alert, Snapshot, Source } from '../types';
 

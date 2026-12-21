@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { COLORS, REGIONAL_FILL } from '../app/config';
-import { CATEGORY_LABEL } from '../logic';
+import { CATEGORY_LABEL } from '../model/categories';
 import type { Source } from '../types';
 
 export function Legend({ sources, phone }: { sources: Source[]; phone: boolean }) {

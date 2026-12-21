@@ -1,21 +1,10 @@
 // What the panel and the map tooltip say about one county or the whole
 // country. Pure, so the panel and the tooltip count the same way.
 
-import {
-  airWord,
-  alertsWord,
-  appliesWord,
-  cardsFor,
-  coverage,
-  filterGap,
-  filterName,
-  hiddenText,
-  hydroWord,
-  isAlarmLevel,
-  plural,
-  type AreaCard,
-  type FilterGap,
-} from '../logic';
+import { cardsFor, coverage, filterGap, isAlarmLevel, type AreaCard, type FilterGap } from './alerts';
+import { filterName } from './categories';
+import { airWord, alertsWord, appliesWord, hydroWord, plural } from './format';
+import { hiddenText } from './wording';
 import type { Snapshot, Source } from '../types';
 
 export interface PanelModel {

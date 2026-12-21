@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { airWord, coverage, describeRevision, hydroWord, measuredText, revisionMoment, sourceHealthText, stateLabel, stationPins } from '../logic';
+import { coverage, stationPins } from './alerts';
+import { airWord, hydroWord } from './format';
+import { describeRevision, measuredText, revisionMoment, sourceHealthText, stateLabel } from './wording';
 import type { Alert, HistoryEntry, Snapshot, Source } from '../types';
 import { panelModel, tooltipLines } from './panel';
 

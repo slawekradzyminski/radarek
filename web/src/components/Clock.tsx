@@ -1,6 +1,7 @@
 import { useRef, type ReactNode } from 'react';
 import { LIVE } from '../app/config';
-import { airWord, alertsWord, appliesWord, formatDay, formatShortDay, formatTime, isStationAlert, plural, spansDays } from '../logic';
+import { isStationAlert } from '../model/alerts';
+import { airWord, alertsWord, appliesWord, formatDay, formatShortDay, formatTime, plural, spansDays } from '../model/format';
 import type { Snapshot } from '../types';
 
 interface Props {

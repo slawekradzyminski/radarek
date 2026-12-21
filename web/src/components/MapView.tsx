@@ -1,7 +1,7 @@
 import L from 'leaflet';
 import { useEffect, useImperativeHandle, useRef, type Ref } from 'react';
 import { BASE_FILL, BASE_STROKE, COLORS, LIVE, POLAND_BOUNDS, PROCESSING_DOC, REGIONAL_FILL } from '../app/config';
-import type { StationPin } from '../logic';
+import type { StationPin } from '../model/alerts';
 import type { AreaInfo } from '../types';
 
 export interface CoverageInfo {
