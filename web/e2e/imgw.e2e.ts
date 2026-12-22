@@ -40,9 +40,8 @@ test('IMGW card shows the issuer fields and Polish time only', async ({ page }) 
   await expect(card).toContainText('Biuro testowe (fikcyjne)');
   // 16:00 Polish time in the feed, never shown as UTC.
   await expect(card).toContainText('16:00');
-  await expect(page.getByRole('button', { name: 'Pokaż stan o 16:30 czasu polskiego' })).toBeVisible();
+  await expect(page.locator('#health')).toContainText('Sprawdzone o 16:30');
   await expect(page.locator('body')).not.toContainText('UTC');
-  await expect(page.locator('.clock__label')).toContainText('Sprawdzenia IMGW');
 });
 
 test('a missing data file says so instead of showing an empty map', async ({ page }) => {
@@ -82,7 +81,8 @@ test.describe('review 2: a page left open', () => {
     await page.clock.setSystemTime(new Date('2026-12-22T09:16:00Z'));
     await page.clock.fastForward('01:00');
     await expect(card).toHaveCount(0);
-    await expect(page.locator('.empty--nodata')).toContainText('Brak danych nie oznacza braku zagrożeń');
+    await expect(page.locator('#answer')).not.toContainText('Nie ma też ostrzeżeń');
+    await expect(page.locator('#banner')).toContainText('brak danych nie oznacza braku zagrożeń');
     await expect(page.locator('#banner')).toContainText(/ostatni poprawny odczyt 21 grudnia(,| o)? 16:30/);
   });
 
@@ -95,19 +95,13 @@ test.describe('review 2: a page left open', () => {
     });
     await page.goto('/?powiat=1206');
     // Rendered, so the refresh timer is running before the clock moves.
-    await expect(page.locator('.clock__step')).toHaveCount(1);
+    await expect(page.locator('#health')).toContainText('16:30');
     await expect(page.locator('#cards article')).toHaveCount(0);
 
     await page.clock.fastForward('05:00');
     await expect(page.locator('#cards article').first()).toContainText('Gęsta mgła');
-    await expect(page.getByRole('button', { name: 'Pokaż stan o 16:40 czasu polskiego' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#health')).toContainText('16:40');
     expect(calls).toBeGreaterThanOrEqual(2);
-
-    // A moment picked by hand stays put while the page keeps refreshing.
-    await page.getByRole('button', { name: 'Pokaż stan o 16:30 czasu polskiego' }).click();
-    await page.clock.fastForward('05:00');
-    await expect(page.getByRole('button', { name: 'Pokaż stan o 16:30 czasu polskiego' })).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.locator('#cards article')).toHaveCount(0);
   });
 
   test('catches up when the tab becomes visible again', async ({ page }) => {
@@ -118,7 +112,7 @@ test.describe('review 2: a page left open', () => {
       route.fulfill({ contentType: 'application/json', body: view });
     });
     await page.goto('/');
-    await expect(page.locator('.clock__step')).toHaveCount(1);
+    await expect(page.locator('#health')).toContainText('16:30');
     await page.clock.setSystemTime(new Date('2026-12-21T15:32:00Z'));
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
     await expect.poll(() => calls).toBe(2);
@@ -135,25 +129,6 @@ test.describe('review 2: a page left open', () => {
   });
 });
 
-test('review 2: a check before midnight shows its own day', async ({ page }) => {
-  await page.unroute('**/data/imgw.json');
-  await page.route('**/data/imgw.json', (route) =>
-    route.fulfill({ contentType: 'application/json', body: fixture('imgw-midnight') }),
-  );
-  await page.clock.setSystemTime(new Date('2026-12-21T23:00:30Z'));
-  await page.goto('/');
-  const label = page.locator('.clock__label');
-  await expect(label).toContainText('22');
-  const before = page.getByRole('button', { name: 'Pokaż stan o 23:50 czasu polskiego, 21 grudnia 2026' });
-  await expect(before).toHaveText('21.12 23:50');
-  await expect(page.getByRole('button', { name: 'Pokaż stan o 00:00 czasu polskiego, 22 grudnia 2026' })).toHaveText(
-    '22.12 00:00',
-  );
-  await before.click();
-  await expect(label).toContainText(/21(\.12\.2026| grudnia 2026)/);
-  await expect(label).not.toContainText('22');
-});
-
 test.describe('phase 3: coverage and delay are visible', () => {
   test('the page states what it covers', async ({ page }) => {
     await page.goto('/');
@@ -167,16 +142,6 @@ test.describe('phase 3: coverage and delay are visible', () => {
     await expect(page.locator('#health')).toContainText('16:30 · przed chwilą');
     await page.clock.fastForward('03:00');
     await expect(page.locator('#health')).toContainText('16:30 · 3 min temu');
-  });
-
-  test('a moment picked on the clock shows no delay', async ({ page }) => {
-    await page.route('**/data/imgw.json', (route) =>
-      route.fulfill({ contentType: 'application/json', body: fixture('imgw-view-next') }),
-    );
-    await page.clock.setSystemTime(new Date('2026-12-21T15:40:30Z'));
-    await page.goto('/');
-    await page.getByRole('button', { name: 'Pokaż stan o 16:30 czasu polskiego' }).click();
-    await expect(page.locator('#health')).not.toContainText('temu');
   });
 });
 
@@ -197,7 +162,7 @@ test.describe('review 3: a slow request', () => {
   test('a late answer to an earlier request cannot replace a newer file', async ({ page }) => {
     const net = await holdLater(page);
     await page.goto('/?powiat=1206');
-    await expect(page.locator('.clock__step')).toHaveCount(1);
+    await expect(page.locator('#health')).toContainText('16:30');
 
     // Request 2 hangs; the page gives up on it after 20 s and sends no other meanwhile.
     await page.clock.fastForward('05:00');
@@ -209,13 +174,13 @@ test.describe('review 3: a slow request', () => {
     await page.clock.fastForward('05:00');
     await expect.poll(() => net.waiting.length).toBe(2);
     await net.waiting[1].fulfill({ contentType: 'application/json', body: fixture('imgw-view-next') });
-    const at1640 = page.getByRole('button', { name: 'Pokaż stan o 16:40 czasu polskiego' });
-    await expect(at1640).toHaveAttribute('aria-pressed', 'true');
+    const health = page.locator('#health');
+    await expect(health).toContainText('16:40');
 
     // The answer to request 2 (16:30) arrives last: it must not take the page back.
     await net.waiting[0].fulfill({ contentType: 'application/json', body: view }).catch(() => {});
     await page.clock.fastForward('01:00');
-    await expect(at1640).toHaveAttribute('aria-pressed', 'true');
+    await expect(health).toContainText('16:40');
     await expect(page.locator('#cards article').first()).toContainText('Gęsta mgła');
   });
 
@@ -246,7 +211,9 @@ test.describe('phase 4: IMGW hydro warnings', () => {
     await page.goto('/?powiat=1061');
     await expect(page.locator('.panel__summary')).toContainText('1 ostrzeżenie hydrologiczne w województwie');
     const regional = page.getByRole('region', { name: 'Ostrzeżenia hydrologiczne dla województw' });
-    await expect(regional.locator('.regional__title')).toHaveText('Województwo łódzkie · rzeki');
+    await expect(page.locator('#fold-hydro > summary')).toHaveText(/Rzeki, województwo łódzkie\s*1 ostrzeżenie/);
+    await expect(regional).toBeHidden();
+    await page.locator('#fold-hydro > summary').click();
     await expect(regional).toContainText('nie wie, czy ostrzeżenie obejmuje ten powiat');
     const card = regional.locator('article');
     await expect(card).toHaveCount(1);
@@ -259,26 +226,28 @@ test.describe('phase 4: IMGW hydro warnings', () => {
   test('hydro marks whole voivodeships with a count, apart from county alerts', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('.panel__summary')).toContainText('w 3 powiatach, 2 ostrzeżenia hydrologiczne w województwach');
-    await expect(page.locator('#legend-body')).toContainText('nie muszą obejmować każdego powiatu');
+    // Rivers wait folded and off the map until their list is opened.
+    await expect(page.locator('.region-pin')).toHaveCount(0);
+    await expect(page.locator('path.area-1001')).toHaveAttribute('fill', '#FFFFFF');
+    await page.locator('#fold-hydro > summary').click();
+    await expect(page.locator('#legend')).toContainText('nie w każdym powiecie');
     // lubelskie, podkarpackie, łódzkie, opolskie; a county there gets the pale tint, not an alert colour.
-    await expect(page.locator('.map-frame .leaflet-marker-pane .region-pin')).toHaveCount(4);
+    await expect(page.locator('.leaflet-marker-pane .region-pin')).toHaveCount(4);
     await expect(page.locator('.region-pin[data-woj="10"]')).toHaveText('1');
     await expect(page.locator('path.area-1001')).toHaveAttribute('fill', '#DDF1FD');
-    await expect(page.locator('path.area-0201')).toHaveAttribute('fill', '#FFFFFF');
-    // The Meteo filter takes hydro off the map.
-    await page.getByRole('button', { name: /^Pogoda/ }).click();
+    // Announced frost is paler than a warning in force, and the rivers do not cover it.
+    await expect(page.locator('path.area-0201')).toHaveAttribute('fill', '#FDE68A');
+    await page.locator('#fold-hydro > summary').click();
     await expect(page.locator('.region-pin[data-woj]')).toHaveCount(0);
     await expect(page.locator('path.area-1001')).toHaveAttribute('fill', '#FFFFFF');
   });
 
   test('a changed text shows what was added and removed, word by word', async ({ page }) => {
     await page.goto('/?powiat=0663');
-    const card = page.locator('.regional article', { hasText: 'Wezbranie' });
+    const card = page.locator('#regional article', { hasText: 'Wezbranie' });
     await expect(card.locator('.card__rev')).toHaveText('wersja 2');
     await expect(card.locator('.history')).toContainText('Dodano województwo podkarpackie; zmieniono treść');
-    // On a phone the list is in a sheet that opens first.
-    const toggle = page.locator('#sheet-toggle');
-    if ((await toggle.isVisible()) && (await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+    await page.locator('#fold-hydro > summary').click();
     await card.locator('.card__head').click();
     await card.getByText('Szczegóły i zmiany').click();
     await card.getByText('Pokaż zmiany w treści').click();
@@ -297,19 +266,20 @@ test.describe('phase 4: IMGW hydro warnings', () => {
     await expect(page.locator('#attribution')).toContainText('jednym z 16 województw PRG');
   });
 
-  test('review 4: the Hydro filter opens every hydro warning, in the panel', async ({ page, isMobile }) => {
+  test('a warning of the highest level leaves "less urgent" and is on the map at once', async ({ page }) => {
+    const data = JSON.parse(fixture('imgw-hydro'));
+    data.snapshots.at(-1).alerts.find((a: { title: string }) => a.title.startsWith('Wezbranie')).level = '3';
+    await page.unroute('**/data/imgw.json');
+    await page.route('**/data/imgw.json', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) }));
     await page.goto('/');
-    await page.getByRole('button', { name: /^Rzeki: 2/ }).click();
-    const regional = page.getByRole('region', { name: 'Ostrzeżenia hydrologiczne dla województw' });
-    await expect(regional).toBeInViewport();
-    await expect(regional.locator('.regional__title')).toHaveText('Rzeki · 2');
-    await expect(regional.locator('article', { hasText: 'Wezbranie' })).toContainText('lubelskie, podkarpackie');
-    await expect(regional.locator('article', { hasText: 'Susza' })).toContainText('łódzkie, opolskie');
-    // On a phone the list is a sheet: the filter opens it.
-    if (isMobile) await expect(page.locator('#panel')).toHaveClass(/is-open/);
+    await expect(page.locator('#cards #fold-hydro > summary')).toContainText('1 ostrzeżenie najwyższego stopnia');
+    // lubelskie and podkarpackie only: the drought still waits.
+    await expect(page.locator('.region-pin')).toHaveCount(2);
+    await page.locator('#fold-hydro > summary').click();
+    await expect(page.locator('.region-pin')).toHaveCount(4);
   });
 
-  test('warnings of one name are one row that opens to their basins', async ({ page, isMobile }) => {
+  test('warnings of one name are one row that opens to their basins', async ({ page }) => {
     const data = JSON.parse(fixture('imgw-hydro'));
     const snap = data.snapshots.at(-1);
     data.areas['14'] = { label: 'województwo mazowieckie' };
@@ -318,7 +288,7 @@ test.describe('phase 4: IMGW hydro warnings', () => {
     await page.unroute('**/data/imgw.json');
     await page.route('**/data/imgw.json', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) }));
     await page.goto('/');
-    if (isMobile) await page.locator('#sheet-toggle').click();
+    await page.locator('#fold-hydro > summary').click();
     const group = page.getByRole('group', { name: 'Susza hydrologiczna' });
     await expect(group).toContainText('2 ostrzeżenia w 3 województwach');
     await expect(group.locator('article')).toHaveCount(2);
@@ -330,41 +300,18 @@ test.describe('phase 4: IMGW hydro warnings', () => {
     await expect(group.locator('article').last().locator('.card__text')).toBeVisible();
   });
 
-  test('the Hydro filter with a county that has none leads to the country list', async ({ page, isMobile }) => {
+  test('a county without river warnings says so, and another place starts at the top', async ({ page }) => {
     await page.goto('/?powiat=0264');
-    const chip = page.getByRole('button', { name: /^Rzeki: 2/ });
-    // Fully on screen without scrolling the row, also on a phone.
-    await expect(chip).toBeInViewport({ ratio: 1 });
-    await chip.click();
-    if (isMobile) await expect(page.locator('#panel')).toHaveClass(/is-open/);
-    await expect(page.locator('#cards')).toContainText('W tym województwie nie ma ostrzeżeń hydrologicznych');
-    await page.getByRole('button', { name: 'Cała Polska: 2 ostrzeżenia hydrologiczne' }).click();
-    await expect(page.locator('.regional__title')).toHaveText('Rzeki · 2');
-    await expect(page.locator('.regional__title')).toBeInViewport();
+    await expect(page.locator('#fold-hydro > summary')).toContainText('brak ostrzeżeń');
+    await page.locator('#fold-hydro > summary').click();
+    await expect(page.locator('#fold-hydro')).toContainText('IMGW nie ogłasza teraz ostrzeżeń hydrologicznych w tym województwie');
+    await page.locator('#attribution').scrollIntoViewIfNeeded();
+    await page.evaluate(() => scrollTo(0, 60));
+    await page.locator('#clear').evaluate((el: HTMLElement) => el.click());
     await expect(page).not.toHaveURL(/powiat/);
-  });
-
-  test('review 4.1: from Meteo, one click on Hydro shows only hydro', async ({ page }) => {
-    await page.goto('/');
-    await page.getByRole('button', { name: /^Pogoda/ }).click();
-    await page.getByRole('button', { name: /^Rzeki/ }).click({ force: true });
-    await expect(page.getByRole('button', { name: /^Rzeki/ })).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByRole('button', { name: /^Pogoda/ })).toHaveAttribute('aria-pressed', 'false');
-  });
-
-  test('review 4.1: Hydro with a county shows its list; another county starts at the top', async ({ page, isMobile }) => {
-    await page.goto('/?powiat=1001');
-    await page.getByRole('button', { name: /^Rzeki/ }).click();
-    await expect(page.locator('.regional__title')).toBeInViewport();
-    if (isMobile) return void (await expect(page.locator('#sheet-toggle')).toHaveAttribute('aria-expanded', 'true'));
-    await page.locator('#clear').click();
-    await expect(page.locator('.regional__title')).toHaveText('Rzeki · 2');
-    const scroll = page.locator('#panel-scroll');
-    await scroll.evaluate((el) => (el.scrollTop = el.scrollHeight));
-    expect(await scroll.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
-    await page.locator('path.area-1001').click();
-    await expect(page).toHaveURL(/\/powiat-belchatowski$/);
-    expect(await scroll.evaluate((el) => el.scrollTop)).toBe(0);
+    expect(await page.evaluate(() => scrollY)).toBe(0);
+    // The open list stays open: the person asked for rivers.
+    await expect(page.getByRole('region', { name: 'Ostrzeżenia hydrologiczne dla województw' })).toBeVisible();
   });
 
   test('review 4: the tooltip agrees with the panel for a county with only hydro', async ({ page, isMobile }) => {
@@ -376,56 +323,20 @@ test.describe('phase 4: IMGW hydro warnings', () => {
     // The map still settles under the pointer: tooltips of counties passed on the way fade out first.
     await expect(tip).toHaveCount(1);
     await expect(tip).toContainText('Brak alertów dla powiatu w podłączonych źródłach');
-    await expect(tip).toContainText('1 ostrzeżenie hydrologiczne w województwie (lista w panelu)');
-    // Hydro hidden by the filter: no claim about it either way.
-    await page.getByRole('button', { name: /^Pogoda/ }).click();
-    await expect(tip).toHaveCount(0);
-    await page.locator('.area-1001').hover({ force: true });
-    await expect(tip).toHaveCount(1);
-    await expect(tip).toContainText('Brak alertów dla powiatu');
-    await expect(tip).not.toContainText('hydro');
+    await expect(tip).toContainText('1 ostrzeżenie hydrologiczne w województwie');
   });
 
-  test('review 4: a file that adds hydro shows it, even with a filter on', async ({ page }) => {
+  test('a file that adds hydro shows it', async ({ page }) => {
     await page.unroute('**/data/imgw.json');
     let calls = 0;
     await page.route('**/data/imgw.json', (route) =>
       route.fulfill({ contentType: 'application/json', body: ++calls === 1 ? view : fixture('imgw-hydro') }),
     );
     await page.goto('/?powiat=1001');
-    await expect(page.getByRole('button', { name: /Rzeki · niepodłączone/ })).toBeDisabled();
-    // With one source, clicking it is "all kinds"; that choice must cover a new source.
-    await page.getByRole('button', { name: /^Pogoda/ }).click();
+    await expect(page.locator('#health')).toContainText('16:30');
+    await expect(page.locator('#fold-hydro')).toHaveCount(0);
     await page.clock.fastForward('06:00');
-    await expect(page.getByRole('button', { name: /^Rzeki: 2/ })).toBeEnabled();
-    await expect(page.locator('.panel__summary')).toContainText('1 ostrzeżenie hydrologiczne w województwie');
-    await expect(page.getByRole('region', { name: 'Ostrzeżenia hydrologiczne dla województw' })).toBeVisible();
-  });
-
-  test('review 4.1: a filter or a moment lost with one file does not come back with the next', async ({ page }) => {
-    const both = fixture('imgw-hydro');
-    // The same file without its earlier moment and without hydro.
-    const d = JSON.parse(both);
-    d.sources = d.sources.filter((s: { id: string }) => s.id !== 'imgw-hydro');
-    d.snapshots = d.snapshots.slice(-1);
-    d.snapshots[0].sources = d.snapshots[0].sources.filter((s: { id: string }) => s.id !== 'imgw-hydro');
-    d.snapshots[0].alerts = d.snapshots[0].alerts.filter((a: { source: string }) => a.source !== 'imgw-hydro');
-    d.snapshots[0].by_area = {};
-    d.clock = d.clock.slice(-1);
-    const files = [both, JSON.stringify(d), both];
-    let calls = 0;
-    await page.unroute('**/data/imgw.json');
-    await page.route('**/data/imgw.json', (route) => route.fulfill({ contentType: 'application/json', body: files[Math.min(calls++, 2)] }));
-    await page.goto('/');
-    await page.getByRole('button', { name: /^Pogoda/ }).click();
-    await page.locator('.clock button').first().click();
-    await expect(page).toHaveURL(/czas=/);
-    await page.clock.fastForward('06:00');
-    await expect(page.getByRole('button', { name: /Rzeki · niepodłączone/ })).toBeDisabled();
-    await page.clock.fastForward('06:00');
-    await expect(page.getByRole('button', { name: /^Rzeki: 2/ })).toBeEnabled();
-    await expect(page.getByRole('button', { name: /^Pogoda/ })).toHaveAttribute('aria-pressed', 'false');
-    await expect(page).not.toHaveURL(/czas=/);
+    await expect(page.locator('#fold-hydro > summary')).toContainText('1 ostrzeżenie');
   });
 
   test('backend error codes are shown in Polish', async ({ page }) => {
@@ -471,26 +382,27 @@ test.describe('phase 5: GIOŚ air quality notices', () => {
 
   test('stations are marked on the map and the county is not coloured', async ({ page }) => {
     await page.goto('/');
+    // The alert level at once, the lower one with its list.
+    await expect(page.locator('#map .station-pin')).toHaveCount(1);
+    await page.locator('#fold-air > summary').click();
     await expect(page.locator('[data-station="20468"]')).toBeVisible();
-    await expect(page.locator('.station-pin[data-station]')).toHaveCount(2);
+    await expect(page.locator('#map .station-pin')).toHaveCount(2);
     await expect(page.locator('.area-0210')).toHaveAttribute('fill', '#FFFFFF');
   });
 
-  test('the air filter opens the country list and names its source', async ({ page, isMobile }) => {
-    await page.goto('/?powiat=1263');
-    await page.locator('[data-cat="air"]').click();
-    if (isMobile) await expect(page.locator('#panel')).toHaveClass(/is-open/);
-    await page.locator('#country-air').click();
+  test('the air list leads to the county of a station and names its source', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('#cards #fold-air > summary')).toContainText('1 powiadomienie o poziomie alarmowym');
+    await page.locator('#fold-air > summary').click();
     // The alert level first; a row opens the station's county with the full card.
     const rows = page.locator('#air .station-row');
     await expect(rows).toHaveCount(2);
     await expect(rows.first()).toContainText('poziom alarmowy');
     await expect(page.locator('.station-pin--alarm[data-station]')).toHaveCount(1);
-    await expect(page.locator('.count-pin:not(.legend__pin)')).toHaveCount(0);
     await expect(page.locator('#attribution-gios')).toContainText('Źródło danych: GIOŚ - EKOINFONET');
     await expect(page.locator('.leaflet-control-attribution')).toContainText('GIOŚ - EKOINFONET');
     await rows.first().click();
-    await expect(page.locator('.panel h1')).toHaveText('powiat kłodzki');
+    await expect(page.locator('h1')).toHaveText('powiat kłodzki');
     await expect(page.locator('#air article')).toHaveCount(1);
   });
 
@@ -504,7 +416,7 @@ test.describe('phase 5: GIOŚ air quality notices', () => {
 });
 
 test.describe('review 5', () => {
-  test('a failing source is named in the header while others are fresh', async ({ page, isMobile }) => {
+  test('a failing source is named under the answer while others are fresh', async ({ page }) => {
     const data = JSON.parse(fixture('imgw-air'));
     const now = Date.parse(data.default_time);
     const meteo = data.snapshots.at(-1).sources.find((s: { id: string }) => s.id === 'imgw-meteo');
@@ -513,17 +425,17 @@ test.describe('review 5', () => {
     await page.unroute('**/data/imgw.json');
     await page.route('**/data/imgw.json', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) }));
     await page.goto('/');
-    const health = page.locator(isMobile ? '#clock-health' : '#health');
+    const health = page.locator('#health');
     await expect(health).toContainText('Pogoda:');
     await expect(health).toContainText('40 min temu');
     await expect(page.locator('#sources')).toContainText('kolejna próba nieudana');
   });
 
-  test('the counties are not tab stops and the clock is not called a demo', async ({ page }) => {
+  test('the counties are not tab stops', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('path.area').first()).toBeAttached();
     expect(await page.locator('path.area:not([tabindex="-1"])').count()).toBe(0);
-    await expect(page.locator('#clock')).toHaveAttribute('aria-label', 'Sprawdzenia źródeł');
+    await expect(page.locator('#clock')).toHaveCount(0);
   });
 });
 
@@ -541,33 +453,21 @@ test('a warning for many counties folds its list, and far out its "1" does not c
 });
 
 test.describe('review 6', () => {
-  test('a closed phone sheet keeps the keyboard out of its hidden list', async ({ page, isMobile }) => {
-    test.skip(!isMobile, 'the sheet is a phone layout');
+  test('on a phone the answer comes first and one finger scrolls the page over the map', async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'a phone layout');
     await page.goto('/');
-    await expect(page.locator('#panel-scroll')).toHaveAttribute('inert', '');
-    await page.locator('#sheet-toggle').click();
-    await expect(page.locator('#panel-scroll')).not.toHaveAttribute('inert', '');
+    const y = async (s: string) => (await page.locator(s).boundingBox())!.y;
+    expect(await y('#answer')).toBeLessThan(await y('#map'));
+    expect(await y('#map')).toBeLessThan(await y('#cards'));
+    await expect(page.locator('#map')).not.toHaveClass(/leaflet-touch-drag/);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   });
 
   test('going back to the whole country keeps the keyboard in the panel', async ({ page }) => {
     await page.goto('/?powiat=1263');
     await page.locator('#clear').focus();
     await page.keyboard.press('Enter');
-    await expect(page.locator('.panel h1')).toHaveText('Teraz w Polsce');
-    await expect(page.locator('.panel h1')).toBeFocused();
-  });
-
-  test('with every source stale the banner does not cover the clock', async ({ page }) => {
-    const data = JSON.parse(fixture('imgw-air'));
-    await page.clock.install({ time: new Date(Date.parse(data.default_time) + 3 * 3_600_000) });
-    await page.unroute('**/data/imgw.json');
-    await page.route('**/data/imgw.json', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) }));
-    await page.goto('/');
-    const banner = page.locator('#banner');
-    await expect(banner).toBeVisible();
-    await expect(async () => {
-      const [b, c] = [(await banner.boundingBox())!, (await page.locator('#clock').boundingBox())!];
-      expect(b.y + b.height <= c.y || c.y + c.height <= b.y).toBe(true);
-    }).toPass();
+    await expect(page.locator('h1')).toHaveText('Teraz w Polsce');
+    await expect(page.locator('h1')).toBeFocused();
   });
 });

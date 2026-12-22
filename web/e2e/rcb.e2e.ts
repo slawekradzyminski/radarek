@@ -23,6 +23,18 @@ test.describe('phase 7: Alert RCB', () => {
     await expect(page.locator('.card', { hasText: 'Atak powietrzny na Ukrainę' }).locator('.state')).toHaveText('Obowiązuje');
   });
 
+  test('the threat fills the answer, comes once and is dark on the map', async ({ page }) => {
+    await page.goto('/?powiat=0662');
+    await expect(page.locator('#answer')).toHaveCSS('background-color', 'rgb(76, 29, 149)');
+    await expect(page.locator('#answer .card__text').first()).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('.card', { hasText: 'Zagrożenie atakiem z powietrza' })).toHaveCount(1);
+    await expect(page.locator('path.area-0662')).toHaveAttribute('fill', '#4C1D95');
+    await expect(page.locator('#legend')).toContainText('Zagrożenie z powietrza');
+    // An exercise has its own colour and no number of alerts.
+    await expect(page.locator('path.area-1261')).toHaveAttribute('fill', '#0369A1');
+    await expect(page.locator('#legend')).toContainText('Trening syren');
+  });
+
   test('a siren exercise is not an alert', async ({ page }) => {
     await page.goto('/?powiat=1261');
     await expect(page.locator('.panel__summary')).toContainText('1 trening syren');
@@ -33,11 +45,10 @@ test.describe('phase 7: Alert RCB', () => {
     await expect(card.locator('dt', { hasText: 'Opublikowano' }).locator('+ dd')).toHaveText('21 grudnia 2026');
   });
 
-  test('an article that was not understood is announced in every county', async ({ page, isMobile }) => {
+  test('an article that was not understood is announced in every county', async ({ page }) => {
     await page.goto('/?powiat=0201');
-    await expect(page.locator('#unplaced')).toContainText('1 komunikat RCB bez rozpoznanego obszaru');
-    if (isMobile) await page.locator('#sheet-toggle').click();
-    await page.locator('#unplaced button').click();
+    await expect(page.locator('.answer__title')).toHaveText('Jest alert RCB, którego obszaru nie rozpoznaliśmy');
+    await page.locator('#unplaced').click();
     await expect(page.locator('.card', { hasText: 'Komunikat testowy bez zdania o odbiorcach' })).toBeVisible();
   });
 

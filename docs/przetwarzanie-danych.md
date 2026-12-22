@@ -49,10 +49,18 @@ Kod: [`web/worker/rcb.ts`](../web/worker/rcb.ts) (pobieranie) i [`importer/src/r
 2. **Obszar.** Bierzemy go tylko ze zdania „Alert RCB został wysłany do odbiorców na terenie…”. Gdy jakaś nazwa lub układ artykułu są niejasne, pokazujemy treść bez przypisania do powiatu.
 3. **Zagrożenie z powietrza.** W każdym powiecie decyduje najnowsza wiadomość. Wiadomości ze wszystkich artykułów czytamy w kolejności czasu, bo jeden artykuł bywa uzupełniany przez wiele godzin. Zagrożenie zastępuje wcześniejszą informację o ataku na Ukrainę, a komunikat o zakończeniu kończy alert tylko w wymienionych powiatach. Pozostałe zachowują swój tekst, link i termin. Gdy dwa artykuły podają tę samą minutę albo zagrożenie nie ma godziny, nie zgadujemy, że już się skończyło.
 4. **Koniec.** Jeśli RCB go nie podaje, karta mówi to wprost i podaje, do kiedy pokazujemy alert: 24 godziny od ostatniej wiadomości dla danego powiatu przy zagrożeniu z powietrza (gdy nie ma godziny, do 12:00 następnego dnia), koniec ostatniego dnia z treści dla pogody, a bez dnia w treści 12:00 następnego dnia.
-5. **Treningi syren** pokazujemy osobno. Nie są na mapie ani w liczbie alertów. Trening rozpoznajemy po słowach „ćwiczenia” lub „trening” w dowolnym miejscu treści, zanim ocenimy, czy to zagrożenie. Gdy tytuł i treść sobie przeczą, pokazujemy komunikat bez przypisania do powiatu.
+5. **Treningi syren** pokazujemy osobno. Na mapie mają własny kolor, a do liczby alertów ich nie wliczamy. Trening rozpoznajemy po słowach „ćwiczenia” lub „trening” w dowolnym miejscu treści, zanim ocenimy, czy to zagrożenie. Gdy tytuł i treść sobie przeczą, pokazujemy komunikat bez przypisania do powiatu.
 6. **Opóźnienie.** Wiadomość może pojawić się u nas około 20 minut po publikacji na gov.pl. Radarek nie zastępuje SMS-a od RCB.
 
 Przykłady testowe są fikcyjne: [`examples/rcb/`](../examples/rcb/), [`importer/tests/rcb.rs`](../importer/tests/rcb.rs).
+
+### Co jest najpierw
+
+Kolejność na stronie wynika ze stałych reguł, bez oceny treści:
+
+1. Na górze jest obowiązujący Alert RCB, najpierw o zagrożeniu z powietrza. „Brak alertów o zagrożeniu z powietrza” piszemy tylko wtedy, gdy mamy aktualny odczyt RCB i nie ma alertu, którego obszaru nie rozpoznaliśmy. Bez tego piszemy, że nie wiemy.
+2. Dalej są ostrzeżenia pogodowe, od najwyższego stopnia, zapowiedzi i treningi syren. Zapowiedzi są na mapie jaśniejsze niż obowiązujące ostrzeżenia.
+3. Rzeki i jakość powietrza czekają zwinięte w części „Mniej pilne”. Na mapie pojawiają się po rozwinięciu listy. Najwyższy stopień, czyli 3 w skali hydrologicznej IMGW i poziom alarmowy GIOŚ, jest od razu na liście i na mapie.
 
 ## Strona o syrenach
 

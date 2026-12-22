@@ -1,12 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Banner, HealthLine } from '../components/Health';
+import { AlertList, type Folded } from '../components/AlertList';
+import { AnswerSection, PlaceRow } from '../components/AnswerSection';
+import { Banner } from '../components/Health';
 import { Clock } from '../components/Clock';
 import { Filters } from '../components/Filters';
 import { HistoryView } from '../components/HistoryView';
 import { BrandMark } from '../components/Icons';
 import { Legend } from '../components/Legend';
 import { MapView, type MapHandle } from '../components/MapView';
-import { Panel } from '../components/Panel';
 import { Patterns } from '../components/Patterns';
 import { Search } from '../components/Search';
 import { useToast } from '../components/Toast';
@@ -16,7 +17,8 @@ import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useCommunes } from '../hooks/useCommunes';
 import { useHistoryFile } from '../hooks/useHistoryFile';
 import { atNow } from '../model/ageing';
-import { coverage as coverageOf, regionalCoverage, stationPins } from '../model/alerts';
+import { coverage as coverageOf, isSevere, plannedCoverage, regionalCoverage, stationPins } from '../model/alerts';
+import { answerFor, unplacedRcb } from '../model/answer';
 import { formatDateTime } from '../model/format';
 import { announcedStart, dayKey, endOfDay, historyEvents, snapshotAt, type HistoryEvent } from '../model/history';
 import { panelModel, tooltipLines } from '../model/panel';
@@ -42,8 +44,8 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
   const areas = useMemo(() => geo.counties.features.map((f) => f.properties), [geo]);
   const areaByCode = useMemo(() => new Map(areas.map((a) => [a.teryt, a])), [areas]);
 
-  // What the person picked. `pickedTime` null follows the newest check;
-  // `pickedCategories` null shows every kind the file offers.
+  // What the person picked. `pickedTime` is the demo's; the live page follows
+  // the newest check. `pickedCategories` filters the history, null: every kind.
   const [selected, setSelected] = useState<string | null>(() => {
     const hasArea = (c: string) => areaByCode.has(c);
     // A link to a county wins over the remembered one; the demo has its own story.
@@ -57,12 +59,13 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
     return t === initial.default_time ? null : t;
   });
   const [pickedCategories, setPickedCategories] = useState<Set<string> | null>(null);
-  const [sheetOpen, setSheetOpen] = useState(false);
+  // Rivers and air wait folded; an open list is also drawn on the map.
+  const [unfolded, setUnfolded] = useState<ReadonlySet<Folded>>(new Set());
 
   // Derived from the current file, so a new file (new sources, a rollback)
   // never leaves a filter or a moment that no longer exists.
   const time = pickedTime && data.clock.includes(pickedTime) ? pickedTime : data.default_time;
-  const following = LIVE && time === data.default_time;
+  const following = LIVE;
   const available = useMemo(() => availableOf(data), [data]);
   const categories = useMemo(() => {
     const kept = pickedCategories ? [...pickedCategories].filter((c) => available.has(c)) : [];
@@ -74,7 +77,6 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
   const [checked, setChecked] = useState(data);
   if (checked !== data) {
     setChecked(data);
-    if (pickedTime && time !== pickedTime) setPickedTime(null);
     if (pickedCategories && categories.size === available.size) setPickedCategories(null);
   }
 
@@ -93,7 +95,7 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
     const raw = data.snapshots.find((s) => s.at === time)!;
     return following ? atNow(raw, data.sources, now) : raw;
   }, [data, time, following, now]);
-  const healthNow = following ? now : new Date(time);
+  const healthNow = useMemo(() => (following ? now : new Date(time)), [following, now, time]);
 
   // The history is another way to look at the map: the same filters and county,
   // at the moment of a picked change or at the end of a picked day.
@@ -108,10 +110,16 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
   const announced = past && pickedEvent ? announcedStart(past, pickedEvent.alert.key) : null;
   const events = historyOpen && historyFile ? historyEvents(historyFile, data.sources, selected, categories, nameOf, now) : [];
   const shown = past ?? snap;
-  const cov = useMemo(() => coverageOf(shown, data.sources, categories), [shown, data, categories]);
-  const regionalCov = useMemo(() => regionalCoverage(shown, data.sources, categories), [shown, data, categories]);
-  const stations = useMemo(() => stationPins(shown, data.sources, categories), [shown, data, categories]);
-  const model = useMemo(() => panelModel(snap, data.sources, selected, categories), [snap, data, selected, categories]);
+  // Filters belong to the history; the present shows every kind.
+  const kinds = historyOpen ? categories : available;
+  const cov = useMemo(() => coverageOf(shown, data.sources, kinds), [shown, data, kinds]);
+  const planned = useMemo(() => (historyOpen ? new Map() : plannedCoverage(shown, data.sources)), [historyOpen, shown, data]);
+  // The highest level is on the map at once, the rest when its list is open.
+  const only = (kind: Folded) => (historyOpen || unfolded.has(kind) ? undefined : isSevere);
+  const regionalCov = useMemo(() => regionalCoverage(shown, data.sources, kinds, only('hydro')), [shown, data, kinds, unfolded, historyOpen]);
+  const stations = useMemo(() => stationPins(shown, data.sources, kinds, only('air')), [shown, data, kinds, unfolded, historyOpen]);
+  const model = useMemo(() => panelModel(snap, data.sources, selected), [snap, data, selected]);
+  const answer = useMemo(() => answerFor(model, snap, data.sources, !!selected, healthNow), [model, snap, data, selected, healthNow]);
 
   const slugs = useMemo(() => new Map(countyPlaces(areas).map((p) => [p.code, p.slug])), [areas]);
   const slug = commune?.slug ?? (selected ? slugs.get(selected)! : null);
@@ -120,51 +128,42 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
     const county = selected ? areaByCode.get(selected)!.label : null;
     document.title = DEMO ? 'Radarek · demo mapy ostrzeżeń' : pageTitle(false, commune ? `${commune.label}, ${county}` : county);
   }, [selected, commune, areaByCode]);
-  // A phone/desktop switch starts with the sheet closed.
-  useEffect(() => setSheetOpen(false), [phone]);
 
-  // Keep the map below the header, whose height changes on phones.
-  const header = useRef<HTMLElement>(null);
+  // Another place is another answer: start at its top. The button that changed
+  // the place is often gone, so the keyboard goes on from the new heading.
+  const page = useRef<HTMLDivElement>(null);
+  const stage = useRef<HTMLElement>(null);
+  const before = useRef(selected);
   useLayoutEffect(() => {
-    const h = header.current!;
-    const sync = () => document.documentElement.style.setProperty('--top', `${h.offsetHeight}px`);
-    const ro = new ResizeObserver(sync);
-    ro.observe(h);
-    sync();
-    return () => ro.disconnect();
-  }, []);
+    if (before.current === selected) return;
+    before.current = selected;
+    window.scrollTo(0, 0);
+    if (document.activeElement === document.body) page.current!.querySelector('h1')!.focus({ preventScroll: true });
+  }, [selected]);
 
   const select = (code: string | null, fly: boolean, named: { label: string; slug: string } | null = null) => {
     setSelected(code);
     setCommune(named);
-    if (code) {
-      if (fly) mapRef.current?.focusArea(code);
-      if (phone) setSheetOpen(true);
-    } else mapRef.current?.fitPoland();
-  };
-
-  const onFilter = (next: Set<string>, picked: string) => {
-    setPickedCategories(next.size === available.size ? null : next);
-    // These colour no county: their list is the way in, so show it.
-    if (!historyOpen && (picked === 'hydro' || picked === 'air') && next.has(picked)) reveal(picked);
-  };
-
-  const reveal = (category: 'hydro' | 'air' | 'rcb') => {
-    if (phone) setSheetOpen(true);
-    requestAnimationFrame(() => document.getElementById({ hydro: 'regional', air: 'air', rcb: 'cards' }[category])?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
-  };
-
-  const showCountry = (category: 'hydro' | 'air' | 'rcb') => {
-    select(null, false);
-    reveal(category);
+    // On a phone the map is small, so a tapped county is brought closer too.
+    if (code && (fly || phone)) mapRef.current?.focusArea(code);
+    if (!code) mapRef.current?.fitPoland();
   };
 
   const setMode = (history: boolean) => {
     setHistoryOpen(history);
+    setPickedCategories(null);
     setPickedDay(null);
     setPickedEvent(null);
-    if (phone && history) setSheetOpen(true);
   };
+
+  const onFold = (kind: Folded, open: boolean) =>
+    setUnfolded((was) => {
+      if (was.has(kind) === open) return was;
+      const next = new Set(was);
+      if (open) next.add(kind);
+      else next.delete(kind);
+      return next;
+    });
 
   const copyLink = async () => {
     const url = shareUrl({ code: selected, slug }, time);
@@ -182,118 +181,112 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
     else showToast(next ? 'Zapamiętano. Radarek otworzy się na tym powiecie' : 'Radarek otworzy się na całej Polsce');
   };
 
-  const health = <HealthLine snap={snap} sourceOf={sourceOf} following={following} now={now} />;
   const ctx = { snap, sourceOf, nameOf, healthNow, countySelected: !!selected };
+  const area = selected ? (areaByCode.get(selected) ?? null) : null;
+  const placeProps = {
+    area,
+    home: LIVE && home ? { code: home, label: nameOf(home) } : null,
+    onToggleHome: LIVE ? toggleHome : null,
+    onHome: (code: string) => select(code, true),
+    onClear: () => select(null, false),
+    onCopyLink: copyLink,
+  };
 
   return (
     <>
-      <a className="skip" href="#panel">
+      <a className="skip" href="#cards">
         Przejdź do listy alertów
       </a>
-      <header className="topbar" ref={header}>
-        <div className="brand">
-          <BrandMark />
-          <span className="brand__name">Radarek</span>
-          {DEMO && (
-            <span className="demo-badge" title="Wszystkie komunikaty w tej wersji są fikcyjne">
-              Demo · dane fikcyjne
-            </span>
+      <div className="layout" ref={page}>
+        <div className="head">
+          <header className="topbar">
+            <a className="brand" href="/">
+              <BrandMark />
+              <span className="brand__name">Radarek</span>
+            </a>
+            {DEMO && (
+              <span className="demo-badge" title="Wszystkie komunikaty w tej wersji są fikcyjne">
+                Demo · dane fikcyjne
+              </span>
+            )}
+            {LIVE && (
+              <button className="topbar__link" type="button" onClick={() => setMode(!historyOpen)}>
+                {historyOpen ? 'Teraz' : 'Historia'}
+              </button>
+            )}
+          </header>
+          <Search
+            areas={places}
+            selectedLabel={commune ? commune.label : (area?.label ?? '')}
+            counts={(code) => cov.get(code)?.count ?? 0}
+            onChoose={(a) => select(a.teryt, true, a.slug ? { label: a.label, slug: a.slug } : null)}
+            onFocus={loadPlaces}
+          />
+          {historyOpen ? (
+            <section className="answer answer--history">
+              <PlaceRow {...placeProps} title="Historia w Polsce" />
+              <Filters snap={shown} sourceOf={sourceOf} available={available} categories={categories} onChange={(next) => setPickedCategories(next.size === available.size ? null : next)} />
+            </section>
+          ) : (
+            <>
+              <AnswerSection {...placeProps} answer={answer} summary={model.summary} ctx={ctx} following={following} unplaced={unplacedRcb(snap, data.sources).length} onShowUnplaced={() => select(null, false)} />
+              <Banner snap={snap} sourceOf={sourceOf} healthNow={healthNow} />
+            </>
           )}
         </div>
-        <Search
-          areas={places}
-          selectedLabel={commune ? commune.label : selected ? (areaByCode.get(selected)?.label ?? '') : ''}
-          counts={(code) => cov.get(code)?.count ?? 0}
-          phone={phone}
-          onChoose={(a) => select(a.teryt, true, a.slug ? { label: a.label, slug: a.slug } : null)}
-          onFocus={() => {
-            loadPlaces();
-            if (phone) setSheetOpen(false);
-          }}
-        />
-        {LIVE && (
-          <a className="topbar__link" href={placePath(true, slug)}>
-            {phone ? 'Syreny' : 'Dlaczego wyją syreny?'}
-          </a>
-        )}
-        <div id="health" className="health" aria-live="polite">
-          {health}
-        </div>
-      </header>
 
-      <div className="layout">
-        <main className="stage">
-          <Filters snap={shown} sourceOf={sourceOf} available={available} categories={categories} onChange={onFilter} />
-          {!historyOpen && <Banner snap={snap} sourceOf={sourceOf} healthNow={healthNow} />}
-          <div className="map-frame">
-            <MapView
-              ref={mapRef}
-              counties={geo.counties}
-              voivodeships={geo.voivodeships}
-              coverage={cov}
-              regional={regionalCov}
-              stations={stations}
-              selected={selected}
-              phone={phone}
-              tooltip={(code) => tooltipLines(shown, data.sources, code, categories)}
-              onSelect={(code) => select(code, false)}
-            />
-            <Legend sources={data.sources} />
-            {historyOpen ? (
-              <div className="clock clock--past" id="past-moment" role="status">
-                <span>
-                  Mapa z: <strong>{formatDateTime(moment)}</strong>
-                  {announced && <span className="clock__announced">Zapowiedź, od {formatDateTime(announced)}</span>}
-                </span>
-                <button className="btn" type="button" onClick={() => setMode(false)}>
-                  Wróć do teraz
-                </button>
-              </div>
-            ) : (
-              <Clock clock={data.clock} time={time} sources={data.sources} health={health} onPick={(t) => setPickedTime(t === data.default_time ? null : t)} />
-            )}
-          </div>
+        <main className="stage" ref={stage}>
+          {historyOpen && (
+            <div className="clock" id="past-moment" role="status">
+              <span>
+                Mapa z: <strong>{formatDateTime(moment)}</strong>
+                {announced && <span className="clock__announced">Zapowiedź, od {formatDateTime(announced)}</span>}
+              </span>
+              <button className="btn" type="button" onClick={() => setMode(false)}>
+                Wróć do teraz
+              </button>
+            </div>
+          )}
+          {DEMO && <Clock clock={data.clock} time={time} onPick={(t) => setPickedTime(t === data.default_time ? null : t)} />}
+          <MapView
+            ref={mapRef}
+            counties={geo.counties}
+            voivodeships={geo.voivodeships}
+            coverage={cov}
+            planned={planned}
+            regional={regionalCov}
+            stations={stations}
+            selected={selected}
+            phone={phone}
+            tooltip={(code) => tooltipLines(shown, data.sources, code, kinds)}
+            onSelect={(code) => select(code, false)}
+          />
+          <Legend snap={shown} sourceOf={sourceOf} coverage={cov} planned={planned} regional={regionalCov} stations={stations} />
         </main>
-        <Panel
-          data={data}
-          snap={snap}
-          model={model}
-          area={selected ? (areaByCode.get(selected) ?? null) : null}
-          categories={categories}
-          ctx={ctx}
-          phone={phone}
-          open={sheetOpen}
-          setOpen={setSheetOpen}
-          home={LIVE && home ? { code: home, label: nameOf(home) } : null}
-          onToggleHome={LIVE ? toggleHome : null}
-          onClear={() => select(null, false)}
-          onCopyLink={copyLink}
-          onShowAll={() => setPickedCategories(null)}
-          onSelect={(code) => select(code, true)}
-          onShowCountry={showCountry}
-          onMode={LIVE ? setMode : null}
-          history={
-            historyOpen ? (
-              <HistoryView
-                file={historyFile}
-                failed={historyFailed}
-                events={events}
-                day={day}
-                picked={pickedEvent?.id ?? null}
-                now={now}
-                county={!!selected}
-                sourceOf={sourceOf}
-                nameOf={nameOf}
-                onDay={(d) => (setPickedDay(d), setPickedEvent(null))}
-                onEvent={(e) => {
-                  setPickedEvent(e);
-                  // On a phone the list covers the map it just changed.
-                  if (phone) setSheetOpen(false);
-                }}
-              />
-            ) : null
-          }
-        />
+
+        <div className="list" id="list">
+          {historyOpen ? (
+            <HistoryView
+              file={historyFile}
+              failed={historyFailed}
+              events={events}
+              day={day}
+              picked={pickedEvent?.id ?? null}
+              now={now}
+              county={!!selected}
+              sourceOf={sourceOf}
+              nameOf={nameOf}
+              onDay={(d) => (setPickedDay(d), setPickedEvent(null))}
+              onEvent={(e) => {
+                setPickedEvent(e);
+                // On a phone the map it just changed is above the list.
+                if (phone) stage.current!.scrollIntoView({ block: 'start' });
+              }}
+            />
+          ) : (
+            <AlertList data={data} snap={snap} model={model} shown={answer.cards} area={area} ctx={ctx} open={unfolded} onOpen={onFold} onSelect={(code) => select(code, true)} sirensUrl={LIVE ? placePath(true, slug) : null} />
+          )}
+        </div>
       </div>
       {toast}
       <Patterns />

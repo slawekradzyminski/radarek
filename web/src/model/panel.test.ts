@@ -25,35 +25,23 @@ const all = new Set(['meteo', 'hydro']);
 
 describe('panel model', () => {
   it('country: hydro, also unassigned, is grouped apart and not counted as counties', () => {
-    const m = panelModel(snap, [meteo, hydro], null, all);
+    const m = panelModel(snap, [meteo, hydro], null);
     expect(m.own.map((c) => c.alert.key)).toEqual(['m']);
     expect(m.regional.map((c) => c.alert.key).sort()).toEqual(['h', 'x']);
     expect(m.summary).toBe('1 alert obowiązuje w 1 powiecie, 2 ostrzeżenia hydrologiczne w województwach');
   });
-  it('hydro only: the summary starts with hydro', () => {
-    expect(panelModel(snap, [meteo, hydro], null, new Set(['hydro'])).summary).toBe(
-      '2 ostrzeżenia hydrologiczne w województwach (filtr ukrywa 1)',
-    );
-  });
-  it('hydro shown, own meteo hidden: neither text claims "no results"', () => {
+  it('hydro shown, own meteo hidden: the tooltip does not claim "no results"', () => {
     const both: Snapshot = { ...snap, by_area: { ...snap.by_area, '1001': [{ key: 'm', covers_now: true, revisions: [1] }] } };
     const only = new Set(['hydro']);
-    expect(panelModel(both, [meteo, hydro], '1001', only).summary).toBe('1 ostrzeżenie hydrologiczne w województwie · ukryto 1 alert meteo');
     expect(tooltipLines(both, [meteo, hydro], '1001', only)).toEqual([
-      '1 ostrzeżenie hydrologiczne w województwie (lista w panelu)',
+      '1 ostrzeżenie hydrologiczne w województwie',
       'Filtr ukrywa 1 alert meteo',
     ]);
-  });
-  it('a county with only the hydro filter knows how much hydro the country has', () => {
-    const only = new Set(['hydro']);
-    expect(panelModel(snap, [meteo, hydro], '0264', only)).toMatchObject({ regionalActive: 0, countryHydro: 2 });
-    expect(panelModel(snap, [meteo, hydro], '1001', only)).toMatchObject({ regionalActive: 1, countryHydro: 2 });
-    expect(panelModel(snap, [meteo, hydro], '0264', all).countryHydro).toBe(0);
   });
   it('the tooltip of a county with only hydro does not say "no alerts" alone', () => {
     expect(tooltipLines(snap, [meteo, hydro], '1001', all)).toEqual([
       'Brak alertów dla powiatu w podłączonych źródłach',
-      '1 ostrzeżenie hydrologiczne w województwie (lista w panelu)',
+      '1 ostrzeżenie hydrologiczne w województwie',
     ]);
     expect(tooltipLines(snap, [meteo, hydro], '1001', new Set(['meteo']))).toEqual(['Brak alertów dla powiatu w podłączonych źródłach']);
   });
@@ -81,16 +69,12 @@ describe('phase 5: a measurement at a station is not an alert for the county', (
   const kinds = new Set(['meteo', 'hydro', 'air']);
 
   it('is listed and counted apart, and does not colour the county', () => {
-    const m = panelModel(withAir, sources, '1061', kinds);
+    const m = panelModel(withAir, sources, '1061');
     expect([m.active, m.stationsActive, m.own.length, m.stations.length]).toEqual([1, 1, 1, 1]);
     expect(m.summary).toBe('1 obowiązujący alert · 1 ostrzeżenie hydrologiczne w województwie · 1 powiadomienie o jakości powietrza');
     expect(coverage(withAir, sources, kinds).get('1061')).toMatchObject({ count: 1, categories: ['meteo'] });
     expect(coverage(withAir, sources, new Set(['air'])).size).toBe(0);
-    expect(tooltipLines(withAir, sources, '1061', kinds)).toContain('1 powiadomienie o jakości powietrza (lista w panelu)');
-  });
-  it('the air filter alone: no "0 alerts" for the country, a way to the country list from a county without any', () => {
-    expect(panelModel(withAir, sources, null, new Set(['air'])).summary).toMatch(/^1 powiadomienie o jakości powietrza \(filtr ukrywa 3\)/);
-    expect(panelModel(withAir, sources, '0264', new Set(['air']))).toMatchObject({ stationsActive: 0, countryAir: 1 });
+    expect(tooltipLines(withAir, sources, '1061', kinds)).toContain('1 powiadomienie o jakości powietrza');
   });
   it('one pin per station, only for current notices of the shown kinds', () => {
     const o3: Alert = { ...measured, key: 'b', measurement: { ...measured.measurement!, pollutant: 'O3' } };
@@ -102,19 +86,13 @@ describe('phase 5: a measurement at a station is not an alert for the county', (
   it('the alert level is marked and listed first', () => {
     const alarm: Alert = { ...measured, key: 'z', measurement: { ...measured.measurement!, station_id: 9, threshold: 'Poziom alarmowy', value: 60 } };
     const s: Snapshot = { ...withAir, alerts: [measured, alarm], by_area: {} };
-    expect(panelModel(s, sources, null, kinds).stations.map((c) => c.alert.key)).toEqual(['z', 'a']);
+    expect(panelModel(s, sources, null).stations.map((c) => c.alert.key)).toEqual(['z', 'a']);
     expect(stationPins(s, sources, kinds).map((p) => p.alarm)).toEqual([false, true]);
   });
   it('the summary counts the alert level, and hydro in force comes before past measurements', () => {
     const alarm: Alert = { ...measured, measurement: { ...measured.measurement!, threshold: 'Poziom alarmowy' } };
-    const m = panelModel({ ...withAir, alerts: [alarm, ...snap.alerts] }, sources, null, kinds);
+    const m = panelModel({ ...withAir, alerts: [alarm, ...snap.alerts] }, sources, null);
     expect(m.summary).toContain('1 powiadomienie o jakości powietrza, w tym 1 o poziomie alarmowym');
-  });
-  it('hidden by a filter, a measurement is neither an alert nor in force', () => {
-    const only: Snapshot = { ...withAir, alerts: [measured], by_area: { '1061': [{ key: 'a', covers_now: true, revisions: [1] }] } };
-    const m = panelModel(only, sources, '1061', new Set(['meteo']));
-    expect(m.summary).toBe('Brak obowiązujących alertów · filtr ukrywa 1');
-    expect(m.gap).toMatchObject({ total: 1, inForce: 0 });
   });
   it('never says a past measurement is in force', () => {
     expect(stateLabel(measured)).toBe('Najnowsze powiadomienie');

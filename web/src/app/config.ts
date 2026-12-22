@@ -1,3 +1,5 @@
+import type { Planned } from '../model/alerts';
+
 /**
  * IMGW and GIOŚ data by default (served by the Worker from KV, or in dev from
  * data/imgw/view.json); the fictional demo with `?dane=demo`.
@@ -27,6 +29,14 @@ export const COLORS: Record<string, { fill: string; stroke: string }> = {
   rcb: { fill: '#C4B5FD', stroke: '#5B21B6' },
   hydro: { fill: '#7DD3FC', stroke: '#075985' },
   air: { fill: '#0F766E', stroke: '#115E59' },
+};
+/** A threat from the air: the darkest colour on the map, used for nothing else. */
+export const THREAT = { fill: '#4C1D95', stroke: '#2E1065' };
+/** Announced: siren exercises, and warnings that have not begun (paler than in force). */
+export const PLANNED: Record<Planned, { fill: string; stroke: string }> = {
+  drill: { fill: '#0369A1', stroke: '#0369A1' },
+  meteo: { fill: '#FDE68A', stroke: '#B45309' },
+  rcb: { fill: '#EDE9FE', stroke: '#5B21B6' },
 };
 /** Counties of a voivodeship with hydro warnings: paler than a county's own alert. */
 export const REGIONAL_FILL = '#DDF1FD';

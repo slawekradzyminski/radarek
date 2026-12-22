@@ -1,16 +1,10 @@
 import L from 'leaflet';
 import { useEffect, useImperativeHandle, useRef, type Ref } from 'react';
-import { BASE_FILL, BASE_STROKE, COLORS, LIVE, PROCESSING_DOC, REGIONAL_FILL } from '../app/config';
-import type { StationPin } from '../model/alerts';
+import { BASE_FILL, BASE_STROKE, COLORS, LIVE, PLANNED, PROCESSING_DOC, REGIONAL_FILL, THREAT } from '../app/config';
+import type { CoverageInfo, Planned, StationPin } from '../model/alerts';
 import type { AreaInfo } from '../types';
 
 const POLAND_BOUNDS = L.latLngBounds([49.0, 14.1], [54.85, 24.15]);
-
-export interface CoverageInfo {
-  count: number;
-  categories: string[];
-  staleOnly: boolean;
-}
 
 export interface MapHandle {
   fitPoland(): void;
@@ -22,6 +16,8 @@ interface Props {
   counties: GeoJSON.FeatureCollection<GeoJSON.Geometry, AreaInfo>;
   voivodeships: GeoJSON.FeatureCollection<GeoJSON.Geometry, { woj: string }>;
   coverage: Map<string, CoverageInfo>;
+  /** Announced warnings and siren exercises, where nothing is in force. */
+  planned: Map<string, Planned>;
   /** Voivodeships with regional (hydro) warnings, by two-digit code. */
   regional: Map<string, { count: number; stale: boolean }>;
   /** GIOŚ stations with a current notice. */
@@ -35,8 +31,8 @@ interface Props {
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-function fillFor(info: CoverageInfo | undefined): string {
-  if (!info) return BASE_FILL;
+function fillFor(info: CoverageInfo): string {
+  if (info.threat && !info.staleOnly) return THREAT.fill;
   if (info.staleOnly) return `url(#p-stale-${info.categories[0]})`;
   if (info.categories.length === 1) return COLORS[info.categories[0]].fill;
   return `url(#p-${info.categories.join('-')})`;
@@ -46,7 +42,7 @@ function fillFor(info: CoverageInfo | undefined): string {
  * The county map. Leaflet owns its DOM; React passes in what to show and the
  * effects below apply it. Layers are built once per boundary file.
  */
-export function MapView({ ref, counties, voivodeships, coverage, regional, stations, selected, phone, tooltip, onSelect }: Props) {
+export function MapView({ ref, counties, voivodeships, coverage, planned, regional, stations, selected, phone, tooltip, onSelect }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const layers = useRef(new Map<string, L.Path>());
@@ -56,31 +52,30 @@ export function MapView({ ref, counties, voivodeships, coverage, regional, stati
   // move it in the DOM under the pointer, and the browser may then drop the click.
   const outline = useRef<L.Polygon | null>(null);
   // Latest props for Leaflet callbacks, which are bound once.
-  const latest = useRef({ coverage, regional, selected, phone, tooltip, onSelect });
-  latest.current = { coverage, regional, selected, phone, tooltip, onSelect };
+  const latest = useRef({ coverage, planned, regional, selected, phone, tooltip, onSelect });
+  latest.current = { coverage, planned, regional, selected, phone, tooltip, onSelect };
   // Until the person moves the map, a resize keeps the intended framing.
   const framing = useRef({ ready: false, userMoved: false });
 
   const styleArea = (code: string) => {
     const layer = layers.current.get(code);
     if (!layer) return;
-    const { coverage: cov, regional: reg, selected: sel } = latest.current;
+    const { coverage: cov, planned: ahead, regional: reg, selected: sel } = latest.current;
+    const next = ahead.get(code);
     const info = cov.get(code);
     const isSel = sel === code;
     const cat = info?.categories[0];
     layer.setStyle({
-      fillColor: !info && reg.has(code.slice(0, 2)) ? REGIONAL_FILL : fillFor(info),
+      fillColor: info ? fillFor(info) : next ? PLANNED[next].fill : reg.has(code.slice(0, 2)) ? REGIONAL_FILL : BASE_FILL,
       fillOpacity: 1,
-      color: isSel ? '#0F172A' : info && cat ? COLORS[cat].stroke : BASE_STROKE,
-      weight: isSel ? 3 : info ? 1.1 : 0.7,
+      color: isSel ? '#0F172A' : info?.threat ? THREAT.stroke : info && cat ? COLORS[cat].stroke : next ? PLANNED[next].stroke : BASE_STROKE,
+      weight: isSel ? 3 : info || next ? 1.1 : 0.7,
       dashArray: info?.staleOnly && !isSel ? '4 3' : undefined,
     });
   };
 
   const fitPoland = () => {
-    const pad: L.FitBoundsOptions = latest.current.phone
-      ? { paddingTopLeft: [8, 56], paddingBottomRight: [8, 250] }
-      : { paddingTopLeft: [24, 24], paddingBottomRight: [24, 90] };
+    const pad: L.FitBoundsOptions = { padding: latest.current.phone ? [4, 4] : [24, 24] };
     map.current?.fitBounds(POLAND_BOUNDS, pad);
   };
 
@@ -88,9 +83,7 @@ export function MapView({ ref, counties, voivodeships, coverage, regional, stati
     const layer = layers.current.get(code) as unknown as L.Polygon | undefined;
     if (!layer || !map.current) return;
     const b = layer.getBounds();
-    const opts: L.FitBoundsOptions = latest.current.phone
-      ? { paddingTopLeft: [24, 24], paddingBottomRight: [24, 300], maxZoom: 8.5 }
-      : { paddingTopLeft: [290, 60], paddingBottomRight: [70, 130], maxZoom: 8.5 };
+    const opts: L.FitBoundsOptions = { padding: latest.current.phone ? [32, 32] : [90, 90], maxZoom: 8.5 };
     if (animate) map.current.flyToBounds(b, { ...opts, duration: 0.6 });
     else map.current.fitBounds(b, opts);
   };
@@ -115,6 +108,8 @@ export function MapView({ ref, counties, voivodeships, coverage, regional, stati
       maxBoundsViscosity: 0.8,
       renderer: L.svg({ padding: 0.5 }),
       attributionControl: true,
+      // On a phone one finger scrolls the page; two move and zoom the map.
+      dragging: !latest.current.phone,
     });
     map.current = m;
     m.attributionControl.setPrefix(false);
@@ -227,7 +222,7 @@ export function MapView({ ref, counties, voivodeships, coverage, regional, stati
   useEffect(() => {
     for (const code of layers.current.keys()) styleArea(code);
     // Selected and covered areas on top so their outlines are not hidden.
-    for (const code of coverage.keys()) layers.current.get(code)?.bringToFront();
+    for (const code of [...planned.keys(), ...coverage.keys()]) layers.current.get(code)?.bringToFront();
     // Voivodeship borders over the counties, the marked (hydro) ones last.
     for (const marked of [false, true])
       for (const [code, layer] of regions.current) if (regional.has(code) === marked) layer.bringToFront();
@@ -272,7 +267,7 @@ export function MapView({ ref, counties, voivodeships, coverage, regional, stati
       L.marker([s.lat, s.lon], { icon, interactive: false, keyboard: false, zIndexOffset: -1000 }).addTo(group);
     }
     // styleArea reads the latest props through `latest`.
-  }, [coverage, regional, stations, selected, counties, voivodeships]);
+  }, [coverage, planned, regional, stations, selected, counties, voivodeships]);
 
   // The phone layout changes the paddings: frame Poland again.
   const firstPhone = useRef(true);
@@ -281,6 +276,8 @@ export function MapView({ ref, counties, voivodeships, coverage, regional, stati
       firstPhone.current = false;
       return;
     }
+    if (phone) map.current?.dragging.disable();
+    else map.current?.dragging.enable();
     map.current?.invalidateSize();
     fitPoland();
   }, [phone]);

@@ -10,8 +10,6 @@ interface Group {
   cards: AreaCard[];
 }
 
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-
 /** Warnings of one name and state together: ten droughts are one line, not ten cards. */
 export function groups(cards: AreaCard[]): Group[] {
   const out = new Map<string, Group>();
@@ -25,7 +23,7 @@ export function groups(cards: AreaCard[]): Group[] {
   return [...out.values()];
 }
 
-function GroupCard({ group, ctx, open }: { group: Group; ctx: CardContext; open: boolean }) {
+function GroupCard({ group, ctx }: { group: Group; ctx: CardContext }) {
   const { cards, title } = group;
   const first = cards[0].alert;
   const voivodeships = new Set(cards.flatMap((c) => c.alert.areas)).size;
@@ -34,7 +32,7 @@ function GroupCard({ group, ctx, open }: { group: Group; ctx: CardContext; open:
   const sorted = [...cards].sort((x, y) => name(x).localeCompare(name(y), 'pl'));
   return (
     <div className="card card--hydro" role="group" aria-label={title}>
-      <details open={open}>
+      <details>
         <summary className="card__head">
           <span className="card__swatch" />
           <span className="card__lines">
@@ -56,36 +54,15 @@ function GroupCard({ group, ctx, open }: { group: Group; ctx: CardContext; open:
   );
 }
 
-/**
- * Warnings issued per voivodeship and river basin (IMGW hydro): below the
- * county's own alerts, those of one name folded into a group.
- */
-export function RegionalSection({
-  cards,
-  county,
-  voivodeship,
-  open,
-  ctx,
-}: {
-  cards: AreaCard[];
-  county: string | null;
-  voivodeship: string | null;
-  /** Only this kind is shown, so its groups are the list the person asked for. */
-  open: boolean;
-  ctx: CardContext;
-}) {
-  if (!cards.length) return null;
+/** Warnings issued per voivodeship and river basin (IMGW hydro), those of one name folded into a group. */
+export function RegionalSection({ cards, county, current, ctx }: { cards: AreaCard[]; county: boolean; current: boolean; ctx: CardContext }) {
+  if (!cards.length) {
+    return <p className="fold__empty">{current ? `IMGW nie ogłasza teraz ostrzeżeń hydrologicznych${county ? ' w tym województwie' : ''}.` : 'Nie mamy aktualnego odczytu ostrzeżeń hydrologicznych.'}</p>;
+  }
   return (
-    <section className="regional" id="regional" aria-label="Ostrzeżenia hydrologiczne dla województw">
-      <h3 className="regional__title">
-        {!county ? `Rzeki · ${cards.length}` : `${voivodeship ? cap(voivodeship) : 'Województwo'} · rzeki`}
-      </h3>
+    <section id="regional" aria-label="Ostrzeżenia hydrologiczne dla województw">
       {groups(cards).map((g) =>
-        g.cards.length > 1 ? (
-          <GroupCard key={g.key} group={g} ctx={ctx} open={open} />
-        ) : (
-          <AlertCard key={g.cards[0].alert.key} card={g.cards[0]} ctx={ctx} />
-        ),
+        g.cards.length > 1 ? <GroupCard key={g.key} group={g} ctx={ctx} /> : <AlertCard key={g.cards[0].alert.key} card={g.cards[0]} ctx={ctx} />,
       )}
       <details className="regional__note">
         <summary>Dotyczy zlewni rzek, nie powiatów</summary>

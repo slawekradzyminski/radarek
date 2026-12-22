@@ -6,6 +6,7 @@ interface Props {
   cards: AreaCard[];
   /** A county is selected: full cards. Otherwise one row per notice, leading to its county. */
   county: boolean;
+  current: boolean;
   ctx: CardContext;
   onSelect: (code: string) => void;
 }
@@ -26,7 +27,7 @@ function StationRow({ card, ctx, onSelect }: { card: AreaCard } & Pick<Props, 'c
   );
 }
 
-function StationList({ cards, county, ctx, onSelect }: Props) {
+function StationList({ cards, county, ctx, onSelect }: Omit<Props, 'current'>) {
   // A station outside the index has no county to open, so it keeps its full card.
   const rows = county ? [] : cards.filter((c) => c.alert.areas.length && c.alert.measurement?.station);
   return (
@@ -50,14 +51,15 @@ function StationList({ cards, county, ctx, onSelect }: Props) {
 }
 
 /** Measurements at GIOŚ stations: apart from alerts, because they describe a past day at one place. */
-export function StationSection({ cards, county, ctx, onSelect }: Props) {
-  if (!cards.length) return null;
+export function StationSection({ cards, county, current: read, ctx, onSelect }: Props) {
+  if (!cards.length) {
+    return <p className="fold__empty">{read ? `GIOŚ nie zgłosił nowych przekroczeń${county ? ' na stacjach w tym powiecie' : ''}.` : 'Nie mamy aktualnego odczytu powiadomień GIOŚ.'}</p>;
+  }
   const current = cards.filter((c) => c.coversNow);
   const earlier = cards.filter((c) => !c.coversNow);
   const list = { county, ctx, onSelect };
   return (
-    <section className="regional regional--air" id="air" aria-label="Jakość powietrza">
-      <h3 className="regional__title">Powietrze · {current.length}</h3>
+    <section id="air" aria-label="Jakość powietrza">
       <StationList cards={current} {...list} />
       <details className="regional__note">
         <summary>To pomiar z jednej stacji, nie prognoza</summary>

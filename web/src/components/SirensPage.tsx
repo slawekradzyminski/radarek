@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import counties from '../../../wasm/powiaty-index.json';
 import { useCommunes } from '../hooks/useCommunes';
 import { useHistoryFile } from '../hooks/useHistoryFile';
 import { useLiveData } from '../hooks/useLiveData';
-import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useSirenFile } from '../hooks/useSirenFile';
-import { PHONE_QUERY } from '../app/config';
 import { atNow } from '../model/ageing';
 import { placeText } from '../model/brief';
 import { agoText, formatDateTime, formatShortDay, formatTime } from '../model/format';
@@ -27,25 +26,28 @@ const nameOf = (code: string) => BY_CODE.get(code)?.label ?? (VOIVODESHIPS[code]
 
 const KIND: Record<SirenKind, string> = { drill: 'Trening', threat: 'Zagrożenie', end: 'Odwołanie', siren: 'Syreny', unclear: 'Przeczytaj treść' };
 
-function headline(v: Verdict, place: string | null, m: SirensModel): { title: string; text: string } {
+function headline(v: Verdict, place: string | null, m: SirensModel): { title: string; text: string; url?: string } {
   const running = m.drills.filter((a) => a.state === 'active' && a.valid_from);
   const drill = v === 'drill-now' ? running[0] : (m.drills.find((a) => a.valid_from) ?? m.drills[0]);
   // One hour for several exercises would be wrong for most of them.
   const until = running.length === 1 && drill?.valid_until && !drill.end_assumed ? ` do ${formatTime(drill.valid_until)}` : '';
+  // One message to read: lead straight to it.
+  const of = v === 'threat' || v === 'watch' ? m.threats : m.drills;
+  const url = of.length === 1 ? (of[0].url ?? undefined) : undefined;
   const where = [...new Set(running.map((a) => placeText(a, nameOf)))].join(', ');
   switch (v) {
     case 'threat':
-      return { title: 'Obowiązuje alert o zagrożeniu z powietrza', text: `${place ? '' : `Miejsce: ${[...new Set(m.threats.map((a) => placeText(a, nameOf)))].join(', ')}. `}Kieruj się SMS-em od RCB i poleceniami służb. Nie zakładaj, że syrena to ćwiczenia.` };
+      return { title: 'Obowiązuje alert o zagrożeniu z powietrza', text: `${place ? '' : `Miejsce: ${[...new Set(m.threats.map((a) => placeText(a, nameOf)))].join(', ')}. `}Kieruj się SMS-em od RCB i poleceniami służb. Nie zakładaj, że syrena to ćwiczenia.`, url };
     case 'threat-region':
       return { title: 'Wojewoda ostrzega o zagrożeniu z powietrza', text: 'Komunikat dotyczy województwa. Dokładny obszar jest w jego treści, niżej na tej stronie.' };
     case 'drill-now':
-      return { title: `Trwa zapowiedziany trening syren${until}`, text: place ? 'RCB wysłało zapowiedź do tego powiatu. Sprawdź w treści, której gminy dotyczy.' : `Miejsce: ${where}.` };
+      return { title: `Trwa zapowiedziany trening syren${until}`, text: place ? 'RCB wysłało zapowiedź do tego powiatu. Sprawdź w treści, której gminy dotyczy.' : `Miejsce: ${where}.`, url };
     case 'drill-today':
-      return { title: `Dziś zapowiedziano trening syren${drill?.valid_from ? `, od ${formatTime(drill.valid_from)}` : ''}`, text: 'Jeśli syrena wyje o innej godzinie, nie zakładaj, że to ćwiczenia.' };
+      return { title: `Dziś zapowiedziano trening syren${drill?.valid_from ? `, od ${formatTime(drill.valid_from)}` : ''}`, text: 'Jeśli syrena wyje o innej godzinie, nie zakładaj, że to ćwiczenia.', url };
     case 'drill-region':
       return { title: 'Wojewoda zapowiedział trening syren', text: `Miejsce i godziny są w treści komunikatu${place ? '. Sprawdź, czy dotyczy Twojej gminy' : ''}.` };
     case 'watch':
-      return { title: 'RCB informuje o ataku powietrznym na Ukrainę', text: 'To informacja o sytuacji za granicą. W tych powiatach nie ogłoszono zagrożenia.' };
+      return { title: 'RCB informuje o ataku powietrznym na Ukrainę', text: 'To informacja o sytuacji za granicą. W tych powiatach nie ogłoszono zagrożenia.', url };
     case 'read':
       return { title: 'Jest komunikat, który trzeba przeczytać', text: 'Nie umiemy ustalić, czego lub jakiego obszaru dotyczy. Jego treść jest niżej na tej stronie.' };
     case 'none':
@@ -111,7 +113,6 @@ const MessageRow = ({ m }: { m: SirenMessage }) => (
 
 export function SirensPage({ initial, first }: { initial: DemoData; first: Place | null }) {
   const { data, now } = useLiveData(initial);
-  const phone = useMediaQuery(PHONE_QUERY);
   const [at, setAt] = useState(first);
   const code = at?.code ?? null;
   const { places, load } = useCommunes(AREAS);
@@ -143,7 +144,6 @@ export function SirensPage({ initial, first }: { initial: DemoData; first: Place
         areas={places}
         selectedLabel={at?.label ?? ''}
         counts={() => 0}
-        phone={phone}
         onFocus={load}
         onChoose={(a) => {
           setAt(a.slug ? { code: a.teryt, label: a.label, slug: a.slug, within: a.within } : COUNTIES.get(a.teryt)!);
@@ -161,11 +161,19 @@ export function SirensPage({ initial, first }: { initial: DemoData; first: Place
         </p>
         <h2>{loading ? 'Sprawdzam komunikaty…' : h.title}</h2>
         {!loading && <p>{h.text}</p>}
+        {!loading && h.url && (
+          <a className="answer__link" href={h.url} target="_blank" rel="noopener">
+            Zobacz komunikat RCB ↗
+          </a>
+        )}
         <p className="verdict__read">
           Alert RCB: {read(rcb?.last_success)} · Komunikaty wojewodów: {read(rso.file?.last_success)}
         </p>
       </section>
 
+      {/* After the signals, which are part of the page itself. */}
+      {createPortal(
+        <>
       <section aria-labelledby="where">
         <h2 id="where">Gdzie{code ? ` · ${VOIVODESHIPS[code.slice(0, 2)]}` : ''}</h2>
         <SirensMap marks={marks} selected={code} current={m.rcbCurrent && m.rsoCurrent} onSelect={(c) => setAt(COUNTIES.get(c)!)} />
@@ -233,6 +241,9 @@ export function SirensPage({ initial, first }: { initial: DemoData; first: Place
       <p className="note">
         <a href={placePath(false, slug)}>{place ? `Wszystkie ostrzeżenia: ${place}` : 'Wszystkie ostrzeżenia na mapie'}</a>
       </p>
+        </>,
+        document.getElementById('rest')!,
+      )}
     </>
   );
 }

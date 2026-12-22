@@ -25,22 +25,30 @@
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   </head>
   <body class="page">
-    <header class="page__top"><a href="/">Radarek</a></header>
+    <header class="page__top">
+      <a class="brand" href="/"><img src="/favicon.svg" alt="" width="30" height="30" /><span class="brand__name">Radarek</span></a>
+      <a href="#past-days">Historia</a>
+    </header>
     <main class="page__main">
       <h1>Dlaczego wyją syreny?</h1>
-      <p class="lead">Wpisz miasto, gminę lub powiat i sprawdź zapowiedziane treningi oraz alerty o zagrożeniu z powietrza. Radarek czyta komunikaty, ale nie wie, czy syrena właśnie wyje.</p>
       <div id="root"><p class="note">Wczytuję komunikaty…</p></div>
       <noscript><p class="note">Bieżące komunikaty wymagają JavaScriptu. Bez niego sprawdź <a href="https://www.gov.pl/web/rcb/komunikaty">komunikaty RCB</a>.</p></noscript>
+      <p class="caution">Syrena wyje o innej porze? Nie zakładaj, że to ćwiczenia. Radarek czyta komunikaty i nie wie, czy syrena właśnie wyje.</p>
       <section aria-labelledby="signals">
-        <h2 id="signals">Co oznacza dźwięk syreny</h2>
-        <dl class="signals">
-          <dt>Dźwięk modulowany, 3 minuty</dt>
-          <dd>Ogłoszenie alarmu. Ton na przemian rośnie i opada.</dd>
-          <dt>Dźwięk ciągły, 3 minuty</dt>
-          <dd>Odwołanie alarmu. Ton jest jednostajny.</dd>
-        </dl>
-        <p class="note">W czasie treningu syreny nadają te same sygnały, więc po samym dźwięku nie odróżnisz ćwiczeń od alarmu. Źródło: <a href="https://www.gov.pl/web/mswia/sygnaly-alarmowe-i-komunikaty-ostrzegawcze-obowiazujace-na-terytorium-polski">MSWiA, sygnały alarmowe</a>.</p>
+        <h2 id="signals">Co słyszysz?</h2>
+        <ul class="signals">
+          <li>
+            <svg viewBox="0 0 310 44" preserveAspectRatio="xMinYMid meet" aria-hidden="true"><path d="M3 38C28 38 28 6 54 6S80 38 106 38 132 6 158 6 184 38 210 38 236 6 262 6 288 38 307 38" stroke="#4c1d95" /></svg>
+            Ton rośnie i opada: alarm
+          </li>
+          <li>
+            <svg viewBox="0 0 310 44" preserveAspectRatio="xMinYMid meet" aria-hidden="true"><path d="M3 22H307" stroke="#15803d" /></svg>
+            Ton jest równy: odwołanie alarmu
+          </li>
+        </ul>
+        <p class="note">Oba sygnały trwają 3 minuty. Trening brzmi tak samo jak prawdziwy alarm. Źródło: <a href="https://www.gov.pl/web/mswia/sygnaly-alarmowe-i-komunikaty-ostrzegawcze-obowiazujace-na-terytorium-polski">MSWiA, sygnały alarmowe</a>.</p>
       </section>
+      <div id="rest"></div>
       <section aria-labelledby="limits">
         <h2 id="limits">Skąd są te informacje</h2>
         <ul>

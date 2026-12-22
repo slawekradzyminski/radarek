@@ -1,0 +1,171 @@
+import { useEffect, useRef, type ReactNode } from 'react';
+import { LIVE } from '../app/config';
+import { isSevere, scopeOf, type AreaCard } from '../model/alerts';
+import { plural } from '../model/format';
+import type { PanelModel } from '../model/panel';
+import { hasProblem, sourceHealthText } from '../model/wording';
+import type { AreaInfo, DemoData, Snapshot } from '../types';
+import { AlertCard, type CardContext } from './AlertCard';
+import { Attribution } from './Attribution';
+import { RegionalSection } from './RegionalSection';
+import { StationSection } from './StationSection';
+
+/** Kinds that wait folded; an open one is also drawn on the map. */
+export type Folded = 'hydro' | 'air';
+
+interface Props {
+  data: DemoData;
+  snap: Snapshot;
+  model: PanelModel;
+  /** Alerts the answer above already shows. */
+  shown: AreaCard[];
+  area: AreaInfo | null;
+  ctx: CardContext;
+  open: ReadonlySet<Folded>;
+  onOpen: (kind: Folded, open: boolean) => void;
+  onSelect: (code: string) => void;
+  sirensUrl: string | null;
+}
+
+const warnings = (n: number) => `${n} ${plural(n, 'ostrzeżenie', 'ostrzeżenia', 'ostrzeżeń')}`;
+const notices = (n: number) => `${n} ${plural(n, 'powiadomienie', 'powiadomienia', 'powiadomień')}`;
+
+function Fold({ kind, title, note, severe, open, onOpen, children }: { kind: Folded; title: string; note: string; severe: boolean; open: boolean; onOpen: Props['onOpen']; children: ReactNode }) {
+  const details = useRef<HTMLDetailsElement>(null);
+  // `open` stays React's: the map follows it.
+  useEffect(() => {
+    details.current!.open = open;
+  }, [open]);
+  return (
+    <details className={`fold fold--${kind}${severe ? ' fold--severe' : ''}`} id={`fold-${kind}`} ref={details} onToggle={(e) => onOpen(kind, e.currentTarget.open)}>
+      <summary>
+        <span className="fold__title">{title}</span>
+        <span className="fold__note">{note}</span>
+      </summary>
+      <div className="fold__body">{children}</div>
+    </details>
+  );
+}
+
+/** Everything under the answer, by urgency: warnings, exercises, then rivers and air. */
+export function AlertList({ data, snap, model, shown, area, ctx, open, onOpen, onSelect, sirensUrl }: Props) {
+  const source = (scope: string) => data.sources.find((s) => scopeOf(s) === scope);
+  const isCurrent = (id: string) => snap.sources.find((s) => s.id === id)?.state === 'current';
+  const voivodeship = area ? (data.areas[area.teryt.slice(0, 2)]?.label ?? null) : null;
+
+  const rivers = source('voivodeship');
+  const air = source('station');
+  const riversSevere = model.regional.filter((c) => isSevere(c.alert) && (c.coversNow || c.alert.state === 'upcoming')).length;
+  const airSevere = model.stations.filter((c) => isSevere(c.alert) && c.coversNow).length;
+  // No station in the county: no notice then says nothing about its air.
+  const measured = air?.counties;
+  const unmeasured = !!area && !!measured && !measured.includes(area.teryt);
+  const ahead = model.regional.filter((c) => c.alert.state === 'upcoming').length;
+
+  const riversFold = rivers && (
+    <Fold
+      key="hydro"
+      kind="hydro"
+      title={voivodeship ? `Rzeki, ${voivodeship}` : 'Rzeki'}
+      severe={riversSevere > 0}
+      note={
+        riversSevere
+          ? `${warnings(riversSevere)} najwyższego stopnia`
+          : model.regionalActive
+            ? warnings(model.regionalActive)
+            : ahead
+              ? 'zapowiedź'
+              : isCurrent(rivers.id)
+                ? 'brak ostrzeżeń'
+                : 'brak aktualnych danych'
+      }
+      open={open.has('hydro')}
+      onOpen={onOpen}
+    >
+      <RegionalSection cards={model.regional} county={!!area} current={isCurrent(rivers.id)} ctx={ctx} />
+    </Fold>
+  );
+  const airFold = air && (
+    <Fold
+      key="air"
+      kind="air"
+      title="Jakość powietrza"
+      severe={airSevere > 0}
+      note={
+        airSevere
+          ? `${notices(airSevere)} o poziomie alarmowym`
+          : model.stationsActive
+            ? notices(model.stationsActive)
+            : unmeasured
+              ? 'brak stacji w powiecie'
+              : isCurrent(air.id)
+                ? 'brak powiadomień'
+                : 'brak aktualnych danych'
+      }
+      open={open.has('air')}
+      onOpen={onOpen}
+    >
+      {unmeasured && !model.stations.length ? (
+        <p className="fold__empty">W tym powiecie nie ma stacji GIOŚ z naszego spisu, więc nie wiemy, jakie jest tu powietrze.</p>
+      ) : (
+        <StationSection cards={model.stations} county={!!area} current={isCurrent(air.id)} ctx={ctx} onSelect={onSelect} />
+      )}
+    </Fold>
+  );
+  const later = [!riversSevere && riversFold, !airSevere && airFold].filter(Boolean);
+  const failing = snap.sources.filter(hasProblem).length;
+
+  return (
+    <>
+      <div id="cards" className="cards">
+        {model.own
+          .filter((c) => !shown.includes(c))
+          .map((c) => (
+            <AlertCard key={c.alert.key} card={c} ctx={ctx} />
+          ))}
+        {model.exercises.length > 0 && (
+          <section id="exercises" aria-label="Treningi syren">
+            {model.exercises.map((c) => (
+              <AlertCard key={c.alert.key} card={c} ctx={ctx} />
+            ))}
+          </section>
+        )}
+        {riversSevere > 0 && riversFold}
+        {airSevere > 0 && airFold}
+        {data.unassigned.length > 0 && !area && (
+          <div className="empty">
+            <strong>Bez przypisanego obszaru</strong>
+            {data.unassigned.map((u) => (
+              <div key={`${u.source}/${u.event}/${u.revision}/${u.area}`}>{`${snap.alerts.find((a) => a.source === u.source && a.event === u.event)?.title ?? `${u.source}/${u.event}`}: „${u.area}”`}</div>
+            ))}
+          </div>
+        )}
+      </div>
+      {sirensUrl && (
+        <a className="siren-link" href={sirensUrl}>
+          <strong>Słyszysz syrenę?</strong> <span>Sprawdź dlaczego</span>
+        </a>
+      )}
+      {later.length > 0 && (
+        <section className="later" aria-labelledby="later">
+          <h2 id="later">Mniej pilne</h2>
+          {later}
+        </section>
+      )}
+      <p className="disclaimer">Radarek pokazuje opublikowane ostrzeżenia i nie zastępuje komunikatów służb. Brak danych nie oznacza braku zagrożeń.</p>
+      <details className="sources" id="sources">
+        <summary>
+          <span className={`dot${failing ? ' dot--warn' : ''}`} />
+          {failing ? `Kłopot z odczytem: ${failing} z ${snap.sources.length} źródeł` : 'Wszystkie źródła odczytane'}
+        </summary>
+        {snap.sources.map((x) => (
+          <div key={x.id}>
+            <span className={`dot${hasProblem(x) ? ' dot--warn' : ''}`} />
+            {sourceHealthText(x, ctx.sourceOf(x.id), ctx.healthNow)}
+          </div>
+        ))}
+      </details>
+      {LIVE && <Attribution sources={data.sources} />}
+    </>
+  );
+}

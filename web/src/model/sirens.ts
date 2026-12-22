@@ -1,7 +1,7 @@
 // The page "Dlaczego wyją syreny?": what the sources say about one place.
 // Radarek reads announcements; it never knows that a siren is sounding.
 
-import { isCounty } from './alerts';
+import { isAirThreat, isAirWatch, isCounty } from './alerts';
 import { dayKey, eventsByDay, historyEvents, type HistoryEvent, type HistoryFile } from './history';
 import type { Alert, Snapshot, Source } from '../types';
 
@@ -28,15 +28,11 @@ export interface SirenFile {
   messages: SirenMessage[];
 }
 
-/** The titles importer/src/rcb.rs gives to air alerts. */
-const THREAT = 'Zagrożenie atakiem z powietrza';
-const WATCH = 'Atak powietrzny na Ukrainę';
-
 const RCB = 'rcb-alert';
 const RSO_STALE_MS = 60 * 60_000;
 
 /** An RCB alert this page is about: an exercise or an air threat. */
-const aboutSirens = (a: Alert) => a.source === RCB && (!!a.exercise || a.title === THREAT || a.title === WATCH);
+const aboutSirens = (a: Alert) => a.source === RCB && (!!a.exercise || isAirThreat(a) || isAirWatch(a));
 
 export type Verdict = 'threat' | 'threat-region' | 'drill-now' | 'drill-today' | 'drill-region' | 'watch' | 'read' | 'none' | 'unknown';
 
@@ -92,9 +88,9 @@ export function sirensMap(snap: Snapshot, rso: SirenFile | null, now: Date): Sir
   const rcb = snap.alerts.filter((a) => a.source === RCB);
   const inForce = rcb.filter((a) => a.state === 'active' && !a.exercise);
   // The later call wins.
-  mark(inForce.filter((a) => a.title === WATCH), 'watch');
+  mark(inForce.filter(isAirWatch), 'watch');
   mark(rcb.filter((a) => a.exercise && (a.state === 'active' || a.state === 'upcoming')), 'drill');
-  mark(inForce.filter((a) => a.title === THREAT), 'threat');
+  mark(inForce.filter(isAirThreat), 'threat');
 
   const valid = (rso?.messages ?? []).filter((m) => isValid(m, t));
   const threatened = threatenedVoivodeships(valid, t);
@@ -129,8 +125,8 @@ export function sirensModel(
   const here = (a: Alert) => !code || a.areas.includes(code);
   const inForce = rcb.filter((a) => a.state === 'active' && !a.exercise);
   const unplaced = inForce.filter((a) => !a.areas.some(isCounty));
-  const threats = inForce.filter((a) => here(a) && a.title === THREAT);
-  const watches = inForce.filter((a) => here(a) && a.title === WATCH);
+  const threats = inForce.filter((a) => here(a) && isAirThreat(a));
+  const watches = inForce.filter((a) => here(a) && isAirWatch(a));
   const drills = rcb
     .filter((a) => a.exercise && here(a) && (a.state === 'active' || a.state === 'upcoming'))
     .sort((x, y) => startOf(x).localeCompare(startOf(y)));

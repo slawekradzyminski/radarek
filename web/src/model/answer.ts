@@ -1,0 +1,62 @@
+// The first thing the page says about a place: is there an RCB alert in force,
+// and if not, which weather to expect. Fixed rules; never "you are safe".
+
+import { isAirThreat, isAirWatch, type AreaCard } from './alerts';
+import { relativeTime } from './brief';
+import type { PanelModel } from './panel';
+import type { Snapshot, Source } from '../types';
+
+export interface Answer {
+  /** `alarm`: an RCB alert in force; `watch`: only an attack on Ukraine nearby. */
+  tone: 'alarm' | 'watch' | 'calm' | 'unknown';
+  /** RCB alerts in force, a threat from the air first. They speak for themselves. */
+  cards: AreaCard[];
+  /** Empty when there are cards. */
+  title: string;
+  text: string;
+}
+
+/** More names than this end with "i inne". */
+const NAMED = 3;
+
+function names(cards: AreaCard[]): string {
+  const titles = [...new Set(cards.map((c) => c.alert.title).filter((t): t is string => !!t))].map((t) => t.charAt(0).toLowerCase() + t.slice(1));
+  return titles.length > NAMED ? `${titles.slice(0, NAMED).join(', ')} i inne` : titles.join(', ');
+}
+
+export function answerFor(model: PanelModel, snap: Snapshot, sources: Source[], county: boolean, now: Date): Answer {
+  const category = (id: string) => sources.find((s) => s.id === id)?.category;
+  const current = (cat: string) => {
+    const of = snap.sources.filter((s) => category(s.id) === cat);
+    return of.length > 0 && of.every((s) => s.state === 'current');
+  };
+  const rcb = model.own.filter((c) => c.coversNow && category(c.alert.source) === 'rcb');
+  if (rcb.length) {
+    const cards = [...rcb].sort((x, y) => Number(isAirThreat(y.alert)) - Number(isAirThreat(x.alert)));
+    return { tone: rcb.every((c) => isAirWatch(c.alert)) ? 'watch' : 'alarm', cards, title: '', text: '' };
+  }
+  if (!sources.some((s) => s.category === 'rcb')) {
+    return { tone: 'unknown', cards: [], title: 'Nie mamy danych z Alertów RCB', text: 'Nie wiemy, czy jest alert o zagrożeniu z powietrza.' };
+  }
+  if (!current('rcb')) {
+    return { tone: 'unknown', cards: [], title: 'Nie wiemy, czy jest alert o zagrożeniu z powietrza', text: 'Nie mamy aktualnego odczytu Alertów RCB. Sprawdź bezpośrednio u wydawcy.' };
+  }
+  if (county && unplacedRcb(snap, sources).length) {
+    return { tone: 'unknown', cards: [], title: 'Jest alert RCB, którego obszaru nie rozpoznaliśmy', text: 'Może dotyczyć także tego miejsca. Przeczytaj jego treść.' };
+  }
+  const weather = model.own.filter((c) => category(c.alert.source) === 'meteo');
+  const active = names(weather.filter((c) => c.coversNow));
+  const upcoming = weather.filter((c) => c.alert.state === 'upcoming');
+  const start = upcoming.length === 1 && upcoming[0].alert.valid_from;
+  const ahead = names(upcoming) && `${names(upcoming)}${start ? ` od ${relativeTime(start, now)}` : ''}`;
+  const text = [
+    active && `${county ? 'Obowiązuje' : 'Obowiązuje w części kraju'}: ${active}.`,
+    ahead && `Zapowiedź: ${ahead}.`,
+    !active && !ahead && current('meteo') && 'Nie ma też ostrzeżeń pogodowych.',
+  ].filter(Boolean);
+  return { tone: 'calm', cards: [], title: 'Brak alertów o zagrożeniu z powietrza', text: text.join(' ') };
+}
+
+/** RCB alerts in force whose area our rules did not recognise: a county must not look free of them. */
+export const unplacedRcb = (snap: Snapshot, sources: Source[]) =>
+  snap.alerts.filter((a) => a.state === 'active' && !a.exercise && !a.areas.length && sources.find((s) => s.id === a.source)?.category === 'rcb');

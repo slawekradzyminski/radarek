@@ -1,5 +1,5 @@
 import { CATEGORY_LABEL } from '../model/categories';
-import { agoText, formatTime } from '../model/format';
+import { agoText, formatTime, plural } from '../model/format';
 import { sourceHealthText } from '../model/wording';
 import type { Snapshot, Source } from '../types';
 import { WarnIcon } from './Icons';
@@ -12,7 +12,7 @@ interface LineProps {
 }
 
 /**
- * Short status of all sources. On a phone it is the only one in sight, so it
+ * Short status of all sources. It is the only one in sight, so it
  * speaks for the worst source: a failing one is named at once, not after the
  * limit, and the time is that of the source read longest ago.
  */
@@ -24,8 +24,7 @@ export function HealthLine({ snap, sourceOf, following, now }: LineProps) {
       <>
         <span className="dot dot--warn" />
         <span>
-          <span className="long">{bad.length === 1 ? '1 źródło' : `${bad.length} źródła`} bez aktualnych danych</span>
-          <span className="short">{bad.length === 1 ? `${kind(bad[0].id)}: nieaktualne` : `Nieaktualne źródła: ${bad.length}`}</span>
+          {bad.length} {plural(bad.length, 'źródło', 'źródła', 'źródeł')} bez aktualnych danych
         </span>
       </>
     );
@@ -37,7 +36,7 @@ export function HealthLine({ snap, sourceOf, following, now }: LineProps) {
       <>
         <span className="dot dot--warn" />
         <span>
-          {kind(failing.id)}: <span className="long">ostatni </span>odczyt {formatTime(failing.last_success!)}
+          {kind(failing.id)}: ostatni odczyt {formatTime(failing.last_success!)}
           {following && <span className="ago"> · {agoText(failing.last_success!, now)}</span>}
         </span>
       </>
@@ -48,9 +47,7 @@ export function HealthLine({ snap, sourceOf, following, now }: LineProps) {
     <>
       <span className="dot" />
       <span>
-        <span className="long">Źródła sprawdzone </span>
-        <span className="short">Sprawdzono </span>
-        {oldest ? formatTime(oldest) : '—'}
+        Sprawdzone o {oldest ? formatTime(oldest) : '—'}
         {/* The delay of the data, not only the hour, while following the newest check. */}
         {oldest && following && <span className="ago"> · {agoText(oldest, now)}</span>}
       </span>

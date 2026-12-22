@@ -28,6 +28,11 @@ test.describe('phase 8: why do the sirens sound', () => {
     await page.goto('/syreny?powiat=1261');
     await expect(page.locator('#verdict h2')).toHaveText('Dziś zapowiedziano trening syren, od 17:00');
     await expect(page.locator('.siren--drill').first()).toContainText('Dziś, 17:00–');
+    // The message itself is one tap away, and the signals come right after the answer.
+    await expect(page.locator('#verdict').getByRole('link', { name: /Zobacz komunikat RCB/ })).toHaveAttribute('href', /gov\.pl/);
+    const y = async (s: string) => (await page.locator(s).boundingBox())!.y;
+    expect(await y('#verdict')).toBeLessThan(await y('#signals'));
+    expect(await y('#signals')).toBeLessThan(await y('#where'));
   });
 
   test('a threat goes first, also when an exercise is announced', async ({ page }) => {
@@ -92,7 +97,7 @@ test.describe('phase 8: why do the sirens sound', () => {
     await expect(page.getByRole('combobox')).toHaveValue('Zakopane');
     await page.getByRole('link', { name: /Wszystkie ostrzeżenia/ }).click();
     await expect(page).toHaveURL(/pl\/zakopane$|:4173\/zakopane$/);
-    await expect(page.locator('.panel h1')).toHaveText('powiat tatrzański');
+    await expect(page.locator('h1')).toHaveText('powiat tatrzański');
     await expect(page).toHaveTitle('Zakopane, powiat tatrzański: ostrzeżenia i alerty · Radarek');
     // An older link is rewritten to the name.
     await page.goto('/?powiat=1202');
@@ -105,7 +110,7 @@ test.describe('phase 8: why do the sirens sound', () => {
 
   test('the map page leads here with the county, and nothing overflows', async ({ page }) => {
     await open(page, '/?powiat=1261', rso([]));
-    await page.locator('.topbar__link').click();
+    await page.locator('.siren-link').click();
     await expect(page).toHaveURL(/\/syreny\/krakow$/);
     await expect(page.locator('h1')).toHaveText('Dlaczego wyją syreny?');
     await expect(page.locator('#past-days')).toContainText('Zapis od');

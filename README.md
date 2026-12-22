@@ -33,9 +33,9 @@ Potrzebne: Rust (cargo) i Node.js 20+.
 Strona to React 19 z Vite i Leaflet (`web/src`):
 
 - `app/` — stan strony, adres URL i konfiguracja,
-- `components/` — mapa, panel, karty i zegar,
+- `components/` — mapa, odpowiedź, lista, karty i historia,
 - `hooks/` — odświeżanie danych i dopasowanie do telefonu,
-- `model/` — czysta logika z testami Vitest: wybór alertów (`alerts`), teksty (`wording`, `format`, `errors`), wyszukiwarka, postarzanie danych według zegara (`ageing`) i porównanie wersji (`wordDiff`).
+- `model/` — czysta logika z testami Vitest: wybór alertów (`alerts`), odpowiedź na górze strony (`answer`), teksty (`wording`, `format`, `errors`), wyszukiwarka, postarzanie danych według zegara (`ageing`) i porównanie wersji (`wordDiff`).
 
 Gwiazdka przy nazwie powiatu zapamiętuje go w `localStorage` tej przeglądarki, a Radarek otwiera się potem na nim. Wybór nie jest wysyłany na serwer.
 
@@ -51,7 +51,7 @@ npm --prefix web run dev
 
 Demo działa pod adresem http://127.0.0.1:5173/?dane=demo. Polecenie najpierw uruchamia importer, który z [`examples/history.json`](examples/history.json) i scenariusza [`examples/demo/scenario.json`](examples/demo/scenario.json) zapisuje `web/public/data/demo.json`.
 
-Zegar demo na dole mapy przełącza stan z 1 stycznia 2026. Strona pokazuje wyłącznie czas polski. Scenariusz i testy Rust zapisują czas w UTC:
+Zegar demo nad mapą przełącza stan z 1 stycznia 2026. Strona pokazuje wyłącznie czas polski. Scenariusz i testy Rust zapisują czas w UTC:
 
 | Czas polski | UTC | Co widać |
 |---|---|---|

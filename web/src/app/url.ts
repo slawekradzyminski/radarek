@@ -1,10 +1,10 @@
 import { placePath } from '../model/slugs';
 import { DEMO } from './config';
 
-/** The clock moment from the address, checked against the data. */
+/** The demo's clock moment from the address, checked against the data. */
 export function readTime(clock: string[], defaultTime: string): string {
   const czas = new URLSearchParams(location.search).get('czas') ?? '';
-  return clock.includes(czas) ? czas : defaultTime;
+  return DEMO && clock.includes(czas) ? czas : defaultTime;
 }
 
 interface Shown {

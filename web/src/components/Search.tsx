@@ -9,13 +9,12 @@ interface Props {
   /** The selected area's name, shown in the field. */
   selectedLabel: string;
   counts: (code: string) => number;
-  phone: boolean;
   onChoose: (area: AreaInfo) => void;
   onFocus: () => void;
 }
 
 /** Combobox over county, city and commune names (ARIA 1.2 pattern). */
-export function Search({ areas, selectedLabel, counts, phone, onChoose, onFocus }: Props) {
+export function Search({ areas, selectedLabel, counts, onChoose, onFocus }: Props) {
   // null: the field shows the selection; text: the person is typing.
   const [typed, setTyped] = useState<string | null>(null);
   const [active, setActive] = useState(-1);
@@ -46,7 +45,7 @@ export function Search({ areas, selectedLabel, counts, phone, onChoose, onFocus 
           type="search"
           autoComplete="off"
           spellCheck={false}
-          placeholder={phone ? 'Szukaj miasta, gminy, powiatu' : 'Szukaj miasta, gminy lub powiatu, np. Tarnów'}
+          placeholder="Twoje miasto, gmina lub powiat"
           role="combobox"
           aria-expanded={open}
           aria-controls="search-results"

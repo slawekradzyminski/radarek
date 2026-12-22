@@ -8,9 +8,9 @@ Repozytorium zawiera README, licencję Apache 2.0 i [fikcyjną historię alertu]
 
 ## 1. Pierwszy widok
 
-Na komputerze mapa zajmuje większość ekranu. Obok jest lista alertów widocznych dla wybranego obszaru. Na telefonie pod mapą użytkownik może rozwinąć listę i szczegóły. Wyszukiwarka po nazwie powiatu lub miasta na prawach powiatu działa lokalnie i pozwala korzystać z serwisu bez wskazywania miejsca na mapie.
+Na komputerze mapa zajmuje większość ekranu. Obok jest lista alertów widocznych dla wybranego obszaru. Na telefonie najpierw jest odpowiedź, pod nią mapa, a niżej lista. Wyszukiwarka po nazwie powiatu lub miasta na prawach powiatu działa lokalnie i pozwala korzystać z serwisu bez wskazywania miejsca na mapie.
 
-- Po otwarciu widoczna jest Polska, legenda, czas sprawdzenia źródeł i filtry rodzaju ostrzeżenia.
+- Po otwarciu widoczna jest odpowiedź, czy jest alert o zagrożeniu z powietrza, czas sprawdzenia źródeł, mapa Polski i legenda tego, co na niej jest. Filtry rodzaju ostrzeżenia są w historii.
 - Kliknięcie obszaru lub wybranie nazwy pokazuje wszystkie pasujące alerty. Licznik i opis uzupełniają kolor. Różne skale zagrożeń zachowują znaczenia nadane przez wydawców.
 - Szczegóły zawierają nazwę źródła, pełny tekst, zakres terytorialny, termin, aktualizacje i odnośnik do wydawcy. Jeśli termin nie został podany, interfejs mówi o tym wprost.
 - Użytkownik może skopiować link do wybranego powiatu. Nie potrzebuje konta ani zgody na geolokalizację.

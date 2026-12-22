@@ -29,12 +29,7 @@ const history = JSON.stringify({
   ],
 });
 
-const openSheet = async (page: Page, isMobile: boolean) => {
-  const toggle = page.locator('#sheet-toggle');
-  if (isMobile && (await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
-};
-const openDay = async (page: Page, isMobile: boolean) => {
-  await openSheet(page, isMobile);
+const openDay = async (page: Page) => {
   await page.getByRole('button', { name: 'Historia', exact: true }).click();
   await page.locator('[data-day="2026-12-19"]').click();
 };
@@ -45,9 +40,9 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/data/history.json', (r) => r.fulfill({ contentType: 'application/json', body: history }));
 });
 
-test('a day lists its changes, newest first, in Polish time', async ({ page, isMobile }) => {
+test('a day lists its changes, newest first, in Polish time', async ({ page }) => {
   await page.goto('/');
-  await openDay(page, isMobile);
+  await openDay(page);
   await expect(page.locator('.past__title')).toHaveText('Sobota, 19 grudnia');
   await expect(page.locator('.past__list time')).toHaveText(['17:41', '17:28', '12:10', '09:30']);
   await expect(page.locator('.past__list li').first()).toContainText('Odwołano');
@@ -58,46 +53,43 @@ test('a day lists its changes, newest first, in Polish time', async ({ page, isM
 
 test('a picked change puts the map back to its moment, and "Wróć do teraz" returns', async ({ page, isMobile }) => {
   await page.goto('/');
-  await openDay(page, isMobile);
+  await openDay(page);
   const rcb = page.locator('#filters button', { hasText: 'Alert RCB' });
   await page.locator('.past__list button').nth(1).click();
   await expect(page.locator('#past-moment')).toContainText('19 grudnia');
   await expect(page.locator('#past-moment')).toContainText('17:28');
   await expect(rcb).toContainText('1');
-  // On a phone the sheet makes way for the map.
-  if (isMobile) await expect(page.locator('#sheet-toggle')).toHaveAttribute('aria-expanded', 'false');
-  await openSheet(page, isMobile);
+  // On a phone the page goes back up to the map.
+  if (isMobile) await expect(page.locator('#map')).toBeInViewport({ ratio: 0.9 });
   await page.locator('.past__list button').first().click();
   await expect(page.locator('#past-moment')).toContainText('17:41');
   await expect(rcb).toContainText('0');
   // Issued at 09:30 for 11:00: drawn, and said to be only announced.
-  await openSheet(page, isMobile);
   await page.locator('.past__list button').last().click();
   await expect(page.locator('#past-moment')).toContainText('Zapowiedź, od 19 grudnia 11:00');
   await expect(page.locator('#filters button', { hasText: 'Pogoda' })).toContainText('1');
   await page.getByRole('button', { name: 'Wróć do teraz' }).click();
   await expect(page.locator('#past-moment')).toHaveCount(0);
-  await expect(page.locator('#panel h1')).toHaveText('Teraz w Polsce');
+  await expect(page.locator('h1')).toHaveText('Teraz w Polsce');
 });
 
-test('a county shows its own history, and the filters apply', async ({ page, isMobile }) => {
+test('a county shows its own history, and the filters apply', async ({ page }) => {
   await page.goto('/?powiat=0662');
-  await openDay(page, isMobile);
+  await openDay(page);
   await expect(page.locator('.past__list li')).toHaveCount(2);
   await page.goto('/?powiat=1217');
-  await openDay(page, isMobile);
+  await openDay(page);
   await expect(page.locator('.past__list li')).toHaveCount(1);
   await page.locator('[data-day="2026-12-18"]').click();
   await expect(page.locator('#history')).toContainText('Tego dnia nie było zmian dla tego powiatu.');
 });
 
-test('a history that cannot be read says so and leaves the present working', async ({ page, isMobile }) => {
+test('a history that cannot be read says so and leaves the present working', async ({ page }) => {
   await page.unroute('**/data/history.json');
   await page.route('**/data/history.json', (r) => r.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"no_data_yet"}' }));
   await page.goto('/');
-  await openSheet(page, isMobile);
   await page.getByRole('button', { name: 'Historia', exact: true }).click();
-  await expect(page.locator('#panel-scroll')).toContainText('Nie udało się wczytać historii');
+  await expect(page.locator('#list')).toContainText('Nie udało się wczytać historii');
   await page.getByRole('button', { name: 'Teraz', exact: true }).click();
   await expect(page.locator('#cards')).toBeVisible();
 });

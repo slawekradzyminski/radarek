@@ -35,6 +35,24 @@ export const isStationAlert = (a: Pick<Alert, 'measurement'>) => !!a.measurement
  */
 export const isExercise = (a: Pick<Alert, 'exercise'>) => !!a.exercise;
 
+/** The titles importer/src/rcb.rs gives to air alerts. */
+export const isAirThreat = (a: Pick<Alert, 'title'>) => a.title === 'Zagrożenie atakiem z powietrza';
+export const isAirWatch = (a: Pick<Alert, 'title'>) => a.title === 'Atak powietrzny na Ukrainę';
+
+/**
+ * Rivers and air wait folded under "Mniej pilne", except the highest level of
+ * each: the third IMGW hydro level and the GIOŚ alert level.
+ */
+export const isSevere = (a: Pick<Alert, 'level' | 'measurement'>) => (a.measurement ? isAlarmLevel(a.measurement) : Number(a.level) >= 3);
+
+export interface CoverageInfo {
+  count: number;
+  categories: string[];
+  staleOnly: boolean;
+  /** A threat from the air is among them: it wins over every other colour. */
+  threat: boolean;
+}
+
 export interface AreaCard {
   alert: Alert;
   exercise?: boolean;
@@ -105,8 +123,8 @@ export function coverage(
   snap: Snapshot,
   sources: Source[],
   categories: Set<string>,
-): Map<string, { count: number; categories: string[]; staleOnly: boolean }> {
-  const out = new Map<string, { count: number; categories: string[]; staleOnly: boolean }>();
+): Map<string, CoverageInfo> {
+  const out = new Map<string, CoverageInfo>();
   const byKey = new Map(snap.alerts.map((a) => [a.key, a]));
   const stale = new Set(snap.sources.filter((s) => s.state !== 'current').map((s) => s.id));
   for (const [teryt, list] of Object.entries(snap.by_area)) {
@@ -121,8 +139,26 @@ export function coverage(
     const cats = [...new Set(now.map((a) => sources.find((s) => s.id === a.source)!.category))].sort(
       (a, b) => KNOWN_CATEGORIES.indexOf(a) - KNOWN_CATEGORIES.indexOf(b),
     );
-    out.set(teryt, { count: now.length, categories: cats, staleOnly: now.every((a) => stale.has(a.source)) });
+    out.set(teryt, { count: now.length, categories: cats, staleOnly: now.every((a) => stale.has(a.source)), threat: now.some(isAirThreat) });
   }
+  return out;
+}
+
+export type Planned = 'drill' | 'meteo' | 'rcb';
+
+/**
+ * Counties with something announced: siren exercises, also those under way,
+ * and warnings that have not begun. Drawn only where no alert is in force.
+ */
+export function plannedCoverage(snap: Snapshot, sources: Source[]): Map<string, Planned> {
+  const out = new Map<string, Planned>();
+  const mark = (alerts: Alert[], kind: Planned) => alerts.forEach((a) => a.areas.filter(isCounty).forEach((c) => out.set(c, kind)));
+  const ahead = (cat: string) =>
+    snap.alerts.filter((a) => a.state === 'upcoming' && !a.exercise && !a.measurement && sources.find((s) => s.id === a.source)?.category === cat);
+  // The later call wins.
+  mark(ahead('meteo'), 'meteo');
+  mark(ahead('rcb'), 'rcb');
+  mark(snap.alerts.filter((a) => a.exercise && (a.state === 'active' || a.state === 'upcoming')), 'drill');
   return out;
 }
 
@@ -130,7 +166,7 @@ export function coverage(
  * Regional alerts (hydro) in force, per voivodeship. The map marks the
  * voivodeship as a whole; it says nothing about any one county in it.
  */
-export function regionalCoverage(snap: Snapshot, sources: Source[], categories: Set<string>): Map<string, { count: number; stale: boolean }> {
+export function regionalCoverage(snap: Snapshot, sources: Source[], categories: Set<string>, only: (a: Alert) => boolean = () => true): Map<string, { count: number; stale: boolean }> {
   const out = new Map<string, { count: number; stale: boolean }>();
   const byKey = new Map(snap.alerts.map((a) => [a.key, a]));
   for (const [code, list] of Object.entries(snap.by_area)) {
@@ -138,7 +174,7 @@ export function regionalCoverage(snap: Snapshot, sources: Source[], categories: 
     const now = list
       .filter((aa) => aa.covers_now)
       .map((aa) => byKey.get(aa.key)!)
-      .filter((a) => isRegionalAlert(a, sources) && categories.has(sources.find((s) => s.id === a.source)?.category ?? ''));
+      .filter((a) => isRegionalAlert(a, sources) && only(a) && categories.has(sources.find((s) => s.id === a.source)?.category ?? ''));
     if (!now.length) continue;
     const stale = now.every((a) => snap.sources.find((s) => s.id === a.source)?.state !== 'current');
     out.set(code, { count: now.length, stale });
@@ -161,11 +197,11 @@ export interface StationPin {
 export const isAlarmLevel = (m: Pick<Measurement, 'threshold'> | undefined) => /alarmow/i.test(m?.threshold ?? '');
 
 /** Stations with a current notice, one pin each. */
-export function stationPins(snap: Snapshot, sources: Source[], categories: Set<string>): StationPin[] {
+export function stationPins(snap: Snapshot, sources: Source[], categories: Set<string>, only: (a: Alert) => boolean = () => true): StationPin[] {
   const out = new Map<number, StationPin & { codes: Set<string> }>();
   for (const a of snap.alerts) {
     const m = a.measurement;
-    if (!m || m.lat === null || m.lon === null || a.state !== 'active') continue;
+    if (!m || m.lat === null || m.lon === null || a.state !== 'active' || !only(a)) continue;
     if (!categories.has(sources.find((s) => s.id === a.source)?.category ?? '')) continue;
     const stale = snap.sources.find((s) => s.id === a.source)?.state !== 'current';
     const pin = out.get(m.station_id) ?? { id: m.station_id, lat: m.lat, lon: m.lon, label: '', stale, alarm: false, codes: new Set<string>() };

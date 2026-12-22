@@ -10,7 +10,7 @@ test.describe('stage 6: the remembered county', () => {
   });
 
   test('opens the page next time, a link to another county wins, and it can be forgotten', async ({ page }) => {
-    const title = page.locator('.panel h1');
+    const title = page.locator('h1');
     await page.goto('/?powiat=1263');
     const star = page.locator('#toggle-home');
     await star.click();
@@ -40,6 +40,6 @@ test.describe('stage 6: the remembered county', () => {
     await page.goto('/?powiat=1263');
     await page.locator('#toggle-home').click();
     await expect(page.getByText('Przeglądarka nie pozwala zapamiętać powiatu')).toBeVisible();
-    await expect(page.locator('.panel h1')).toHaveText('Tarnów');
+    await expect(page.locator('h1')).toHaveText('Tarnów');
   });
 });

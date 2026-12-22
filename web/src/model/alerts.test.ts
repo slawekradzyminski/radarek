@@ -42,7 +42,7 @@ describe('map coverage', () => {
   it('colours counties covered now and marks stale-only ones', () => {
     expect([...coverage(at('10:00'), data.sources, all).keys()].sort()).toEqual(['1201', '1216']);
     const late = coverage(at('11:30'), data.sources, all);
-    expect(late.get('1216')).toEqual({ count: 1, categories: ['rcb'], staleOnly: true });
+    expect(late.get('1216')).toEqual({ count: 1, categories: ['rcb'], staleOnly: true, threat: false });
     expect(late.has('1206')).toBe(false);
   });
 });
