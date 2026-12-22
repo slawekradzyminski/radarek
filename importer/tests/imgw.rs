@@ -298,6 +298,27 @@ fn empty_list_is_a_valid_answer() {
 }
 
 #[test]
+fn a_message_that_there_are_no_warnings_is_an_empty_list() {
+    let mut s = FeedState::default();
+    s.apply(t("2026-12-21T15:30:00Z"), fixture("01-dwa-ostrzezenia.json"));
+    // Any other object is not a list: nothing disappears.
+    for other in [
+        r#"{"message":"Błąd serwera"}"#,
+        r#"{"message":"Brak ostrzeżeń meteorologicznych","error":"timeout"}"#,
+        r#"{}"#,
+    ] {
+        let r = s.apply(t("2026-12-21T15:40:00Z"), Fetch::Body(other.into()));
+        assert!(r.rejected.is_some(), "{other}");
+        assert!(r.withdrawn.is_empty());
+    }
+    let r = s.apply(t("2026-12-21T16:00:00Z"), fixture("brak-ostrzezen.json"));
+    assert_eq!((r.withdrawn, r.rejected), (vec![FOG.to_string(), FROST.to_string()], None));
+    let data = view(&s, "2026-12-21T16:00:00Z");
+    let src = &data.snapshots.last().unwrap().sources[0];
+    assert_eq!((src.state, src.alert_count, src.last_error.clone()), (SourceState::Current, 0, None));
+}
+
+#[test]
 fn state_survives_a_restart() {
     let mut s = FeedState::default();
     s.apply(t("2026-12-21T09:30:00Z"), fixture("01-dwa-ostrzezenia.json"));

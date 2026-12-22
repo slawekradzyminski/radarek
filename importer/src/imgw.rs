@@ -60,9 +60,29 @@ fn is_county_code(code: &str) -> bool {
     code.len() == 4 && code.bytes().all(|b| b.is_ascii_digit())
 }
 
+/// The list in a response. With nothing to list IMGW sends, instead of `[]`,
+/// `{"message": "Brak ostrzeżeń meteorologicznych"}` (first seen 22 December
+/// 2026). Only that shape and wording mean an empty list: any other object may
+/// be an error report, and must not make the warnings in force disappear.
+pub(crate) fn parse_list<T: serde::de::DeserializeOwned>(body: &str) -> Result<Vec<T>, String> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Nothing {
+        message: String,
+    }
+    if let Ok(Nothing { message }) = serde_json::from_str(body) {
+        let words = message.trim().trim_end_matches('.').to_lowercase();
+        if matches!(words.as_str(), "brak ostrzeżeń meteorologicznych" | "brak ostrzeżeń hydrologicznych") {
+            return Ok(vec![]);
+        }
+        return Err(format!("a message instead of the list: {message:?}"));
+    }
+    serde_json::from_str(body).map_err(|e| format!("invalid JSON: {e}"))
+}
+
 /// Parses and checks a whole response. Any problem rejects the response.
 pub fn parse_feed(body: &str) -> Result<Vec<Warning>, String> {
-    let warnings: Vec<Warning> = serde_json::from_str(body).map_err(|e| format!("invalid JSON: {e}"))?;
+    let warnings: Vec<Warning> = parse_list(body)?;
     let mut ids = BTreeSet::new();
     for w in &warnings {
         let id = w.id.trim();

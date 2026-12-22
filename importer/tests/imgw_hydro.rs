@@ -295,3 +295,12 @@ fn review41_only_the_last_day_of_9999_means_no_end() {
         assert_eq!(s.revisions[1].valid_until.is_none(), open, "{end}");
     }
 }
+
+#[test]
+fn a_message_that_there_are_no_warnings_is_an_empty_list() {
+    let mut s = FeedState::default();
+    imgw_hydro::apply(&mut s, t("2026-12-21T12:00:00Z"), body(&json("01-dwa-ostrzezenia.json")));
+    let nothing = Fetch::Body(r#"{"message":"Brak ostrzeżeń hydrologicznych"}"#.into());
+    let a = imgw_hydro::apply(&mut s, t("2026-12-21T12:10:00Z"), nothing);
+    assert_eq!((a.withdrawn.len(), a.rejected), (2, None));
+}

@@ -170,7 +170,7 @@ pub fn to_revision(w: &HydroWarning) -> Result<EventRevision, String> {
 
 /// Parses and checks a whole response. Any problem rejects the response.
 pub fn parse_feed(body: &str) -> Result<Vec<EventRevision>, String> {
-    let warnings: Vec<HydroWarning> = serde_json::from_str(body).map_err(|e| format!("invalid JSON: {e}"))?;
+    let warnings: Vec<HydroWarning> = crate::imgw::parse_list(body)?;
     let mut ids = BTreeSet::new();
     let mut out = Vec::new();
     for w in &warnings {
