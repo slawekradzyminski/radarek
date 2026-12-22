@@ -75,9 +75,8 @@ export function panelModel(
 
   const count = (state: string) => own.filter((c) => c.alert.state === state).length;
   const cancelled = count('cancelled');
-  const expired = count('expired');
   const upcoming = count('upcoming');
-  const left = own.length - active - cancelled - expired - upcoming;
+  const left = own.length - active - cancelled - upcoming;
   const bits = [
     active
       ? `${active} ${plural(active, 'obowiązujący alert', 'obowiązujące alerty', 'obowiązujących alertów')}`
@@ -93,7 +92,6 @@ export function panelModel(
     airText,
     exerciseText,
     cancelled ? `${cancelled} ${cancelled === 1 ? 'odwołany' : 'odwołane'}` : '',
-    expired ? `${expired} ${expired === 1 ? 'wygasły' : 'wygasłe'}` : '',
     upcoming ? `${upcoming} ${upcoming === 1 ? 'zaplanowany' : 'zaplanowane'}` : '',
     gap.total ? (active || !gap.inForce ? `filtr ukrywa ${gap.total}` : `ukryto ${hiddenText(gap)}`) : '',
     left ? `${left} już nie ${left === 1 ? 'obejmuje' : 'obejmują'} obszaru` : '',

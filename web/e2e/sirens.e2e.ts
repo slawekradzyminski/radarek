@@ -65,6 +65,27 @@ test.describe('phase 8: why do the sirens sound', () => {
     await expect(page.locator('#verdict h2')).toContainText('Nie wiemy');
   });
 
+  test('the map marks the places and selects a county', async ({ page }) => {
+    await open(page, '/syreny', rso([message('1', 'drill', '16')]));
+    await expect(page.locator('.sm-county--threat[data-code="0662"]')).toHaveCount(1);
+    await expect(page.locator('.sm-county--drill[data-code="1261"]')).toHaveCount(1);
+    await expect(page.locator('.sm-region--drill')).toHaveCount(1);
+    await expect(page.locator('#verdict')).toContainText('Miejsce: powiat chełmski, Chełm');
+    await expect(page.locator('.sm-legend')).toContainText('Trening: komunikat wojewody dla województwa');
+    await page.locator('[data-code="1465"]').click();
+    await expect(page.locator('#verdict')).toContainText('Warszawa');
+    await expect(page.locator('.sm-selected')).toHaveCount(1);
+  });
+
+  test('a script missing right after a deployment is tried again', async ({ page }) => {
+    let calls = 0;
+    await page.route('**/assets/syreny-*.js', (r) => (++calls === 1 ? r.fulfill({ status: 404, body: '' }) : r.continue()));
+    await page.route('**/data/imgw.json', (r) => r.fulfill({ contentType: 'application/json', body: view }));
+    await page.goto('/syreny');
+    await expect(page.locator('#verdict')).toBeVisible();
+    expect(calls).toBe(2);
+  });
+
   test('the map page leads here with the county, and nothing overflows', async ({ page }) => {
     await open(page, '/?powiat=1261', rso([]));
     await page.locator('.topbar__link').click();

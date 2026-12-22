@@ -6,12 +6,15 @@ import './sirens.css';
 
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { DATA_URL, FETCH_TIMEOUT_MS } from './app/config';
 import { SirensPage } from './components/SirensPage';
 import { readJson } from './hooks/useLiveData';
 import type { DemoData } from './types';
 
 const root = createRoot(document.getElementById('root')!);
-readJson('/data/imgw.json')
+// The page's files are here, so the retries in syreny.html start anew.
+sessionStorage.removeItem('reload');
+readJson(DATA_URL, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })
   .then((data) =>
     root.render(
       <StrictMode>

@@ -10,9 +10,10 @@ import { atNow } from '../model/ageing';
 import { placeText } from '../model/brief';
 import { agoText, formatDateTime, formatShortDay, formatTime } from '../model/format';
 import { dayTitle } from '../model/history';
-import { dayWord, sirensModel, type SirenKind, type SirenMessage, type SirensModel, type Verdict } from '../model/sirens';
+import { dayWord, sirensMap, sirensModel, type SirenKind, type SirenMessage, type SirensModel, type Verdict } from '../model/sirens';
 import type { Alert, AreaInfo, DemoData } from '../types';
 import { Search } from './Search';
+import { SirensMap } from './SirensMap';
 
 const AREAS = counties as AreaInfo[];
 const BY_CODE = new Map(AREAS.map((a) => [a.teryt, a]));
@@ -36,7 +37,7 @@ function headline(v: Verdict, place: string | null, m: SirensModel): { title: st
   const where = [...new Set(running.map((a) => placeText(a, nameOf)))].join(', ');
   switch (v) {
     case 'threat':
-      return { title: 'Obowiązuje alert o zagrożeniu z powietrza', text: 'Kieruj się SMS-em od RCB i poleceniami służb. Nie zakładaj, że syrena to ćwiczenia.' };
+      return { title: 'Obowiązuje alert o zagrożeniu z powietrza', text: `${place ? '' : `Miejsce: ${[...new Set(m.threats.map((a) => placeText(a, nameOf)))].join(', ')}. `}Kieruj się SMS-em od RCB i poleceniami służb. Nie zakładaj, że syrena to ćwiczenia.` };
     case 'threat-region':
       return { title: 'Wojewoda ostrzega o zagrożeniu z powietrza', text: 'Komunikat dotyczy województwa. Dokładny obszar jest w jego treści, niżej na tej stronie.' };
     case 'drill-now':
@@ -122,6 +123,7 @@ export function SirensPage({ initial }: { initial: DemoData }) {
   const rso = useSirenFile(data.default_time);
   const snap = useMemo(() => atNow(data.snapshots.at(-1)!, data.sources, now), [data, now]);
   const m = sirensModel(snap, data.sources, history, rso.file, code, nameOf, now);
+  const marks = useMemo(() => sirensMap(snap, rso.file, now), [snap, rso.file, now]);
   const place = code ? nameOf(code) : null;
   const answer = useRef<HTMLElement>(null);
 
@@ -163,6 +165,11 @@ export function SirensPage({ initial }: { initial: DemoData }) {
         <p className="verdict__read">
           Alert RCB: {read(rcb?.last_success)} · Komunikaty wojewodów: {read(rso.file?.last_success)}
         </p>
+      </section>
+
+      <section aria-labelledby="where">
+        <h2 id="where">Gdzie{code ? ` · ${VOIVODESHIPS[code.slice(0, 2)]}` : ''}</h2>
+        <SirensMap marks={marks} selected={code} current={m.rcbCurrent && m.rsoCurrent} onSelect={setCode} />
       </section>
 
       {m.threats.length > 0 && (

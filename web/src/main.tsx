@@ -8,7 +8,7 @@ import './style.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App, type Geo } from './app/App';
-import { DATA_URL, LIVE } from './app/config';
+import { DATA_URL, FETCH_TIMEOUT_MS, LIVE } from './app/config';
 import { HttpError, readJson } from './hooks/useLiveData';
 import { loadErrorText } from './model/errors';
 import type { DemoData } from './types';
@@ -19,10 +19,12 @@ const root = createRoot(document.getElementById('root')!);
 let failed: 'data' | 'map' = 'data';
 
 async function boot() {
+  // The page's files are here, so the retries in index.html start anew.
+  sessionStorage.removeItem('reload');
   // Started together; the data is awaited first, so its error is the one shown.
   const geoFiles = Promise.all([readJson('/geo/powiaty.geojson'), readJson('/geo/wojewodztwa.geojson')]);
   geoFiles.catch(() => {});
-  const data = await readJson(DATA_URL);
+  const data = await readJson(DATA_URL, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
   failed = 'map';
   const [counties, voivodeships] = await geoFiles;
   const geo = { counties, voivodeships } as Geo;

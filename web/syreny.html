@@ -2,6 +2,21 @@
 <html lang="pl">
   <head>
     <meta charset="utf-8" />
+    <script>
+      // For a while after a deployment a server may give the new page without its
+      // new files. Try again a few times instead of staying on "loading".
+      addEventListener('error', function (e) {
+        var file = e.target && (e.target.src || e.target.href);
+        if (!file || file.indexOf('/assets/') < 0 || window.radarekRetry) return;
+        window.radarekRetry = true;
+        var n = 0;
+        try { n = Number(sessionStorage.getItem('reload')) || 0; sessionStorage.setItem('reload', n + 1); } catch (x) { n = 9; }
+        if (n < 5) return setTimeout(function () { location.reload(); }, 1500 * (n + 1));
+        try { sessionStorage.removeItem('reload'); } catch (x) {}
+        addEventListener('DOMContentLoaded', show); if (document.readyState !== 'loading') show();
+        function show() { document.getElementById('root').innerHTML = '<p id="load-error" style="padding:20px">Nie udało się wczytać strony. Odśwież ją za chwilę. Komunikaty RCB: <a href="https://www.gov.pl/web/rcb/komunikaty">gov.pl/web/rcb</a></p>'; }
+      }, true);
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#ffffff" />
     <title>Dlaczego wyją syreny? Treningi i alerty na dziś · Radarek</title>

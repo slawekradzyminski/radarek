@@ -61,7 +61,8 @@ Strona [`/syreny`](https://radarek.pl/syreny) łączy dwa źródła: treningi i 
 - **Odczyt RSO.** Co 10 minut pobieramy publiczny eksport XML z [komunikaty.tvp.pl](https://komunikaty.tvp.pl/) ([`web/worker/rso.ts`](../web/worker/rso.ts)): całą listę i listę kategorii „atak z powietrza”. Gdy liczba komunikatów nie zgadza się z podaną w pliku albo nazwa województwa jest nieznana, odrzucamy cały odczyt i zostaje poprzedni.
 - **Wybór.** Zostawiamy komunikaty, w których jest mowa o syrenach, treningu alarmowania lub zagrożeniu z powietrza. Pozostałe (drogi, woda, smog) pomijamy.
 - **Rodzaj.** Stałe reguły rozpoznają po słowach trening, zagrożenie i odwołanie. Reguła treningu jest wspólna z adapterem RCB, a obie wersje sprawdza ten sam plik [`examples/zasady/cwiczenia.json`](../examples/zasady/cwiczenia.json). Komunikat, który mówi jednocześnie o treningu i zagrożeniu, ma etykietę „Przeczytaj treść”.
-- **Obszar.** RSO podaje tylko województwo, a miejsce jest w treści. Dlatego komunikatów wojewodów nie przypisujemy do powiatów, nie zaznaczamy na mapie i nie liczymy jako alertów. Termin komunikatu to czas jego ważności, a nie godziny syren.
+- **Obszar.** RSO podaje tylko województwo, a miejsce jest w treści. Dlatego komunikatów wojewodów nie przypisujemy do powiatów i nie liczymy jako alertów. Termin komunikatu to czas jego ważności, a nie godziny syren.
+- **Mapa.** Powiaty z alertu RCB są wypełnione kolorem. Przy komunikacie wojewody zaznaczamy całe województwo obrysem, bo powiatu nie znamy. Komunikat wojewody bez podanego województwa traktujemy jako dotyczący całego kraju.
 - **Kolejność odpowiedzi.** Zagrożenie jest zawsze przed treningiem. „Nie znaleźliśmy” piszemy tylko wtedy, gdy oba źródła są aktualne (RSO: odczyt z ostatniej godziny). W przeciwnym razie strona mówi, że nie wie.
 - **Historia.** Zakończone komunikaty wojewodów trzymamy 14 dni w `/data/syreny.json`. Komunikat, który zniknął z listy przed terminem, ma godzinę naszego odczytu.
 - **Czego nie obejmuje.** Syren uruchomionych przez gminę, straż pożarną lub zakład bez komunikatu w RCB albo RSO.
@@ -85,6 +86,8 @@ Osobny plik `/data/history.json` zawiera alerty z ostatnich 14 dni w ich ostatni
 - „Koniec terminu” wpisujemy tylko wtedy, gdy koniec podał wydawca. Przy alertach RCB bez końca i pomiarach GIOŚ tego nie robimy.
 - Wybrane ostrzeżenie, które w danej chwili jeszcze nie obowiązywało, jest na mapie z dopiskiem „Zapowiedź”.
 - Zapis zaczął się 21 grudnia 2026. Wcześniejsze dni są oznaczone jako brak zapisu. Historia nie podaje przerw w działaniu źródeł.
+
+Zakładka „Teraz” nie pokazuje ostrzeżeń, których termin minął. Zostają w „Historii”. Odwołane ostrzeżenia są w obu miejscach, a zakończone treningi na osobnej, zwiniętej liście.
 
 ## Wycofanie błędnej wersji
 

@@ -67,7 +67,7 @@ test('the first check still to come and missing boundaries have their own texts'
 });
 
 test.describe('review 2: a page left open', () => {
-  test('ages the frozen data by the clock: stale source, then an expired warning', async ({ page }) => {
+  test('ages the frozen data by the clock: stale source, then an ended warning leaves the list', async ({ page }) => {
     await page.goto('/?powiat=1263');
     const card = page.locator('#cards article').first();
     await expect(card.locator('.state')).toHaveText('Obowiązuje');
@@ -81,7 +81,8 @@ test.describe('review 2: a page left open', () => {
     // 22.12, 10:16 Polish time: the fog warning ended at 10:00.
     await page.clock.setSystemTime(new Date('2026-12-22T09:16:00Z'));
     await page.clock.fastForward('01:00');
-    await expect(card.locator('.state')).toHaveText('Termin minął');
+    await expect(card).toHaveCount(0);
+    await expect(page.locator('.empty--nodata')).toContainText('Brak danych nie oznacza braku zagrożeń');
     await expect(page.locator('#banner')).toContainText(/ostatni poprawny odczyt 21 grudnia(,| o)? 16:30/);
   });
 

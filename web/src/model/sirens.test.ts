@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { dayWord, sirensModel, type SirenFile, type SirenMessage } from './sirens';
+import { dayWord, sirensMap, sirensModel, type SirenFile, type SirenMessage } from './sirens';
 import type { Alert, Snapshot, Source } from '../types';
 
 const now = new Date('2026-12-22T10:00:00Z');
@@ -46,6 +46,17 @@ it('an alert without a recognised county is always listed', () => {
   expect(m.unplaced).toHaveLength(1);
   expect(m.verdict).toBe('read');
   expect(verdict([], file([msg('siren')]))).toBe('read');
+});
+
+it('the map marks counties of RCB and whole voivodeships of the voivodes, a threat first', () => {
+  const map = (alerts: Alert[], m: SirenMessage[]) => sirensMap({ at: fresh, alerts, sources: [] } as unknown as Snapshot, file(m), now);
+  const a = map([drill({ areas: ['0662', '1610'] }), alert({}), alert({ title: 'Atak powietrzny na Ukrainę', areas: ['1863', '1610'] }), drill({ state: 'expired', areas: ['0201'] })], [msg('drill'), msg('threat', { voivodeships: ['06'] }), msg('drill', { voivodeships: ['16'] })]);
+  expect(Object.fromEntries(a.counties)).toEqual({ '0662': 'threat', '1610': 'drill', '1863': 'watch' });
+  expect(Object.fromEntries(a.regions)).toEqual({ '06': 'threat', '16': 'drill' });
+  expect(map([], [msg('threat', { gone_at: fresh })]).regions.size).toBe(0);
+  // No voivodeship given: the whole country.
+  expect(map([], [msg('threat', { voivodeships: [] })]).regions.size).toBe(16);
+  expect(verdict([], file([msg('threat', { voivodeships: [] })]), '0201')).toBe('threat-region');
 });
 
 it('names today and tomorrow by the Polish day', () => {
