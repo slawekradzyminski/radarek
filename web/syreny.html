@@ -11,7 +11,7 @@
         window.radarekRetry = true;
         var n = 0;
         try { n = Number(sessionStorage.getItem('reload')) || 0; sessionStorage.setItem('reload', n + 1); } catch (x) { n = 9; }
-        if (n < 5) return setTimeout(function () { location.reload(); }, 1500 * (n + 1));
+        if (n < 12) return setTimeout(function () { location.reload(); }, Math.min(1000 * (n + 1), 5000));
         try { sessionStorage.removeItem('reload'); } catch (x) {}
         addEventListener('DOMContentLoaded', show); if (document.readyState !== 'loading') show();
         function show() { document.getElementById('root').innerHTML = '<p id="load-error" style="padding:20px">Nie udało się wczytać strony. Odśwież ją za chwilę. Komunikaty RCB: <a href="https://www.gov.pl/web/rcb/komunikaty">gov.pl/web/rcb</a></p>'; }
