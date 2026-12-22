@@ -40,7 +40,7 @@ export function atNow(snap: Snapshot, sources: Source[], now: Date): Snapshot {
     if (st.last_success && src) {
       state = t - Date.parse(st.last_success) > src.stale_after_minutes * 60_000 ? 'stale' : 'current';
     }
-    const alert_count = alerts.filter((a) => a.source === st.id && a.state === 'active').length;
+    const alert_count = alerts.filter((a) => a.source === st.id && a.state === 'active' && !a.exercise).length;
     return { ...st, state, alert_count };
   });
   return { ...snap, alerts, by_area, sources: statuses };

@@ -33,6 +33,11 @@ describe('review 2: an open page ages the latest IMGW snapshot by the clock', ()
     expect(morning.sources[0].alert_count).toBe(1);
   });
 
+  it('does not count an exercise as an alert of its source', () => {
+    const snap = { ...latest, alerts: latest.alerts.map((a) => (a.title === 'Gęsta mgła' ? { ...a, exercise: true } : a)) };
+    expect(atNow(snap, imgw.sources, new Date('2026-12-21T19:00:00Z')).sources[0].alert_count).toBe(1);
+  });
+
   it('never changes the source data', () => {
     later('2026-12-22T09:16:00Z');
     expect(fog(latest).state).toBe('active');

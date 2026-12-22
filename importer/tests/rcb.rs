@@ -213,3 +213,165 @@ fn three_days_without_articles_are_a_valid_answer() {
     let out = rcb::apply(&mut state, t("2026-12-21T19:30:00Z"), Fetch::Body(listing(&[])));
     assert_eq!((out.rejected, out.new.len()), (None, 0));
 }
+
+// ---------- review 7.1 ----------
+
+const CHELM: &str = "części województwa lubelskiego - powiaty: Chełm.";
+const WLODAWA: &str = "części województwa lubelskiego - powiaty: włodawski.";
+const DRILL: &str =
+    "ĆWICZENIA: Dziś (22.12) w godz. 12-15 odbędzie się trening systemu alarmowania z wykorzystaniem syren.";
+
+fn air_article(date: &str, slug: &str, blocks: &[String]) -> serde_json::Value {
+    article(date, slug, "Alert RCB - zagrożenie z powietrza", blocks)
+}
+
+/// Counties under an air threat at `at`: code, last part of the link, end.
+fn threats(articles: &[serde_json::Value], at: &str) -> Vec<(String, String, String)> {
+    let mut state = FeedState::default();
+    assert_eq!(rcb::apply(&mut state, t(at), Fetch::Body(listing(articles))).rejected, None);
+    let data = page(&state, at);
+    let snap = data.snapshots.last().unwrap();
+    let mut out = Vec::new();
+    for a in snap.alerts.iter().filter(|a| a.state == AlertState::Active) {
+        for code in &a.areas {
+            let link = a.url.as_deref().unwrap().rsplit('/').next().unwrap().to_owned();
+            out.push((code.clone(), link, a.valid_until.unwrap().format("%d %H:%M").to_string()));
+        }
+    }
+    out.sort();
+    out
+}
+fn row(code: &str, link: &str, end: &str) -> (String, String, String) {
+    (code.into(), link.into(), end.into())
+}
+
+#[test]
+fn review71_messages_of_all_articles_are_read_in_order_of_time() {
+    let a = air_article("22.12.2026", "a", &[block("Godz. 11:00", END, WLODAWA), block("Godz. 9:00", THREAT, CHELM)]);
+    let b = air_article("22.12.2026", "b", &[block("Godz. 10:00", THREAT, WLODAWA)]);
+    for list in [[b.clone(), a.clone()], [a, b]] {
+        assert_eq!(threats(&list, "2026-12-22T12:00:00Z"), [row("0662", "a", "23 08:00")]);
+    }
+}
+
+#[test]
+fn review71_each_county_keeps_its_own_link_and_end() {
+    let a = air_article("21.12.2026", "a", &[block("Godz. 15:00", THREAT, CHELM)]);
+    let b = air_article("22.12.2026", "b", &[block("Godz. 10:00", THREAT, WLODAWA)]);
+    let list = [b, a];
+    let both = [row("0619", "b", "23 09:00"), row("0662", "a", "22 14:00")];
+    assert_eq!(threats(&list, "2026-12-22T10:00:00Z"), both);
+    assert_eq!(threats(&list, "2026-12-22T16:00:00Z"), [row("0619", "b", "23 09:00")]);
+    // Sent again to one of the counties: only that one is shown for longer.
+    let a = air_article("21.12.2026", "a", &[block("Godz. 15:00", THREAT, EAST)]);
+    let b = air_article("22.12.2026", "b", &[block("Godz. 10:00", THREAT, WLODAWA)]);
+    assert_eq!(threats(&[b, a], "2026-12-22T16:00:00Z"), [row("0619", "b", "23 09:00")]);
+}
+
+#[test]
+fn review71_ties_and_missing_hours_keep_a_threat_that_may_be_newer() {
+    let at = "2026-12-22T12:00:00Z";
+    let codes = |list: &[serde_json::Value]| threats(list, at).into_iter().map(|r| r.0).collect::<Vec<_>>();
+    let one = |slug: &str, heading: &str, text: &str| air_article("22.12.2026", slug, &[block(heading, text, CHELM)]);
+    // The same minute in two articles, listed either way.
+    assert_eq!(codes(&[one("b", "Godz. 10:00", END), one("a", "Godz. 10:00", THREAT)]), ["0662"]);
+    assert_eq!(codes(&[one("a", "Godz. 10:00", THREAT), one("b", "Godz. 10:00", END)]), ["0662"]);
+    // The same minute in one article: its own order counts.
+    let same = [block("Godz. 10:00", END, CHELM), block("Godz. 10:00", THREAT, CHELM)];
+    assert!(codes(&[air_article("22.12.2026", "a", &same)]).is_empty());
+    // A newer article without an hour ends what an older one announced.
+    assert!(codes(&[one("b", "", END), one("a", "Godz. 9:00", THREAT)]).is_empty());
+    // A threat without an hour may be later than the end from another article.
+    assert_eq!(codes(&[one("b", "", THREAT), one("a", "Godz. 11:00", END)]), ["0662"]);
+    // Its own article still ends it.
+    let own = air_article("22.12.2026", "b", &[block("Godz. 12:00", END, CHELM), block("", THREAT, CHELM)]);
+    assert!(codes(&[own]).is_empty());
+}
+
+#[test]
+fn review71_a_partial_end_and_reading_again() {
+    let mut state = FeedState::default();
+    let start = air_article("22.12.2026", "a", &[block("Godz. 9:00", THREAT, EAST)]);
+    let end = air_article("22.12.2026", "b", &[block("Godz. 10:00", END, WLODAWA)]);
+    rcb::apply(&mut state, t("2026-12-22T08:10:00Z"), Fetch::Body(listing(std::slice::from_ref(&start))));
+    let both = listing(&[end, start]);
+    let out = rcb::apply(&mut state, t("2026-12-22T09:10:00Z"), Fetch::Body(both.clone()));
+    assert_eq!((out.updated.len(), out.new.len(), out.withdrawn.len()), (1, 0, 0));
+    let out = rcb::apply(&mut state, t("2026-12-22T09:20:00Z"), Fetch::Body(both));
+    assert_eq!((out.unchanged, out.updated.len()), (1, 0));
+    let data = page(&state, "2026-12-22T09:20:00Z");
+    let alert = &data.snapshots.last().unwrap().alerts[0];
+    assert_eq!((alert.state, alert.areas.as_slice()), (AlertState::Active, &["0603".to_string(), "0662".into()][..]));
+    let change = alert.history.last().unwrap().change.as_ref().unwrap();
+    assert_eq!(change.removed, ["0619"]);
+    // Ended an hour after the first message, so its own end did not move.
+    assert_eq!(alert.valid_until, Some(t("2026-12-23T08:00:00Z")));
+}
+
+#[test]
+fn review71_an_end_read_late_is_taken_and_an_old_copy_is_not() {
+    let a = |blocks: &[String]| air_article("22.12.2026", "a", blocks);
+    let first = block("Godz. 9:00", THREAT, CHELM);
+    let again = block("Godz. 11:00", THREAT, CHELM);
+    let mut state = FeedState::default();
+    let read = |state: &mut FeedState, at: &str, list: &[serde_json::Value]| {
+        rcb::apply(state, t(at), Fetch::Body(listing(list))).rejected
+    };
+    assert_eq!(read(&mut state, "2026-12-22T10:10:00Z", &[a(&[again.clone(), first.clone()])]), None);
+    // Another article, first seen now, had ended the first threat at 10:00.
+    let late = air_article("22.12.2026", "b", &[block("Godz. 10:00", END, CHELM)]);
+    assert_eq!(read(&mut state, "2026-12-22T10:20:00Z", &[late, a(&[again.clone(), first.clone()])]), None);
+    // The end at 12:00, then a cached copy without it.
+    let end = block("Godz. 12:00", END, CHELM);
+    let mut state = FeedState::default();
+    assert_eq!(read(&mut state, "2026-12-22T11:10:00Z", &[a(&[end, first.clone()])]), None);
+    assert!(read(&mut state, "2026-12-22T11:20:00Z", &[a(&[first])]).unwrap().starts_with("stale_response"));
+}
+
+#[test]
+fn review71_an_exercise_is_recognised_wherever_the_word_stands() {
+    let title = "Alert RCB - trening systemu alarmowania (22.12)";
+    let folded = "UWAGA! CWICZENIA: Dzis (22.12) w godz. 12-15 odbedzie sie trening syren.";
+    for text in [DRILL.to_owned(), format!("UWAGA! {DRILL}"), format!("UWAGA! UWAGA! {DRILL}"), folded.to_owned()] {
+        for title in [title, "Alert RCB - syreny (22.12)"] {
+            let r = only(
+                &listing(&[article("22.12.2026", "a", title, &[block("", &text, CHELM)])]),
+                "2026-12-22T12:00:00Z",
+            );
+            assert!(r.exercise, "{text}");
+            assert_eq!((r.areas.len(), r.valid_until), (1, Some(t("2026-12-22T14:00:00Z"))), "{text}");
+            assert_eq!(r.title.as_deref(), Some("Trening syren alarmowych"));
+        }
+    }
+}
+
+#[test]
+fn review71_contradicting_signs_are_shown_without_a_county() {
+    let training = "Alert RCB - trening systemu alarmowania (22.12)";
+    for (title, text) in [
+        (training, THREAT.to_owned()),
+        (training, "Dziś w godz. 12-15 zostaną uruchomione syreny.".to_owned()),
+        ("Alert RCB - zagrożenie", format!("ĆWICZENIA. {THREAT}")),
+    ] {
+        let r =
+            only(&listing(&[article("22.12.2026", "a", title, &[block("", &text, CHELM)])]), "2026-12-22T12:00:00Z");
+        assert!(!r.exercise && r.areas == [rcb::AREA_IN_TEXT], "{title}: {text}");
+    }
+    // A denial is a real alarm; a text without Polish letters too.
+    for text in ["To nie są ćwiczenia! Zagrożenie atakiem z powietrza.", "UWAGA! Zagrozenie atakiem z powietrza."] {
+        let list = [air_article("22.12.2026", "a", &[block("Godz. 10:00", text, CHELM)])];
+        assert_eq!(threats(&list, "2026-12-22T12:00:00Z"), [row("0662", "a", "23 09:00")], "{text}");
+    }
+}
+
+#[test]
+fn review71_an_exercise_is_not_in_the_count_of_the_source() {
+    let mut state = FeedState::default();
+    let at = "2026-12-22T12:00:00Z";
+    let a = article("22.12.2026", "a", "Alert RCB - trening", &[block("", DRILL, CHELM)]);
+    rcb::apply(&mut state, t(at), Fetch::Body(listing(&[a])));
+    let data = page(&state, at);
+    let snap = data.snapshots.last().unwrap();
+    assert_eq!(snap.alerts[0].state, AlertState::Active);
+    assert_eq!(snap.sources.iter().find(|s| s.id == rcb::SOURCE_ID).unwrap().alert_count, 0);
+}

@@ -112,7 +112,7 @@ export function snapshotAt(file: HistoryFile, sources: Source[], at: string, pic
     alerts.push({ ...a, state: 'active', areas: h.areas, revision: h.revision, valid_from: from, valid_until: until });
     for (const code of h.areas) (by_area[code] ??= []).push({ key: a.key, covers_now: true, revisions: [h.revision] });
   }
-  const statuses = sources.map((s) => ({ id: s.id, state: 'current' as const, last_check: at, last_success: at, last_error: null, alert_count: alerts.filter((a) => a.source === s.id).length }));
+  const statuses = sources.map((s) => ({ id: s.id, state: 'current' as const, last_check: at, last_success: at, last_error: null, alert_count: alerts.filter((a) => a.source === s.id && !a.exercise).length }));
   return { at, alerts, by_area, sources: statuses };
 }
 

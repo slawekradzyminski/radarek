@@ -47,9 +47,9 @@ Kod: [`web/worker/rcb.ts`](../web/worker/rcb.ts) (pobieranie) i [`importer/src/r
 
 1. **Całość albo nic.** Gdy nie uda się lista lub choć jeden artykuł, cały odczyt jest nieudany. Pominięty artykuł wyglądałby jak odwołany alert. Lista i artykuły mają razem 20 sekund, żeby wolne gov.pl nie zatrzymało pozostałych źródeł.
 2. **Obszar.** Bierzemy go tylko ze zdania „Alert RCB został wysłany do odbiorców na terenie…”. Gdy jakaś nazwa lub układ artykułu są niejasne, pokazujemy treść bez przypisania do powiatu.
-3. **Zagrożenie z powietrza.** W każdym powiecie decyduje najnowsza wiadomość. Zagrożenie zastępuje wcześniejszą informację o ataku na Ukrainę, a komunikat o zakończeniu kończy alert tylko w wymienionych powiatach.
-4. **Koniec.** Jeśli RCB go nie podaje, karta mówi to wprost i podaje, do kiedy pokazujemy alert: 24 godziny dla zagrożenia z powietrza, koniec ostatniego dnia z treści dla pogody, a bez dnia w treści 12:00 następnego dnia.
-5. **Treningi syren** pokazujemy osobno. Nie są na mapie ani w liczbie alertów.
+3. **Zagrożenie z powietrza.** W każdym powiecie decyduje najnowsza wiadomość. Wiadomości ze wszystkich artykułów czytamy w kolejności czasu, bo jeden artykuł bywa uzupełniany przez wiele godzin. Zagrożenie zastępuje wcześniejszą informację o ataku na Ukrainę, a komunikat o zakończeniu kończy alert tylko w wymienionych powiatach. Pozostałe zachowują swój tekst, link i termin. Gdy dwa artykuły podają tę samą minutę albo zagrożenie nie ma godziny, nie zgadujemy, że już się skończyło.
+4. **Koniec.** Jeśli RCB go nie podaje, karta mówi to wprost i podaje, do kiedy pokazujemy alert: 24 godziny od ostatniej wiadomości dla danego powiatu przy zagrożeniu z powietrza (gdy nie ma godziny, do 12:00 następnego dnia), koniec ostatniego dnia z treści dla pogody, a bez dnia w treści 12:00 następnego dnia.
+5. **Treningi syren** pokazujemy osobno. Nie są na mapie ani w liczbie alertów. Trening rozpoznajemy po słowach „ćwiczenia” lub „trening” w dowolnym miejscu treści, zanim ocenimy, czy to zagrożenie. Gdy tytuł i treść sobie przeczą, pokazujemy komunikat bez przypisania do powiatu.
 6. **Opóźnienie.** Wiadomość może pojawić się u nas około 20 minut po publikacji na gov.pl. Radarek nie zastępuje SMS-a od RCB.
 
 Przykłady testowe są fikcyjne: [`examples/rcb/`](../examples/rcb/), [`importer/tests/rcb.rs`](../importer/tests/rcb.rs).

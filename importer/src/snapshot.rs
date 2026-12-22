@@ -359,7 +359,9 @@ pub fn snapshot(
         aa.covers_now &= active.contains(aa.key.as_str());
     }
     for s in &mut statuses {
-        s.alert_count = alerts.iter().filter(|a| a.source == s.id && a.state == AlertState::Active).count();
+        // An exercise is not an alert.
+        s.alert_count =
+            alerts.iter().filter(|a| a.source == s.id && a.state == AlertState::Active && !a.exercise).count();
     }
 
     Snapshot { at, sources: statuses, alerts, by_area }

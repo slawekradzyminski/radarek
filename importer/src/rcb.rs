@@ -15,7 +15,7 @@ use crate::model::{EventRevision, IssuerStatus, Scope, Source};
 use crate::polish_time::warsaw_to_utc;
 use chrono::{DateTime, Datelike, Duration, NaiveDate, NaiveTime, Utc};
 use serde::Deserialize;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::OnceLock;
 
 pub const SOURCE_ID: &str = "rcb-alert";
@@ -514,17 +514,56 @@ enum Air {
     End,
 }
 
+/// Lower case without Polish letters: SMS texts are sometimes written so.
+fn plain_letters(text: &str) -> String {
+    let fold = |c| match c {
+        'ą' => 'a',
+        'ć' => 'c',
+        'ę' => 'e',
+        'ł' => 'l',
+        'ń' => 'n',
+        'ó' => 'o',
+        'ś' => 's',
+        'ź' | 'ż' => 'z',
+        other => other,
+    };
+    text.to_lowercase().chars().map(fold).collect()
+}
+
 fn air(text: &str) -> Option<Air> {
-    let t = text.to_lowercase();
+    let t = plain_letters(text);
     let has = |words: &[&str]| words.iter().any(|w| t.contains(w));
-    if has(&["zakończył się atak", "odwołano zagrożenie", "zagrożenie minęło", "alarm odwołany"]) {
+    if has(&["zakonczyl sie atak", "odwolano zagrozenie", "zagrozenie minelo", "alarm odwolany"]) {
         Some(Air::End)
-    } else if has(&["zagrożenie atakiem z powietrza", "zagrożeniem atakiem z powietrza"]) {
+    } else if has(&["zagrozenie atakiem z powietrza", "zagrozeniem atakiem z powietrza"]) {
         Some(Air::Threat)
     } else if has(&["atak powietrzny"]) {
         Some(Air::Watch)
     } else {
         None
+    }
+}
+
+/// Whether the text speaks of an exercise, wherever the word stands. "To nie
+/// są ćwiczenia" is the opposite.
+fn drill(text: &str) -> bool {
+    let mut t = plain_letters(text);
+    for denial in
+        ["to nie sa cwiczenia", "nie sa to cwiczenia", "to nie cwiczenia", "to nie jest trening", "to nie trening"]
+    {
+        t = t.replace(denial, "");
+    }
+    t.contains("cwicze") || t.contains("trening")
+}
+
+/// Exercise or not, decided before anything else is read from the message.
+/// Signs that contradict each other are an error: the article is then shown
+/// with its text, neither as an exercise nor as an alarm in a county.
+fn is_exercise(title: &str, text: &str) -> Result<bool, String> {
+    match (drill(title), drill(text), air(text)) {
+        (_, true, Some(_)) => Err("an exercise that also speaks of an air threat".into()),
+        (true, false, _) => Err("an exercise in the title only".into()),
+        (_, exercise, _) => Ok(exercise),
     }
 }
 
@@ -603,7 +642,62 @@ fn slug(a: &Article) -> &str {
     a.path.rsplit('/').next().unwrap_or(&a.path)
 }
 
-/// An air threat or a watched attack, from its first message to its end.
+/// When a message was sent, whether only its day is known, and what it says.
+type Timed = (DateTime<Utc>, bool, Block);
+
+/// One message about an air threat, with its place among those of all articles.
+struct Message<'a> {
+    article: &'a Article,
+    /// Its number in the article, from the oldest; part of the event's id.
+    n: usize,
+    time: DateTime<Utc>,
+    date_only: bool,
+    block: Block,
+    /// When it is taken into account; differs from `time` if no hour is given.
+    order: DateTime<Utc>,
+}
+
+/// The messages of all the articles in one order of time. An article goes on
+/// for hours, so its end may come after another article has begun.
+///
+/// The order inside an article is kept. At the same minute an end comes before
+/// a threat from another article, so the threat stays. A message without an
+/// hour is not earlier than the first one of an older article of that day; a
+/// threat without an hour is taken as late as it can be, so an end from
+/// another article does not close it by a guess.
+fn in_order(articles: Vec<(&Article, Vec<Timed>)>) -> Result<Vec<Message<'_>>, String> {
+    let mut queues: Vec<VecDeque<Message>> = Vec::new();
+    let mut begun: BTreeMap<&str, DateTime<Utc>> = BTreeMap::new();
+    for (article, messages) in articles {
+        let day_end = local(day(&article.date)? + Duration::days(1), NaiveTime::MIN)?;
+        let first_timed = messages.iter().find(|(_, date_only, _)| !date_only).map(|(t, ..)| *t);
+        let latest = first_timed.unwrap_or(day_end);
+        let earliest = begun.get(article.date.as_str()).copied();
+        let mut queue: VecDeque<Message> = VecDeque::new();
+        for (n, (time, date_only, block)) in messages.into_iter().enumerate() {
+            let order = match (date_only, air(&block.text)) {
+                (false, _) => time,
+                (true, Some(Air::Threat)) => latest,
+                (true, _) => earliest.unwrap_or(time).max(time).min(latest),
+            };
+            let order = queue.back().map_or(order, |m| m.order.max(order));
+            queue.push_back(Message { article, n: n + 1, time, date_only, block, order });
+        }
+        if let Some(t) = first_timed {
+            begun.entry(&article.date).and_modify(|b| *b = t.max(*b)).or_insert(t);
+        }
+        queues.push(queue);
+    }
+    let mut out = Vec::new();
+    let rank = |m: &Message| (m.order, m.date_only || air(&m.block.text) != Some(Air::End));
+    while let Some(next) = queues.iter_mut().filter(|q| !q.is_empty()).min_by_key(|q| rank(&q[0])) {
+        out.extend(next.pop_front());
+    }
+    Ok(out)
+}
+
+/// Counties whose newest message is the same one: an air threat or a watched
+/// attack, from its first message to its end.
 struct Episode {
     kind: Air,
     rev: EventRevision,
@@ -611,58 +705,96 @@ struct Episode {
     open: bool,
 }
 
-/// Follows the messages in time order. In each county the newest one decides:
-/// a threat replaces a watched attack there and an end closes both.
-fn follow(episodes: &mut Vec<Episode>, article: &Article, blocks: Vec<(DateTime<Utc>, bool, Block)>) {
-    for (n, (time, date_only, b)) in blocks.into_iter().enumerate() {
-        let kind = air(&b.text).expect("checked by the caller");
-        for e in episodes.iter_mut().filter(|e| e.open && e.kind != kind) {
-            let left: BTreeSet<String> = e.areas.difference(&b.areas).cloned().collect();
-            if left.len() == e.areas.len() {
-                continue;
-            }
-            e.rev.time = time;
-            e.rev.date_only = date_only;
-            if !left.is_empty() {
-                e.areas = left;
-                continue;
-            }
-            // The areas stay as they were, so the end is seen where it applied.
-            e.open = false;
-            if kind == Air::End {
-                e.rev.status = IssuerStatus::Cancelled;
-                e.rev.text = b.text.clone();
-            } else {
-                e.rev.valid_until = Some(time);
-            }
-        }
-        if kind == Air::End {
-            continue;
-        }
-        let until = Some(time + Duration::hours(AIR_SHOWN_HOURS));
-        let current = episodes.iter_mut().find(|e| e.open && e.kind == kind && e.rev.valid_until > Some(time));
-        if let Some(e) = current {
-            e.areas.extend(b.areas);
-            (e.rev.time, e.rev.date_only, e.rev.text, e.rev.valid_until) = (time, date_only, b.text, until);
-            continue;
-        }
-        let mut rev = revision(article, format!("{}/{}", slug(article), n + 1), time, date_only);
-        rev.title = Some(
-            if kind == Air::Threat { "Zagrożenie atakiem z powietrza" } else { "Atak powietrzny na Ukrainę" }.into(),
-        );
-        rev.text = b.text;
-        rev.valid_from = (!date_only).then_some(time);
-        rev.valid_until = until;
-        rev.end_assumed = true;
-        episodes.push(Episode { kind, rev, areas: b.areas, open: true });
+impl Episode {
+    fn in_force(&self, at: DateTime<Utc>) -> bool {
+        self.open && self.rev.valid_until > Some(at)
     }
+
+    /// The moment of its newest version; never before the one it had.
+    fn changed(&mut self, m: &Message) {
+        if m.time >= self.rev.time {
+            (self.rev.time, self.rev.date_only) = (m.time, m.date_only);
+        }
+    }
+}
+
+/// How long a threat is shown when nobody announces its end. Without an hour
+/// it may have been sent late in the evening: then until the next noon.
+fn shown_until(m: &Message) -> Result<DateTime<Utc>, String> {
+    if m.date_only {
+        return local(day(&m.article.date)? + Duration::days(1), NaiveTime::from_hms_opt(12, 0, 0).expect("noon"));
+    }
+    Ok(m.time + Duration::hours(AIR_SHOWN_HOURS))
+}
+
+/// Takes the next message. In each county the newest one decides: a threat
+/// replaces a watched attack there and an end closes both. The other counties
+/// of an episode keep their text, link and end.
+fn follow(episodes: &mut Vec<Episode>, m: Message) -> Result<(), String> {
+    let kind = air(&m.block.text).expect("checked by the caller");
+    for e in episodes.iter_mut().filter(|e| e.in_force(m.order) && e.kind != kind) {
+        let left: BTreeSet<String> = e.areas.difference(&m.block.areas).cloned().collect();
+        if left.len() == e.areas.len() {
+            continue;
+        }
+        e.changed(&m);
+        if !left.is_empty() {
+            e.areas = left;
+            continue;
+        }
+        // The areas stay as they were, so the end is seen where it applied.
+        e.open = false;
+        if kind == Air::End {
+            e.rev.status = IssuerStatus::Cancelled;
+            e.rev.text = m.block.text.clone();
+        } else {
+            e.rev.valid_until = Some(m.order);
+        }
+    }
+    if kind == Air::End {
+        return Ok(());
+    }
+    let until = shown_until(&m)?;
+    let mut fresh = m.block.areas.clone();
+    let mut renewed: Option<usize> = None;
+    for (i, e) in episodes.iter_mut().enumerate().filter(|(_, e)| e.in_force(m.order) && e.kind == kind) {
+        if e.areas.is_disjoint(&m.block.areas) {
+            continue;
+        }
+        fresh.retain(|c| !e.areas.contains(c));
+        e.changed(&m);
+        if e.areas.is_subset(&m.block.areas) {
+            // Sent again to all of them: the same alert, for longer.
+            e.rev.text = m.block.text.clone();
+            e.rev.url = Some(format!("{SITE}{}", m.article.path));
+            e.rev.valid_until = e.rev.valid_until.max(Some(until));
+            renewed = renewed.or(Some(i));
+        } else {
+            // Only some of them: those go on with the new message.
+            fresh.extend(e.areas.intersection(&m.block.areas).cloned());
+            e.areas = e.areas.difference(&m.block.areas).cloned().collect();
+        }
+    }
+    if let Some(i) = renewed {
+        episodes[i].areas.extend(fresh);
+        return Ok(());
+    }
+    let mut rev = revision(m.article, format!("{}/{}", slug(m.article), m.n), m.time, m.date_only);
+    rev.title =
+        Some(if kind == Air::Threat { "Zagrożenie atakiem z powietrza" } else { "Atak powietrzny na Ukrainę" }.into());
+    rev.text = m.block.text;
+    rev.valid_from = (!m.date_only).then_some(m.time);
+    rev.valid_until = Some(until);
+    rev.end_assumed = true;
+    episodes.push(Episode { kind, rev, areas: fresh, open: true });
+    Ok(())
 }
 
 /// Times of the blocks, oldest first. A clock that jumps back by hours means
 /// the next day; the oldest block may have no time, only the article's day.
-fn timed(published: NaiveDate, newest_first: Vec<Block>) -> Result<Vec<(DateTime<Utc>, bool, Block)>, String> {
+fn timed(published: NaiveDate, newest_first: Vec<Block>) -> Result<Vec<Timed>, String> {
     let mut day = published;
-    let mut out: Vec<(DateTime<Utc>, bool, Block)> = Vec::new();
+    let mut out: Vec<Timed> = Vec::new();
     for b in newest_first.into_iter().rev() {
         let last = out.last().map(|(t, d, _)| (*t, *d));
         let (time, date_only) = match (b.time, last) {
@@ -693,8 +825,8 @@ fn plain(article: &Article, published: NaiveDate, blocks: Vec<Block>) -> Result<
     }
     let mut out = Vec::new();
     for (n, b) in merged.into_iter().enumerate() {
-        let lower = b.text.to_lowercase();
-        if lower.contains("odwołan") || lower.contains("zagrożenie minęło") {
+        let lower = plain_letters(&b.text);
+        if lower.contains("odwolan") || lower.contains("zagrozenie minelo") {
             // An end without a rule for what it ends must not look like an alert.
             return Err("a cancellation that is not about an air threat".into());
         }
@@ -703,7 +835,7 @@ fn plain(article: &Article, published: NaiveDate, blocks: Vec<Block>) -> Result<
             None => local(published, NaiveTime::MIN)?,
         };
         let mut rev = revision(article, format!("{}/{}", slug(article), n + 1), time, b.time.is_none());
-        rev.exercise = lower.starts_with("ćwiczeni");
+        rev.exercise = is_exercise(&article.title, &b.text)?;
         rev.title = Some(if rev.exercise && lower.contains("syren") {
             "Trening syren alarmowych".into()
         } else {
@@ -774,6 +906,7 @@ pub fn parse_listing(body: &str, at: DateTime<Utc>) -> Result<Parsed, String> {
         }
         let lines = lines(&article.html);
         let read = blocks(&lines).and_then(|blocks| {
+            blocks.iter().try_for_each(|b| is_exercise(&article.title, &b.text).map(|_| ()))?;
             if blocks.iter().all(|b| air(&b.text).is_none()) {
                 return Ok((plain(article, published, blocks)?, None));
             }
@@ -797,9 +930,8 @@ pub fn parse_listing(body: &str, at: DateTime<Utc>) -> Result<Parsed, String> {
             }
         }
     }
-    air_articles.sort_by_key(|(_, t)| t[0].0);
-    for (article, timed) in air_articles {
-        follow(&mut episodes, article, timed);
+    for message in in_order(air_articles)? {
+        follow(&mut episodes, message)?;
     }
     out.alerts.extend(episodes.into_iter().filter_map(|e| {
         let mut rev = e.rev;
@@ -819,9 +951,23 @@ pub fn parse_listing(body: &str, at: DateTime<Utc>) -> Result<Parsed, String> {
 /// Records one check of the RCB articles made at `at`.
 pub fn apply(state: &mut FeedState, at: DateTime<Utc>, fetch: Fetch) -> Applied {
     let mut skipped = Vec::new();
+    let mut known: BTreeMap<String, DateTime<Utc>> = BTreeMap::new();
+    for r in state.revisions.iter().filter(|r| r.source == SOURCE_ID && r.status != IssuerStatus::Withdrawn) {
+        let time = known.entry(r.event.clone()).or_insert(r.time);
+        *time = r.time.max(*time);
+    }
     let applied = state.apply_source(SOURCE_ID, at, fetch, |body| {
-        let parsed = parse_listing(body, at)?;
+        let mut parsed = parse_listing(body, at)?;
         skipped = parsed.notes;
+        for rev in &mut parsed.alerts {
+            // An article read late may end an alert before its newest version.
+            // An end is always taken; an alert back in force with an earlier
+            // time is still a delayed copy, which the caller rejects.
+            let closed = rev.status == IssuerStatus::Cancelled || rev.valid_until <= Some(rev.time);
+            if let Some(time) = known.get(&rev.event).filter(|t| closed && rev.time < **t) {
+                rev.time = *time;
+            }
+        }
         Ok(parsed.alerts)
     });
     Applied { skipped, ..applied }
