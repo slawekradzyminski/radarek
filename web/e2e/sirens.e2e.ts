@@ -110,6 +110,18 @@ test.describe('phase 8: why do the sirens sound', () => {
     await expect(clear).not.toHaveClass(/is-playing/);
   });
 
+  test('a recording that does not load says so and can be tried again', async ({ page }) => {
+    await open(page, '/syreny', rso([]));
+    await page.route('**/audio/alarm.wav', (r) => r.fulfill({ status: 404, body: '' }));
+    const alarm = page.locator('.signal--alarm');
+    await alarm.getByRole('button').click();
+    await expect(alarm.getByRole('alert')).toBeVisible();
+    await page.unroute('**/audio/alarm.wav');
+    await alarm.getByRole('button', { name: 'Posłuchaj: alarm' }).click();
+    await expect(alarm).toHaveClass(/is-playing/);
+    await expect(alarm.getByRole('alert')).toHaveCount(0);
+  });
+
   test('a script missing right after a deployment is tried again', async ({ page }) => {
     let calls = 0;
     await page.route('**/assets/syreny-*.js', (r) => (++calls === 1 ? r.fulfill({ status: 404, body: '' }) : r.continue()));

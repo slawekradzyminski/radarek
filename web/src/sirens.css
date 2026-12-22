@@ -58,8 +58,9 @@ body.page { line-height: 1.5; }
 .signal > svg { grid-column: 1 / -1; width: 100%; max-width: 420px; fill: none; stroke: var(--tone); stroke-width: 5; stroke-linecap: round; }
 .signal__played { visibility: hidden; stroke-dasharray: 1 1; stroke-dashoffset: 1; }
 .is-playing .signal__wave { opacity: .25; }
-.is-playing .signal__played { visibility: visible; animation: signal-played linear forwards; }
+.is-playing .signal__played { visibility: visible; animation: signal-played linear infinite; }
 @keyframes signal-played { to { stroke-dashoffset: 0; } }
+.signal__failed { grid-column: 1 / -1; margin: 0; color: #b91c1c; }
 .signal .btn svg { fill: currentColor; stroke: none; }
 
 @media (min-width: 960px) {

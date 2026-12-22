@@ -207,3 +207,5 @@ Przed integracją trzeba ustalić warunki wykorzystania każdego źródła. Przy
 ## Licencja
 
 Kod projektu jest udostępniany na licencji [Apache 2.0](LICENSE). Dane zewnętrzne podlegają warunkom swoich dostawców.
+
+Nagrania sygnałów w [`web/public/audio/`](web/public/audio/) pochodzą z [MSWiA](https://www.gov.pl/web/mswia/alarmowanie-i-ostrzeganie) i nie są objęte Apache 2.0. Obowiązuje je [CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/deed.pl): bez użycia komercyjnego i bez zmian.
