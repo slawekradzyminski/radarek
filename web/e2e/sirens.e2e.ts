@@ -23,8 +23,8 @@ test.describe('phase 8: why do the sirens sound', () => {
     await open(page, '/syreny', rso([]));
     await page.getByRole('combobox').fill('zakopa');
     await page.getByRole('option', { name: /Zakopane.*powiat tatrzański/ }).click();
-    await expect(page).toHaveURL(/powiat=1217/);
-    await expect(page.locator('#verdict')).toContainText('powiat tatrzański');
+    await expect(page).toHaveURL(/\/syreny\/zakopane$/);
+    await expect(page.locator('#verdict')).toContainText('Zakopane, powiat tatrzański');
     await page.goto('/syreny?powiat=1261');
     await expect(page.locator('#verdict h2')).toHaveText('Dziś zapowiedziano trening syren, od 17:00');
     await expect(page.locator('.siren--drill').first()).toContainText('Dziś, 17:00–');
@@ -86,10 +86,27 @@ test.describe('phase 8: why do the sirens sound', () => {
     expect(calls).toBe(2);
   });
 
+  test('places have addresses with their names', async ({ page, request }) => {
+    await open(page, '/syreny/zakopane', rso([]));
+    await expect(page).toHaveTitle('Dlaczego wyją syreny? Zakopane, powiat tatrzański · Radarek');
+    await expect(page.getByRole('combobox')).toHaveValue('Zakopane');
+    await page.getByRole('link', { name: /Wszystkie ostrzeżenia/ }).click();
+    await expect(page).toHaveURL(/pl\/zakopane$|:4173\/zakopane$/);
+    await expect(page.locator('.panel h1')).toHaveText('powiat tatrzański');
+    await expect(page).toHaveTitle('Zakopane, powiat tatrzański: ostrzeżenia i alerty · Radarek');
+    // An older link is rewritten to the name.
+    await page.goto('/?powiat=1202');
+    await expect(page).toHaveURL(/\/powiat-brzeski-malopolskie$/);
+    await expect(page).toHaveTitle('powiat brzeski: ostrzeżenia i alerty · Radarek');
+    // Two counties are called that: no guessing.
+    expect((await request.get('/powiat-brzeski')).status()).toBe(404);
+    expect((await request.get('/nie-ma-takiej')).status()).toBe(404);
+  });
+
   test('the map page leads here with the county, and nothing overflows', async ({ page }) => {
     await open(page, '/?powiat=1261', rso([]));
     await page.locator('.topbar__link').click();
-    await expect(page).toHaveURL(/\/syreny\?powiat=1261/);
+    await expect(page).toHaveURL(/\/syreny\/krakow$/);
     await expect(page.locator('h1')).toHaveText('Dlaczego wyją syreny?');
     await expect(page.locator('#past-days')).toContainText('Zapis od');
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);

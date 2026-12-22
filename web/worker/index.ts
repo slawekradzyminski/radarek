@@ -10,6 +10,7 @@
 import wasm from './radarek_wasm.wasm?module';
 import { readFeed } from './feed';
 import { HISTORY_KEY } from './history';
+import { placePage } from './places';
 import { readRcb } from './rcb';
 import { SIRENS_KEY, refreshSirens } from './rso';
 import { VIEW_KEY, refresh, type ProcessOut } from './refresh';
@@ -81,7 +82,7 @@ export default {
         headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=60' },
       });
     }
-    return env.ASSETS.fetch(request);
+    return (await placePage(url, env.ASSETS)) ?? env.ASSETS.fetch(request);
   },
 
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {

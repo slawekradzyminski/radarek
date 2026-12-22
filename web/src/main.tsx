@@ -9,6 +9,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App, type Geo } from './app/App';
 import { DATA_URL, FETCH_TIMEOUT_MS, LIVE } from './app/config';
+import { placeFromUrl } from './app/place';
 import { HttpError, readJson } from './hooks/useLiveData';
 import { loadErrorText } from './model/errors';
 import type { DemoData } from './types';
@@ -28,9 +29,10 @@ async function boot() {
   failed = 'map';
   const [counties, voivodeships] = await geoFiles;
   const geo = { counties, voivodeships } as Geo;
+  const place = await placeFromUrl(geo.counties.features.map((f) => f.properties));
   root.render(
     <StrictMode>
-      <App initial={data as DemoData} geo={geo} />
+      <App initial={data as DemoData} geo={geo} place={place} />
     </StrictMode>,
   );
 }

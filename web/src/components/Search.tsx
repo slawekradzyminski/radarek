@@ -10,7 +10,7 @@ interface Props {
   selectedLabel: string;
   counts: (code: string) => number;
   phone: boolean;
-  onChoose: (code: string) => void;
+  onChoose: (area: AreaInfo) => void;
   onFocus: () => void;
 }
 
@@ -33,7 +33,7 @@ export function Search({ areas, selectedLabel, counts, phone, onChoose, onFocus 
     setTyped(null);
     close();
     input?.blur();
-    onChoose(a.teryt);
+    onChoose(a);
   };
 
   return (

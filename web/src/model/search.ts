@@ -1,6 +1,7 @@
 // Local search over counties and cities.
 
 import type { AreaInfo } from '../types';
+import { communePlaces } from './slugs';
 
 export function normalize(s: string): string {
   return s
@@ -17,10 +18,7 @@ const RANK = { city: 0, county: 1, commune: 2 };
 /** Communes as entries that lead to their county. */
 export function communesOf(list: [string, string][], areas: AreaInfo[]): AreaInfo[] {
   const byCode = new Map(areas.map((a) => [a.teryt, a]));
-  return list.flatMap(([label, teryt]) => {
-    const county = byCode.get(teryt);
-    return county ? [{ ...county, name: label, label, kind: 'commune' as const, within: county.label }] : [];
-  });
+  return communePlaces(list, areas).map((p) => ({ ...byCode.get(p.code)!, name: p.label, label: p.label, kind: 'commune' as const, within: p.within, slug: p.slug }));
 }
 
 /**

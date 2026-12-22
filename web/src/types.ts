@@ -137,6 +137,8 @@ export interface AreaInfo {
   kind: 'county' | 'city' | 'commune';
   /** The county of a commune, by name. */
   within?: string;
+  /** The address of a commune (model/slugs.ts). */
+  slug?: string;
   lx: number;
   ly: number;
 }

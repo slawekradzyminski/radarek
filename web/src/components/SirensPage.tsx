@@ -11,16 +11,14 @@ import { placeText } from '../model/brief';
 import { agoText, formatDateTime, formatShortDay, formatTime } from '../model/format';
 import { dayTitle } from '../model/history';
 import { dayWord, sirensMap, sirensModel, type SirenKind, type SirenMessage, type SirensModel, type Verdict } from '../model/sirens';
+import { countyPlaces, pageTitle, placePath, VOIVODESHIP_SLUGS, type Place } from '../model/slugs';
 import type { Alert, AreaInfo, DemoData } from '../types';
 import { Search } from './Search';
 import { SirensMap } from './SirensMap';
 
 const AREAS = counties as AreaInfo[];
+const COUNTIES = new Map(countyPlaces(AREAS).map((p) => [p.code, p]));
 const BY_CODE = new Map(AREAS.map((a) => [a.teryt, a]));
-const SLUGS: Record<string, string> = {
-  '02': 'dolnoslaskie', '04': 'kujawsko-pomorskie', '06': 'lubelskie', '08': 'lubuskie', '10': 'lodzkie', '12': 'malopolskie', '14': 'mazowieckie', '16': 'opolskie',
-  '18': 'podkarpackie', '20': 'podlaskie', '22': 'pomorskie', '24': 'slaskie', '26': 'swietokrzyskie', '28': 'warminsko-mazurskie', '30': 'wielkopolskie', '32': 'zachodniopomorskie',
-};
 const VOIVODESHIPS: Record<string, string> = {
   '02': 'dolnośląskie', '04': 'kujawsko-pomorskie', '06': 'lubelskie', '08': 'lubuskie', '10': 'łódzkie', '12': 'małopolskie', '14': 'mazowieckie', '16': 'opolskie',
   '18': 'podkarpackie', '20': 'podlaskie', '22': 'pomorskie', '24': 'śląskie', '26': 'świętokrzyskie', '28': 'warmińsko-mazurskie', '30': 'wielkopolskie', '32': 'zachodniopomorskie',
@@ -106,30 +104,31 @@ const MessageRow = ({ m }: { m: SirenMessage }) => (
       m.gone_at ? `Zniknął z listy ${formatDateTime(m.gone_at)}` : `Komunikat ważny do ${formatDateTime(m.to)}`,
     ]}
     text={m.text}
-    url={`https://komunikaty.tvp.pl/komunikaty/${SLUGS[m.voivodeships[0]] ?? 'wszystkie'}/wszystkie`}
+    url={`https://komunikaty.tvp.pl/komunikaty/${VOIVODESHIP_SLUGS[m.voivodeships[0]] ?? 'wszystkie'}/wszystkie`}
     link="Źródło: MSWiA, Regionalny System Ostrzegania"
   />
 );
 
-export function SirensPage({ initial }: { initial: DemoData }) {
+export function SirensPage({ initial, first }: { initial: DemoData; first: Place | null }) {
   const { data, now } = useLiveData(initial);
   const phone = useMediaQuery(PHONE_QUERY);
-  const [code, setCode] = useState<string | null>(() => {
-    const p = new URLSearchParams(location.search).get('powiat');
-    return p && BY_CODE.has(p) ? p : null;
-  });
+  const [at, setAt] = useState(first);
+  const code = at?.code ?? null;
   const { places, load } = useCommunes(AREAS);
   const { file: history, failed: historyFailed } = useHistoryFile(true, data.default_time);
   const rso = useSirenFile(data.default_time);
   const snap = useMemo(() => atNow(data.snapshots.at(-1)!, data.sources, now), [data, now]);
   const m = sirensModel(snap, data.sources, history, rso.file, code, nameOf, now);
   const marks = useMemo(() => sirensMap(snap, rso.file, now), [snap, rso.file, now]);
-  const place = code ? nameOf(code) : null;
+  // Messages name counties, so a commune is always shown with its county.
+  const place = at ? (at.within ? `${at.label}, ${at.within}` : at.label) : null;
+  const slug = at?.slug ?? null;
   const answer = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    window.history.replaceState(null, '', code ? `?powiat=${code}` : location.pathname);
-  }, [code]);
+    window.history.replaceState(null, '', placePath(true, slug));
+    document.title = pageTitle(true, place);
+  }, [slug, place]);
 
   // The first read of the voivodes' messages is still on its way.
   const loading = !rso.file && !rso.failed;
@@ -142,12 +141,12 @@ export function SirensPage({ initial }: { initial: DemoData }) {
     <>
       <Search
         areas={places}
-        selectedLabel={place ?? ''}
+        selectedLabel={at?.label ?? ''}
         counts={() => 0}
         phone={phone}
         onFocus={load}
-        onChoose={(c) => {
-          setCode(c);
+        onChoose={(a) => {
+          setAt(a.slug ? { code: a.teryt, label: a.label, slug: a.slug, within: a.within } : COUNTIES.get(a.teryt)!);
           answer.current?.focus();
         }}
       />
@@ -155,7 +154,7 @@ export function SirensPage({ initial }: { initial: DemoData }) {
         <p className="verdict__place">
           {place ?? 'Cała Polska'}
           {code && (
-            <button type="button" className="btn" onClick={() => setCode(null)}>
+            <button type="button" className="btn" onClick={() => setAt(null)}>
               Pokaż całą Polskę
             </button>
           )}
@@ -169,7 +168,7 @@ export function SirensPage({ initial }: { initial: DemoData }) {
 
       <section aria-labelledby="where">
         <h2 id="where">Gdzie{code ? ` · ${VOIVODESHIPS[code.slice(0, 2)]}` : ''}</h2>
-        <SirensMap marks={marks} selected={code} current={m.rcbCurrent && m.rsoCurrent} onSelect={setCode} />
+        <SirensMap marks={marks} selected={code} current={m.rcbCurrent && m.rsoCurrent} onSelect={(c) => setAt(COUNTIES.get(c)!)} />
       </section>
 
       {m.threats.length > 0 && (
@@ -232,7 +231,7 @@ export function SirensPage({ initial }: { initial: DemoData }) {
         ))}
       </section>
       <p className="note">
-        <a href={code ? `/?powiat=${code}` : '/'}>{place ? `Wszystkie ostrzeżenia: ${place}` : 'Wszystkie ostrzeżenia na mapie'}</a>
+        <a href={placePath(false, slug)}>{place ? `Wszystkie ostrzeżenia: ${place}` : 'Wszystkie ostrzeżenia na mapie'}</a>
       </p>
     </>
   );

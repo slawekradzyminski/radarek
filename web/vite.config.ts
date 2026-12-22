@@ -11,6 +11,11 @@ import { defineConfig, type Plugin } from 'vite';
 const localImgw = (): Plugin => ({
   name: 'radarek-local-imgw',
   configureServer(server) {
+    // The Worker answers /syreny/<place> in production.
+    server.middlewares.use((req, _res, next) => {
+      if (/^\/syreny\/[a-z0-9-]+$/.test(req.url ?? '')) req.url = '/syreny.html';
+      next();
+    });
     server.middlewares.use('/data/imgw.json', async (_req, res) => {
       try {
         const body = await readFile(new URL('../data/imgw/view.json', import.meta.url));

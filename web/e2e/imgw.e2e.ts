@@ -363,7 +363,7 @@ test.describe('phase 4: IMGW hydro warnings', () => {
     await scroll.evaluate((el) => (el.scrollTop = el.scrollHeight));
     expect(await scroll.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
     await page.locator('path.area-1001').click();
-    await expect(page).toHaveURL(/powiat=1001/);
+    await expect(page).toHaveURL(/\/powiat-belchatowski$/);
     expect(await scroll.evaluate((el) => el.scrollTop)).toBe(0);
   });
 

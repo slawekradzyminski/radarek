@@ -70,6 +70,8 @@ Strona [`/syreny`](https://radarek.pl/syreny) łączy dwa źródła: treningi i 
 
 Wyszukiwarka zna też gminy (nazwy z PRG). Wybór gminy otwiera jej powiat, bo RCB podaje powiaty.
 
+Wybrane miejsce jest w adresie strony, np. `/powiat-prudnicki` albo `/syreny/zakopane`, więc serwer dostaje je przy otwarciu takiego linku. Powtarzające się nazwy mają dopisek: powiat dostaje województwo (`/powiat-brzeski-malopolskie`), a gmina powiat (`/tarnow-powiat-tarnowski`). Starsze linki z `?powiat=` nadal działają.
+
 ## Błędy źródła
 
 Odpowiedź odrzucamy w całości, gdy przyjdzie z kodem innym niż 200 (także 206, czyli odpowiedź częściowa), nie przyjdzie w ciągu 20 sekund, zawiera uszkodzony JSON, kod spoza formatu TERYT (meteo) albo ostrzeżenie bez numeru, treści lub obszaru (hydro), jest starsza niż ostatnio zapisana wersja lub ma czas publikacji późniejszy niż czas odczytu o więcej niż 15 minut. Tolerancja pokrywa różnicę zegarów między IMGW a Workerem. Wersja opublikowana do 15 minut „w przyszłości” jest pokazywana od odczytu, w którym ją zobaczyliśmy. Odrzucona odpowiedź nie zmienia danych na stronie. Strona pokazuje czas ostatniego poprawnego odczytu, a po 90 minutach bez poprawnego odczytu oznacza dane jako nieaktualne. Poprawna pusta lista oznacza brak ostrzeżeń IMGW. To samo znaczy komunikat „Brak ostrzeżeń meteorologicznych” (lub hydrologicznych), który IMGW odsyła zamiast pustej listy. Każdy inny komunikat w miejscu listy odrzucamy. Brak odczytu to inna sytuacja.
@@ -87,7 +89,7 @@ Osobny plik `/data/history.json` zawiera alerty z ostatnich 14 dni w ich ostatni
 - Wybrane ostrzeżenie, które w danej chwili jeszcze nie obowiązywało, jest na mapie z dopiskiem „Zapowiedź”.
 - Zapis zaczął się 21 grudnia 2026. Wcześniejsze dni są oznaczone jako brak zapisu. Historia nie podaje przerw w działaniu źródeł.
 
-Zakładka „Teraz” nie pokazuje ostrzeżeń, których termin minął. Zostają w „Historii”. Odwołane ostrzeżenia są w obu miejscach, a zakończone treningi na osobnej, zwiniętej liście.
+Zakładka „Teraz” nie pokazuje ostrzeżeń, których termin minął. Zostają w „Historii”. Tak samo jest z zakończonymi treningami syren. Odwołane ostrzeżenia są w obu miejscach.
 
 ## Wycofanie błędnej wersji
 

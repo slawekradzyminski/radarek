@@ -22,7 +22,8 @@ import { announcedStart, dayKey, endOfDay, historyEvents, snapshotAt, type Histo
 import { panelModel, tooltipLines } from '../model/panel';
 import type { AreaInfo, DemoData, Source } from '../types';
 import { DEMO, LIVE, PHONE_QUERY } from './config';
-import { readUrl, shareUrl, writeUrl } from './url';
+import { countyPlaces, pageTitle, placePath, type Place } from '../model/slugs';
+import { readTime, shareUrl, writeUrl } from './url';
 
 export interface Geo {
   counties: GeoJSON.FeatureCollection<GeoJSON.Geometry, AreaInfo>;
@@ -32,7 +33,7 @@ export interface Geo {
 /** Categories offered by the sources in the file. */
 const availableOf = (d: DemoData) => new Set(d.sources.map((s) => s.category));
 
-export function App({ initial, geo }: { initial: DemoData; geo: Geo }) {
+export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; place: Place | null }) {
   const { data, now } = useLiveData(initial);
   const phone = useMediaQuery(PHONE_QUERY);
   const mapRef = useRef<MapHandle>(null);
@@ -46,11 +47,13 @@ export function App({ initial, geo }: { initial: DemoData; geo: Geo }) {
   const [selected, setSelected] = useState<string | null>(() => {
     const hasArea = (c: string) => areaByCode.has(c);
     // A link to a county wins over the remembered one; the demo has its own story.
-    return readUrl(initial.clock, initial.default_time, hasArea).selected ?? (LIVE ? readHome(hasArea) : null);
+    return place?.code ?? (LIVE ? readHome(hasArea) : null);
   });
+  // The commune the person named; the alerts are those of its county.
+  const [commune, setCommune] = useState<{ label: string; slug: string } | null>(place?.within ? place : null);
   const [home, saveHome] = useHomeCounty((c) => areaByCode.has(c));
   const [pickedTime, setPickedTime] = useState<string | null>(() => {
-    const t = readUrl(initial.clock, initial.default_time, () => false).time;
+    const t = readTime(initial.clock, initial.default_time);
     return t === initial.default_time ? null : t;
   });
   const [pickedCategories, setPickedCategories] = useState<Set<string> | null>(null);
@@ -110,10 +113,13 @@ export function App({ initial, geo }: { initial: DemoData; geo: Geo }) {
   const stations = useMemo(() => stationPins(shown, data.sources, categories), [shown, data, categories]);
   const model = useMemo(() => panelModel(snap, data.sources, selected, categories), [snap, data, selected, categories]);
 
-  useEffect(() => writeUrl(selected, time, data.default_time), [selected, time, data.default_time]);
+  const slugs = useMemo(() => new Map(countyPlaces(areas).map((p) => [p.code, p.slug])), [areas]);
+  const slug = commune?.slug ?? (selected ? slugs.get(selected)! : null);
+  useEffect(() => writeUrl({ code: selected, slug }, time, data.default_time), [selected, slug, time, data.default_time]);
   useEffect(() => {
-    if (DEMO) document.title = 'Radarek · demo mapy ostrzeżeń';
-  }, []);
+    const county = selected ? areaByCode.get(selected)!.label : null;
+    document.title = DEMO ? 'Radarek · demo mapy ostrzeżeń' : pageTitle(false, commune ? `${commune.label}, ${county}` : county);
+  }, [selected, commune, areaByCode]);
   // A phone/desktop switch starts with the sheet closed.
   useEffect(() => setSheetOpen(false), [phone]);
 
@@ -128,8 +134,9 @@ export function App({ initial, geo }: { initial: DemoData; geo: Geo }) {
     return () => ro.disconnect();
   }, []);
 
-  const select = (code: string | null, fly: boolean) => {
+  const select = (code: string | null, fly: boolean, named: { label: string; slug: string } | null = null) => {
     setSelected(code);
+    setCommune(named);
     if (code) {
       if (fly) mapRef.current?.focusArea(code);
       if (phone) setSheetOpen(true);
@@ -160,7 +167,7 @@ export function App({ initial, geo }: { initial: DemoData; geo: Geo }) {
   };
 
   const copyLink = async () => {
-    const url = shareUrl(selected, time);
+    const url = shareUrl({ code: selected, slug }, time);
     try {
       await navigator.clipboard.writeText(url);
       showToast('Skopiowano link do powiatu');
@@ -195,17 +202,17 @@ export function App({ initial, geo }: { initial: DemoData; geo: Geo }) {
         </div>
         <Search
           areas={places}
-          selectedLabel={selected ? (areaByCode.get(selected)?.label ?? '') : ''}
+          selectedLabel={commune ? commune.label : selected ? (areaByCode.get(selected)?.label ?? '') : ''}
           counts={(code) => cov.get(code)?.count ?? 0}
           phone={phone}
-          onChoose={(code) => select(code, true)}
+          onChoose={(a) => select(a.teryt, true, a.slug ? { label: a.label, slug: a.slug } : null)}
           onFocus={() => {
             loadPlaces();
             if (phone) setSheetOpen(false);
           }}
         />
         {LIVE && (
-          <a className="topbar__link" href={selected ? `/syreny?powiat=${selected}` : '/syreny'}>
+          <a className="topbar__link" href={placePath(true, slug)}>
             {phone ? 'Syreny' : 'Dlaczego wyją syreny?'}
           </a>
         )}
