@@ -4,7 +4,7 @@
 
 Radarek to niezależny projekt open source. Chcemy, by po wybraniu miejsca na mapie każdy mógł szybko sprawdzić, jakie alerty obowiązują w okolicy, jakiego obszaru dotyczą i do kiedy są ważne.
 
-**Mapa działa na [radarek.pl](https://radarek.pl) z ostrzeżeniami meteorologicznymi i hydrologicznymi IMGW-PIB.** Ostrzeżenia hydrologiczne są wydawane dla zlewni rzek, więc na mapie zaznaczamy całe województwo z ich liczbą, a szczegóły pokazujemy na liście. Mapa zaznacza też stacje GIOŚ, które zmierzyły przekroczenie poziomu informowania lub alarmowego zanieczyszczeń powietrza. Pokazuje też alerty RCB, w tym o zagrożeniu z powietrza, w powiatach wymienionych w komunikacie. Radarek nie zastępuje oficjalnych komunikatów, które publikują m.in. [Rządowe Centrum Bezpieczeństwa](https://www.gov.pl/web/rcb) i [IMGW-PIB](https://meteo.imgw.pl/).
+**Mapa działa na [radarek.pl](https://radarek.pl) z ostrzeżeniami meteorologicznymi i hydrologicznymi IMGW-PIB.** Ostrzeżenia hydrologiczne są wydawane dla zlewni rzek, więc na mapie zaznaczamy obszary IMGW-PIB, a obok nich rzeki i wodowskazy powyżej stanu ostrzegawczego. Mapa zaznacza też stacje GIOŚ, które zmierzyły przekroczenie poziomu informowania lub alarmowego zanieczyszczeń powietrza. Pokazuje też alerty RCB, w tym o zagrożeniu z powietrza, w powiatach wymienionych w komunikacie. Radarek nie zastępuje oficjalnych komunikatów, które publikują m.in. [Rządowe Centrum Bezpieczeństwa](https://www.gov.pl/web/rcb) i [IMGW-PIB](https://meteo.imgw.pl/).
 
 Strona [radarek.pl/syreny](https://radarek.pl/syreny) odpowiada na pytanie „Dlaczego wyją syreny?”: pokazuje zapowiedziane treningi, alerty o zagrożeniu z powietrza i komunikaty wojewodów z Regionalnego Systemu Ostrzegania. Radarek czyta komunikaty i nie wie, czy syrena właśnie wyje.
 
@@ -102,13 +102,17 @@ Testy Rust sprawdzają przebieg zegara, historię widoczną z obszaru B, ponowny
 
 Uproszczone granice PRG (GUGiK) leżą w `web/public/geo/`. Pochodzenie, datę i sposób przetworzenia opisuje [`ZRODLO.md`](web/public/geo/ZRODLO.md). Odświeżenie: `scripts/prg/fetch.sh` (pobiera ok. 60 MB z usługi WFS).
 
+### Rzeki i obszary ostrzeżeń hydrologicznych
+
+`rzeki.json` (BDOO, GUGiK) i `obszary-hydro.json` (IMGW-PIB) leżą obok granic i są opisane w tym samym pliku. Odświeżenie: `npm --prefix web run rzeki` (pobiera ok. 130 MB) i `npm --prefix web run obszary-hydro`.
+
 ## Ostrzeżenia IMGW meteo i hydro
 
 https://radarek.pl pokazuje [ostrzeżenia meteorologiczne](https://danepubliczne.imgw.pl/api/data/warningsmeteo) i [hydrologiczne](https://danepubliczne.imgw.pl/api/data/warningshydro) IMGW-PIB. Źródłem pochodzenia danych jest Instytut Meteorologii i Gospodarki Wodnej – Państwowy Instytut Badawczy. Dane Instytutu Meteorologii i Gospodarki Wodnej – Państwowego Instytutu Badawczego zostały przetworzone. Sposób przetwarzania opisuje [`docs/przetwarzanie-danych.md`](docs/przetwarzanie-danych.md).
 
 ### Wdrożenie
 
-Strona to Worker Cloudflare: pliki statyczne z buildu Vite oraz kod z [`web/worker/index.ts`](web/worker/index.ts). Co 10 minut cron czyta listy IMGW, a dwa razy na godzinę także listę GIOŚ. Adapter w Rust, skompilowany do WebAssembly ([`wasm/`](wasm/)), przetwarza odpowiedź, a Worker zapisuje stan i plik dla strony w KV. Strona czyta ten plik pod `/data/imgw.json`, a 14-dniową historię pod `/data/history.json`. Komunikaty wojewodów o syrenach są osobno pod `/data/syreny.json`. Konfiguracja: [`web/cloudflare.config.ts`](web/cloudflare.config.ts). Adresy: radarek.pl, www.radarek.pl i https://radarek-demo.slawomir-radzyminski.workers.dev. Strefa radarek.pl jest w Cloudflare (serwery nazw `adele.ns.cloudflare.com` i `damian.ns.cloudflare.com`). Poczta zostaje w OVH: rekordy MX i SPF są przepisane do strefy ręcznie.
+Strona to Worker Cloudflare: pliki statyczne z buildu Vite oraz kod z [`web/worker/index.ts`](web/worker/index.ts). Co 10 minut cron czyta listy IMGW, a dwa razy na godzinę także listę GIOŚ. Adapter w Rust, skompilowany do WebAssembly ([`wasm/`](wasm/)), przetwarza odpowiedź, a Worker zapisuje stan i plik dla strony w KV. Strona czyta ten plik pod `/data/imgw.json`, a 14-dniową historię pod `/data/history.json`. Komunikaty wojewodów o syrenach są osobno pod `/data/syreny.json`, a stany wody pod `/data/wodowskazy.json`. Konfiguracja: [`web/cloudflare.config.ts`](web/cloudflare.config.ts). Adresy: radarek.pl, www.radarek.pl i https://radarek-demo.slawomir-radzyminski.workers.dev. Strefa radarek.pl jest w Cloudflare (serwery nazw `adele.ns.cloudflare.com` i `damian.ns.cloudflare.com`). Poczta zostaje w OVH: rekordy MX i SPF są przepisane do strefy ręcznie.
 
 Wdrożenie wymaga `cf auth login` oraz rustup z celem `wasm32-unknown-unknown`:
 
@@ -167,7 +171,7 @@ Program `read-sources` robi to samo z linii poleceń. Zapisuje stan w `data/imgw
 cargo run -q -p radarek-importer --bin read-sources -- --state data/imgw/state.json --boundaries web/public/geo/powiaty.geojson --out data/imgw/view.json --fetch imgw-meteo --fetch imgw-hydro --fetch gios-air
 ```
 
-Serwer deweloperski (`npm --prefix web run dev`) podaje ten plik pod `/data/imgw.json`, więc http://127.0.0.1:5173 pokazuje lokalny odczyt. Zamiast `--fetch` można podać zapisaną odpowiedź (`--file imgw-meteo=examples/imgw/02-aktualizacja.json`) albo nieudane sprawdzenie (`--fail "imgw-hydro=http: HTTP 500"`), a `--at` ustala czas sprawdzenia. GIOŚ pozwala na dwa odczyty na godzinę. RCB to lista i artykuły, więc najpierw zapisz je przez `node web/scripts/rcb-read.mjs data/imgw/rcb.json`, a potem podaj `--file rcb-alert=data/imgw/rcb.json`.
+Serwer deweloperski (`npm --prefix web run dev`) podaje ten plik pod `/data/imgw.json`, więc http://127.0.0.1:5173 pokazuje lokalny odczyt. Zamiast `--fetch` można podać zapisaną odpowiedź (`--file imgw-meteo=examples/imgw/02-aktualizacja.json`) albo nieudane sprawdzenie (`--fail "imgw-hydro=http: HTTP 500"`), a `--at` ustala czas sprawdzenia. GIOŚ pozwala na dwa odczyty na godzinę. RCB to lista i artykuły, więc najpierw zapisz je przez `node web/scripts/rcb-read.mjs data/imgw/rcb.json`, a potem podaj `--file rcb-alert=data/imgw/rcb.json`. Stany wody zapisuje `node web/scripts/gauges-read.mjs data/imgw/wodowskazy.json`.
 
 Nowe źródło to moduł adaptera, wpis w [`importer/src/sources.rs`](importer/src/sources.rs) i w [`web/worker/feed.ts`](web/worker/feed.ts). Test pilnuje, żeby oba spisy były zgodne.
 
@@ -177,7 +181,7 @@ Zasady adaptera:
 - **Wersje.** IMGW nie numeruje wersji. Nowa wersja powstaje tylko wtedy, gdy zmieni się treść, stopień, termin lub zbiór kodów TERYT danego `id`. Ta sama odpowiedź pobrana ponownie nic nie dodaje, także wtedy, gdy IMGW poda te same kody w innej kolejności.
 - **Obszary.** Kody TERYT są sprawdzane z granicami PRG. Kod spoza PRG jest raportowany jako nieprzypisany, nigdy zgadywany.
 - **Odrzucanie odpowiedzi.** Odpowiedź jest odrzucana w całości i zapisywana jako nieudane sprawdzenie, gdy: zwróci HTTP 500, minie limit czasu (20 s), JSON jest uszkodzony, kod nie jest czterocyfrowym TERYT, odpowiedź jest starsza niż znana wersja albo czas publikacji wypada po czasie sprawdzenia. Strona pokazuje wtedy ostatni poprawny zestaw, a po 90 minutach bez udanego odczytu oznacza go jako nieaktualny.
-- **Hydro.** Adapter [`importer/src/imgw_hydro.rs`](importer/src/imgw_hydro.rs) korzysta z tych samych reguł wersji, znikania i odrzucania co meteo, ale każde źródło ma własne sprawdzenia i status. Ostrzeżenie rozpoznaje po numerze i biurze prognoz, bo feed nie ma `id`. Obszarem jest województwo z opisem zlewni. Data `9999-12-31` oznacza „do odwołania”.
+- **Hydro.** Adapter [`importer/src/imgw_hydro.rs`](importer/src/imgw_hydro.rs) korzysta z tych samych reguł wersji, znikania i odrzucania co meteo, ale każde źródło ma własne sprawdzenia i status. Ostrzeżenie rozpoznaje po numerze i biurze prognoz, bo feed nie ma `id`. Obszarem jest województwo z opisem zlewni, a kody zlewni trafiają na stronę w polu `parts`. Data `9999-12-31` oznacza „do odwołania”.
 - **Znikające ostrzeżenia.** Ostrzeżenie, które znika z listy przed końcem terminu, dostaje stan „zniknęło z listy wydawcy”. To nie jest ani odwołanie, ani upływ terminu. Ostrzeżenie, które znika po terminie, po prostu wygasa. Poprawna pusta lista to inny przypadek niż brak danych.
 
 Testy na fikcyjnych odpowiedziach w kształcie API są w [`importer/tests/imgw.rs`](importer/tests/imgw.rs) i [`importer/tests/imgw_hydro.rs`](importer/tests/imgw_hydro.rs), a same odpowiedzi w [`examples/imgw/`](examples/imgw/) i [`examples/imgw-hydro/`](examples/imgw-hydro/).

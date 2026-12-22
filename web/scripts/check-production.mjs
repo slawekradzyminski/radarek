@@ -28,5 +28,13 @@ else {
   console.log(`rso: last success ${silent} min ago${last_error ? `, last error ${last_error}` : ''}`);
   if (silent > 60 || last_error?.startsWith('invalid_response')) problems.push(`rso: last success ${silent} min ago, ${last_error ?? 'no error'}`);
 }
+const levels = await fetch(new URL('/data/wodowskazy.json', url), { signal: AbortSignal.timeout(20_000) });
+if (!levels.ok) problems.push(`gauges: HTTP ${levels.status}`);
+else {
+  const { last_success, last_error, stations } = await levels.json();
+  const silent = minutes(last_success);
+  console.log(`gauges: ${stations.length} stations, last success ${silent} min ago${last_error ? `, last error ${last_error}` : ''}`);
+  if (silent > 90 || last_error?.startsWith('invalid_response')) problems.push(`gauges: last success ${silent} min ago, ${last_error ?? 'no error'}`);
+}
 for (const p of problems) console.error(`::error::${p}`);
 process.exitCode = problems.length ? 1 : 0;

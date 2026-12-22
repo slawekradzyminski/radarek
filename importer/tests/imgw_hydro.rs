@@ -54,6 +54,7 @@ fn voivodeships_with_basin_notes_never_counties() {
     codes.sort();
     assert_eq!(codes, ["10", "16"]);
     assert_eq!(drought.area_notes["10"], "łódzkie, zlewnia rzeki A (fikcyjna)");
+    assert_eq!(drought.parts, ["Z_TEST_LD_1", "Z_TEST_LD_2", "Z_TEST_OP_1"], "the page draws the areas by these codes");
     assert_eq!(d.areas["10"].label, "województwo łódzkie");
     assert_eq!(d.areas["10"].kind, "voivodeship");
     // Nothing is placed on a county: a basin may cross several.

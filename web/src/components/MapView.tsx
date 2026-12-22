@@ -1,7 +1,9 @@
 import L from 'leaflet';
 import { useEffect, useImperativeHandle, useRef, type Ref } from 'react';
-import { BASE_FILL, BASE_STROKE, COLORS, PLANNED, REGION_STROKE, REGIONAL_FILL, THREAT } from '../app/config';
+import { BASE_FILL, BASE_STROKE, COLORS, HYDRO_SHAPES, PLANNED, REGION_STROKE, REGIONAL_FILL, RIVER, THREAT } from '../app/config';
 import type { CoverageInfo, Planned, StationPin } from '../model/alerts';
+import { gaugeState, type Gauge } from '../model/gauges';
+import type { HydroGeo, HydroShape } from '../model/hydro';
 import type { AreaInfo } from '../types';
 import { MapSources } from './MapSources';
 
@@ -11,6 +13,11 @@ export interface MapHandle {
   fitPoland(): void;
   focusArea(code: string, animate?: boolean): void;
 }
+
+export type Rivers = GeoJSON.FeatureCollection<GeoJSON.Geometry, { name: string; main: boolean }>;
+
+/** From this zoom the shorter rivers are drawn too. */
+const CLOSE = 7.5;
 
 interface Props {
   ref?: Ref<MapHandle>;
@@ -23,6 +30,14 @@ interface Props {
   regional: Map<string, { count: number; stale: boolean }>;
   /** GIOŚ stations with a current notice. */
   stations: StationPin[];
+  /** Areas of hydro warnings to draw, by code, and their shapes. */
+  shapes: Map<string, HydroShape>;
+  hydroGeo: HydroGeo | null;
+  rivers: Rivers | null;
+  /** The river list is open: draw also the shorter rivers. */
+  allRivers: boolean;
+  /** River gauges over a threshold. */
+  gauges: Gauge[];
   selected: string | null;
   phone: boolean;
   /** Tooltip lines for a county; called when the tooltip opens. */
@@ -43,12 +58,13 @@ function fillFor(info: CoverageInfo): string {
  * The county map. Leaflet owns its DOM; React passes in what to show and the
  * effects below apply it. Layers are built once per boundary file.
  */
-export function MapView({ ref, counties, voivodeships, coverage, planned, regional, stations, selected, phone, tooltip, onSelect }: Props) {
+export function MapView({ ref, counties, voivodeships, coverage, planned, regional, stations, shapes, hydroGeo, rivers, allRivers, gauges, selected, phone, tooltip, onSelect }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const layers = useRef(new Map<string, L.Path>());
   const regions = useRef(new Map<string, L.Polygon>());
   const pins = useRef<L.LayerGroup | null>(null);
+  const gaugePins = useRef<L.LayerGroup | null>(null);
   // The hover outline is its own layer. Raising the hovered path instead would
   // move it in the DOM under the pointer, and the browser may then drop the click.
   const outline = useRef<L.Polygon | null>(null);
@@ -113,6 +129,12 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
       dragging: !latest.current.phone,
     });
     map.current = m;
+    // Above the counties, below the pins; a click goes through to the county.
+    for (const [name, z] of [['hydro', 405], ['rivers', 410]] as const) {
+      const pane = m.createPane(name);
+      pane.style.zIndex = String(z);
+      pane.style.pointerEvents = 'none';
+    }
     L.control.zoom({ position: 'topright', zoomInTitle: 'Przybliż', zoomOutTitle: 'Oddal' }).addTo(m);
 
     layers.current.clear();
@@ -160,10 +182,11 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
       if (m.getZoom() >= 8) labels.addTo(m);
       else labels.remove();
       // Far out a station is a dot; closer, it names the pollutant.
-      m.getContainer().classList.toggle('map--far', m.getZoom() < 7.5);
+      m.getContainer().classList.toggle('map--far', m.getZoom() < CLOSE);
     };
     m.on('zoomend', toggleLabels);
     pins.current = L.layerGroup().addTo(m);
+    gaugePins.current = L.layerGroup().addTo(m);
     fitPoland();
     toggleLabels();
     // Leaflet's tooltip listens for focus, which makes every county a tab stop:
@@ -257,6 +280,50 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
     }
     // styleArea reads the latest props through `latest`.
   }, [coverage, planned, regional, stations, selected, counties, voivodeships]);
+
+  // Areas of hydro warnings: only those in force are in the DOM.
+  useEffect(() => {
+    if (!map.current || !hydroGeo || !shapes.size) return;
+    const layer = L.geoJSON(hydroGeo, {
+      pane: 'hydro',
+      interactive: false,
+      filter: (f) => shapes.has(f.properties.code),
+      style: (f) => {
+        const { kind, stale } = shapes.get(f!.properties.code)!;
+        const { fill, stroke } = HYDRO_SHAPES[kind];
+        return { className: `hydro-area hydro-area--${kind}`, fillColor: fill, fillOpacity: stale ? 0.25 : 0.6, color: stroke, weight: 1.2, dashArray: stale ? '4 3' : undefined };
+      },
+    }).addTo(map.current);
+    return () => void layer.remove();
+  }, [shapes, hydroGeo, counties, voivodeships]);
+
+  // Rivers for orientation, the shorter ones up close or with the river list.
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !rivers) return;
+    const part = (main: boolean) =>
+      L.geoJSON(rivers, { pane: 'rivers', interactive: false, filter: (f) => f.properties.main === main, style: () => ({ className: 'river', color: RIVER, weight: main ? 1.6 : 0.9, fill: false }) });
+    const [long, short] = [part(true).addTo(m), part(false)];
+    const follow = () => void (allRivers || m.getZoom() >= CLOSE ? short.addTo(m) : short.remove());
+    follow();
+    m.on('zoomend', follow);
+    return () => {
+      m.off('zoomend', follow);
+      long.remove();
+      short.remove();
+    };
+  }, [rivers, allRivers, counties, voivodeships]);
+
+  useEffect(() => {
+    const group = gaugePins.current;
+    if (!group) return;
+    group.clearLayers();
+    for (const g of gauges) {
+      const alarm = gaugeState(g) === 'alarm';
+      const icon = L.divIcon({ className: '', html: `<span class="gauge-pin${alarm ? ' gauge-pin--alarm' : ''}" data-gauge="${esc(g.id)}" aria-hidden="true"><span>${esc(g.name)} ${g.level} cm</span></span>`, iconSize: [0, 0] });
+      L.marker([g.lat, g.lon], { icon, interactive: false, keyboard: false, zIndexOffset: alarm ? -400 : -500 }).addTo(group);
+    }
+  }, [gauges, counties, voivodeships]);
 
   // The phone layout changes the paddings: frame Poland again.
   const firstPhone = useRef(true);

@@ -13,6 +13,7 @@ import {
   stateLabel,
   validityText,
 } from '../model/wording';
+import { isDrought } from '../model/hydro';
 import { TextDiff as TextDiffSlot } from './TextDiff';
 import type { Alert, Snapshot, Source } from '../types';
 
@@ -142,7 +143,7 @@ export function AlertCard({ card, ctx, heading }: Props) {
 
   return (
     <article
-      className={`card card--${src.category}${card.exercise ? ' card--exercise' : ''}${urgent ? ' card--urgent' : ''}${card.coversNow ? '' : ' is-inactive'}`}
+      className={`card card--${src.category}${card.regional && isDrought(a) ? ' card--drought' : ''}${card.exercise ? ' card--exercise' : ''}${urgent ? ' card--urgent' : ''}${card.coversNow ? '' : ' is-inactive'}`}
       aria-label={heading ? `${title}: ${heading}` : title}
     >
       <details open={urgent || (ownCounty && card.coversNow)}>

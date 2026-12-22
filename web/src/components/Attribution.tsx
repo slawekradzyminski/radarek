@@ -16,7 +16,7 @@ export function Attribution({ sources }: { sources: Source[] }) {
         <p className="coverage" id="coverage">
           <strong>Zakres:</strong> ostrzeżenia meteorologiczne IMGW-PIB dla powiatów i miast na prawach powiatu
           {hydro
-            ? ' oraz ostrzeżenia hydrologiczne IMGW-PIB dla województw i zlewni rzek (na mapie zaznaczone całe województwo, bez wskazania powiatów).'
+            ? ' oraz ostrzeżenia hydrologiczne IMGW-PIB dla województw i zlewni rzek, na mapie w granicach obszarów IMGW-PIB, oraz stany wody na wodowskazach.'
             : '. Ostrzeżenia hydrologiczne nie są jeszcze podłączone.'}
           {rcb
             ? ' Alerty RCB, w tym o zagrożeniu z powietrza, z ostatnich trzech dni.'
@@ -61,8 +61,14 @@ export function Attribution({ sources }: { sources: Source[] }) {
           {hydro && (
             <li>
               Ostrzeżenia hydrologiczne IMGW podaje dla województw i zlewni rzek. Nazwę województwa łączymy z jednym z 16 województw PRG, a inną nazwę
-              zostawiamy bez przypisania. Na mapie zaznaczamy całe województwo z liczbą ostrzeżeń. Nie przypisujemy ich do powiatów. Termin „9999-12-31” pokazujemy jako „Do
+              zostawiamy bez przypisania. Kody zlewni i odcinków rzek łączymy z obszarami z mapy hydro.imgw.pl, w uproszczonych granicach, i na tej podstawie
+              mówimy, czy ostrzeżenie sięga powiatu. Gdy kodu nie znamy, zaznaczamy całe województwo. Termin „9999-12-31” pokazujemy jako „Do
               odwołania”.
+            </li>
+          )}
+          {hydro && (
+            <li>
+              Stany wody pobieramy co 10 minut z danepubliczne.imgw.pl i porównujemy ze stanem ostrzegawczym i alarmowym danego wodowskazu. To pomiar, więc nie liczymy go jako ostrzeżenia.
             </li>
           )}
           {air && (

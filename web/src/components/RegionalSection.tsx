@@ -1,6 +1,7 @@
 import type { AreaCard } from '../model/alerts';
 import { basinOf, inVoivodeships, timeText } from '../model/brief';
 import { plural } from '../model/format';
+import { isDrought } from '../model/hydro';
 import { stateLabel } from '../model/wording';
 import { AlertCard, type CardContext } from './AlertCard';
 
@@ -31,7 +32,7 @@ function GroupCard({ group, ctx }: { group: Group; ctx: CardContext }) {
   const name = (c: AreaCard) => basinOf(c.alert, ctx.nameOf) ?? c.alert.event;
   const sorted = [...cards].sort((x, y) => name(x).localeCompare(name(y), 'pl'));
   return (
-    <div className="card card--hydro" role="group" aria-label={title}>
+    <div className={`card card--hydro${isDrought(first) ? ' card--drought' : ''}`} role="group" aria-label={title}>
       <details>
         <summary className="card__head">
           <span className="card__swatch" />
@@ -54,21 +55,53 @@ function GroupCard({ group, ctx }: { group: Group; ctx: CardContext }) {
   );
 }
 
+const Groups = ({ cards, ctx }: { cards: AreaCard[]; ctx: CardContext }) =>
+  groups(cards).map((g) => (g.cards.length > 1 ? <GroupCard key={g.key} group={g} ctx={ctx} /> : <AlertCard key={g.cards[0].alert.key} card={g.cards[0]} ctx={ctx} />));
+
+interface Props {
+  cards: AreaCard[];
+  county: boolean;
+  current: boolean;
+  ctx: CardContext;
+  /** Whether a warning concerns the selected county; null: its areas are not known. */
+  reach: (card: AreaCard) => boolean | null;
+  /** The shapes are still being read: say nothing about counties yet. */
+  loading: boolean;
+}
+
 /** Warnings issued per voivodeship and river basin (IMGW hydro), those of one name folded into a group. */
-export function RegionalSection({ cards, county, current, ctx }: { cards: AreaCard[]; county: boolean; current: boolean; ctx: CardContext }) {
+export function RegionalSection({ cards, county, current, ctx, reach, loading }: Props) {
   if (!cards.length) {
     return <p className="fold__empty">{current ? `IMGW nie ogłasza teraz ostrzeżeń hydrologicznych${county ? ' w tym województwie' : ''}.` : 'Nie mamy aktualnego odczytu ostrzeżeń hydrologicznych.'}</p>;
   }
+  const known = cards.map((c) => [c, reach(c)] as const);
+  const elsewhere = county ? known.filter(([, r]) => r === false).map(([c]) => c) : [];
+  const unplaced = known.some(([, r]) => r === null) && !loading;
+  const placed = known.some(([, r]) => r !== null);
+  const here = cards.filter((c) => !elsewhere.includes(c));
   return (
     <section id="regional" aria-label="Ostrzeżenia hydrologiczne dla województw">
-      {groups(cards).map((g) =>
-        g.cards.length > 1 ? <GroupCard key={g.key} group={g} ctx={ctx} /> : <AlertCard key={g.cards[0].alert.key} card={g.cards[0]} ctx={ctx} />,
+      {here.length > 0 ? <Groups cards={here} ctx={ctx} /> : <p className="fold__empty">Żadne z ostrzeżeń hydrologicznych w województwie nie obejmuje tego powiatu.</p>}
+      {elsewhere.length > 0 && (
+        <details className="card__more regional__elsewhere">
+          <summary>W województwie, poza tym powiatem · {elsewhere.length}</summary>
+          <Groups cards={elsewhere} ctx={ctx} />
+        </details>
       )}
-      <details className="regional__note">
-        <summary>Dotyczy zlewni rzek, nie powiatów</summary>
-        IMGW-PIB wydaje te ostrzeżenia dla zlewni. Radarek nie ma jeszcze ich granic, więc nie wie, czy ostrzeżenie obejmuje{' '}
-        {county ? 'ten powiat' : 'dany powiat'}. Sprawdź opis zlewni. Na mapie zaznaczone jest całe województwo.
-      </details>
+      {placed && (
+        <details className="regional__note">
+          <summary>Dotyczy rzek i zlewni, nie całych powiatów</summary>
+          IMGW-PIB wydaje te ostrzeżenia dla odcinków rzek i zlewni. Obszary i ich powiaty bierzemy z mapy IMGW-PIB, a granice upraszczamy, więc przy ich krawędzi mapa jest przybliżona. Ostrzeżenie może obejmować tylko
+          część powiatu.
+        </details>
+      )}
+      {unplaced && (
+        <details className="regional__note">
+          <summary>{placed ? 'Nie każdy obszar znamy' : 'Dotyczy zlewni rzek, nie powiatów'}</summary>
+          IMGW-PIB wydaje te ostrzeżenia dla zlewni. {placed ? 'Dla części z nich' : 'Dla tych ostrzeżeń'} Radarek nie ma granic, więc nie wie, czy ostrzeżenie obejmuje{' '}
+          {county ? 'ten powiat' : 'dany powiat'}. Sprawdź opis zlewni. Na mapie zaznaczone jest wtedy całe województwo.
+        </details>
+      )}
     </section>
   );
 }

@@ -20,6 +20,12 @@ const localImgw = (): Plugin => ({
       if (req.url === '/schronienie') req.url = '/schronienie.html';
       next();
     });
+    server.middlewares.use('/data/wodowskazy.json', async (_req, res) => {
+      const body = await readFile(new URL('../data/imgw/wodowskazy.json', import.meta.url)).catch(() => null);
+      res.statusCode = body ? 200 : 503;
+      res.setHeader('content-type', 'application/json');
+      res.end(body ?? JSON.stringify({ error: 'Brak data/imgw/wodowskazy.json: uruchom node web/scripts/gauges-read.mjs data/imgw/wodowskazy.json' }));
+    });
     server.middlewares.use('/data/imgw.json', async (_req, res) => {
       try {
         const body = await readFile(new URL('../data/imgw/view.json', import.meta.url));

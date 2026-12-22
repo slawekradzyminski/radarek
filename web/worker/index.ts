@@ -10,6 +10,7 @@
 import wasm from './radarek_wasm.wasm?module';
 import { aliasOf } from '../src/model/aliases.ts';
 import { readFeed } from './feed';
+import { GAUGES_KEY, refreshGauges } from './gauges';
 import { HISTORY_KEY } from './history';
 import { placePage } from './places';
 import { readRcb } from './rcb';
@@ -83,6 +84,13 @@ export default {
         headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=60' },
       });
     }
+    if (url.pathname === '/data/wodowskazy.json') {
+      const gauges = await env.RADAREK.get(GAUGES_KEY);
+      if (!gauges) return Response.json({ error: 'no_data_yet: the water levels have not been read yet' }, { status: 503, headers: { 'cache-control': 'no-store' } });
+      return new Response(gauges, {
+        headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=60' },
+      });
+    }
     const alias = aliasOf(url.pathname);
     // Not permanent: browsers would remember it after the page moves.
     if (alias) return new Response(null, { status: 302, headers: { location: alias + url.search, 'cache-control': 'no-store' } });
@@ -93,5 +101,6 @@ export default {
     ctx.waitUntil(cycle(env));
     // Apart from the adapter's sources: its failure or a rollback does not touch the other.
     ctx.waitUntil(refreshSirens(env.RADAREK, new Date()));
+    ctx.waitUntil(refreshGauges(env.RADAREK, new Date()));
   },
 } satisfies ExportedHandler<Env>;

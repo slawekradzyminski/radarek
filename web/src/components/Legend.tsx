@@ -1,5 +1,7 @@
-import { COLORS, PLANNED, REGIONAL_FILL, THREAT } from '../app/config';
+import { COLORS, HYDRO_SHAPES, PLANNED, REGIONAL_FILL, THREAT } from '../app/config';
 import type { CoverageInfo, Planned, StationPin } from '../model/alerts';
+import { gaugeState, type Gauge } from '../model/gauges';
+import type { HydroShape } from '../model/hydro';
 import type { Snapshot, Source } from '../types';
 
 interface Props {
@@ -9,6 +11,8 @@ interface Props {
   planned: Map<string, Planned>;
   regional: Map<string, unknown>;
   stations: StationPin[];
+  shapes: Map<string, HydroShape>;
+  gauges: Gauge[];
 }
 
 const Swatch = ({ fill, stroke, dashed }: { fill: string; stroke: string; dashed?: boolean }) => (
@@ -16,7 +20,7 @@ const Swatch = ({ fill, stroke, dashed }: { fill: string; stroke: string; dashed
 );
 
 /** Only what is on the map now, named after the warning when there is just one. */
-export function Legend({ snap, sourceOf, coverage, planned, regional, stations }: Props) {
+export function Legend({ snap, sourceOf, coverage, planned, regional, stations, shapes, gauges }: Props) {
   const infos = [...coverage.values()];
   const kinds = new Set(planned.values());
   const weather = (state: string) => {
@@ -32,6 +36,10 @@ export function Legend({ snap, sourceOf, coverage, planned, regional, stations }
     kinds.has('meteo') && { text: `Zapowiedź: ${weather('upcoming').toLowerCase()}`, mark: <Swatch {...PLANNED.meteo} /> },
     kinds.has('drill') && { text: 'Trening syren', mark: <Swatch {...PLANNED.drill} /> },
     infos.some((i) => i.staleOnly) && { text: 'Dane nieaktualne', mark: <Swatch fill="repeating-linear-gradient(45deg,var(--edge) 0 3px,var(--soft) 3px 6px)" stroke="var(--ink-3)" dashed /> },
+    [...shapes.values()].some((s) => s.kind === 'high') && { text: 'Rzeki: wezbranie lub wzrost wody', mark: <Swatch {...HYDRO_SHAPES.high} /> },
+    [...shapes.values()].some((s) => s.kind === 'drought') && { text: 'Rzeki: susza hydrologiczna', mark: <Swatch {...HYDRO_SHAPES.drought} /> },
+    gauges.some((g) => gaugeState(g) === 'warning') && { text: 'Wodowskaz: stan ostrzegawczy', mark: <span className="gauge-pin" /> },
+    gauges.some((g) => gaugeState(g) === 'alarm') && { text: 'Wodowskaz: stan alarmowy', mark: <span className="gauge-pin gauge-pin--alarm" /> },
     regional.size > 0 && { text: 'Rzeki: liczba ostrzeżeń w województwie, nie w każdym powiecie', mark: <Swatch fill={REGIONAL_FILL} stroke={COLORS.hydro.stroke} /> },
     stations.some((s) => !s.alarm) && { text: 'Stacja GIOŚ: poziom informowania', mark: <span className="station-pin station-pin--dot" /> },
     stations.some((s) => s.alarm) && { text: 'Stacja GIOŚ: poziom alarmowy', mark: <span className="station-pin station-pin--dot station-pin--alarm" /> },

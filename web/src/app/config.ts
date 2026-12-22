@@ -10,6 +10,9 @@ export const DATA_URL = LIVE ? '/data/imgw.json' : '/data/demo.json';
 
 export const HISTORY_URL = '/data/history.json';
 export const SIRENS_URL = '/data/syreny.json';
+export const GAUGES_URL = '/data/wodowskazy.json';
+export const RIVERS_URL = '/geo/rzeki.json';
+export const HYDRO_AREAS_URL = '/geo/obszary-hydro.json';
 
 export const PROCESSING_DOC = 'https://github.com/slawekradzyminski/radarek/blob/main/docs/przetwarzanie-danych.md';
 
@@ -41,6 +44,12 @@ export const PLANNED: Record<Planned, { fill: string; stroke: string }> = {
 };
 /** Counties of a voivodeship with hydro warnings: fainter than a county's own alert. */
 export const REGIONAL_FILL = 'var(--hydro-region)';
+/** Areas of hydro warnings: high water filled, a drought only tinted. */
+export const HYDRO_SHAPES = {
+  high: { fill: 'var(--hydro-high)', stroke: 'var(--hydro-line)' },
+  drought: { fill: 'var(--hydro-dry)', stroke: 'var(--hydro-dry-line)' },
+};
+export const RIVER = 'var(--river)';
 export const BASE_FILL = 'var(--map-base)';
 export const BASE_STROKE = 'var(--map-line)';
 export const REGION_STROKE = 'var(--map-region)';

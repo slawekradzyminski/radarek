@@ -161,6 +161,10 @@ pub struct Alert {
     /// Issuer's description per area of the current revision, by TERYT code.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub area_notes: BTreeMap<String, String>,
+    /// Issuer's codes of the parts of its areas (IMGW hydro: river basins) in
+    /// the current revision; the page has their shapes.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub measurement: Option<Measurement>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -341,6 +345,7 @@ pub fn snapshot(
             issued_by: current.issued_by.clone(),
             comment: current.comment.clone(),
             area_notes: notes_by_code(resolver, current),
+            parts: current.area_parts.values().flatten().cloned().collect::<BTreeSet<_>>().into_iter().collect(),
             measurement: current.measurement.clone(),
             url: current.url.clone(),
             exercise: current.exercise,

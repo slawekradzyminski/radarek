@@ -35,6 +35,9 @@ export function MapSources() {
               Ostrzeżenia: <A href="https://danepubliczne.imgw.pl/">IMGW-PIB</A> (<A href={PROCESSING_DOC}>dane przetworzone</A>)
             </li>
             <li>
+              Obszary i stany rzek: <A href="https://hydro.imgw.pl/">IMGW-PIB</A> (<A href={PROCESSING_DOC}>dane przetworzone</A>)
+            </li>
+            <li>
               Alerty: <A href="https://www.gov.pl/web/rcb/komunikaty">RCB</A>
             </li>
             <li>
@@ -44,6 +47,9 @@ export function MapSources() {
         )}
         <li>
           Granice: <A href="https://www.geoportal.gov.pl/pl/dane/panstwowy-rejestr-granic-prg/">PRG, GUGiK</A> (uproszczone)
+        </li>
+        <li>
+          Rzeki: <A href="https://www.geoportal.gov.pl/pl/dane/baza-danych-obiektow-ogolnogeograficznych-bdoo/">BDOO, GUGiK</A> (uproszczone)
         </li>
       </ul>
     </details>

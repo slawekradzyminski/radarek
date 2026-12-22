@@ -5,8 +5,10 @@ import { plural } from '../model/format';
 import type { PanelModel } from '../model/panel';
 import { hasProblem, sourceHealthText } from '../model/wording';
 import type { AreaInfo, DemoData, Snapshot } from '../types';
+import type { Gauge } from '../model/gauges';
 import { AlertCard, type CardContext } from './AlertCard';
 import { Attribution } from './Attribution';
+import { GaugeSection } from './GaugeSection';
 import { RegionalSection } from './RegionalSection';
 import { StationSection } from './StationSection';
 
@@ -25,6 +27,13 @@ interface Props {
   onOpen: (kind: Folded, open: boolean) => void;
   onSelect: (code: string) => void;
   sirensUrl: string | null;
+  /** Shapes of hydro areas and water levels, read when the rivers are opened. */
+  rivers: {
+    reach: (card: AreaCard) => boolean | null;
+    loading: boolean;
+    gauges: Gauge[] | null;
+    gaugesFailed: boolean;
+  };
 }
 
 const warnings = (n: number) => `${n} ${plural(n, 'ostrzeżenie', 'ostrzeżenia', 'ostrzeżeń')}`;
@@ -48,7 +57,7 @@ function Fold({ kind, title, note, severe, open, onOpen, children }: { kind: Fol
 }
 
 /** Everything under the answer, by urgency: warnings, exercises, then rivers and air. */
-export function AlertList({ data, snap, model, shown, area, ctx, open, onOpen, onSelect, sirensUrl }: Props) {
+export function AlertList({ data, snap, model, shown, area, ctx, open, onOpen, onSelect, sirensUrl, rivers: layer }: Props) {
   const source = (scope: string) => data.sources.find((s) => scopeOf(s) === scope);
   const isCurrent = (id: string) => snap.sources.find((s) => s.id === id)?.state === 'current';
   const voivodeship = area ? (data.areas[area.teryt.slice(0, 2)]?.label ?? null) : null;
@@ -82,7 +91,8 @@ export function AlertList({ data, snap, model, shown, area, ctx, open, onOpen, o
       open={open.has('hydro')}
       onOpen={onOpen}
     >
-      <RegionalSection cards={model.regional} county={!!area} current={isCurrent(rivers.id)} ctx={ctx} />
+      <RegionalSection cards={model.regional} county={!!area} current={isCurrent(rivers.id)} ctx={ctx} reach={layer.reach} loading={layer.loading} />
+      {LIVE && <GaugeSection gauges={layer.gauges} failed={layer.gaugesFailed} county={!!area} />}
     </Fold>
   );
   const airFold = air && (

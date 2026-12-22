@@ -91,6 +91,8 @@ export interface Alert {
   comment?: string | null;
   /** Issuer's description per area (IMGW hydro: the river basin), by code. */
   area_notes?: Record<string, string>;
+  /** Issuer's codes of the river sections and basins it covers (IMGW hydro), see model/hydro.ts. */
+  parts?: string[];
   measurement?: Measurement;
   /** The issuer's page about this alert, when it has its own (RCB). */
   url?: string;

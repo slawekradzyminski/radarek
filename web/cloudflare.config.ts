@@ -12,7 +12,7 @@ export default defineConfig({
     entrypoint,
     workersDev: true,
     domains: ['radarek.pl', 'www.radarek.pl'],
-    assets: { runWorkerFirst: ['/data/imgw.json', '/data/history.json', '/data/syreny.json'] },
+    assets: { runWorkerFirst: ['/data/imgw.json', '/data/history.json', '/data/syreny.json', '/data/wodowskazy.json'] },
     env: {
       ASSETS: bindings.assets(),
       RADAREK: bindings.kv({ id: '573479bc0f68421f916db889748f7bca' }),

@@ -18,3 +18,25 @@
   [`scripts/prg/gminy.py`](../../../scripts/prg/gminy.py).
 - **Warunki:** dane PRG są udostępniane przez GUGiK bezpłatnie. Uproszczone granice służą do
   orientacji na mapie, nie do celów prawnych ani pomiarowych.
+
+# Obszary ostrzeżeń hydrologicznych — `obszary-hydro.json`
+
+- **Źródło:** Instytut Meteorologii i Gospodarki Wodnej – Państwowy Instytut Badawczy, plik mapy hydro.imgw.pl
+  `https://hydro.imgw.pl/assets/geo/catchments/warningsCatchments.geojson` (wersja z 5 stycznia 2026). Dane zostały przetworzone.
+- **Data pobrania:** 22 grudnia 2026, 559 obszarów. Kod obszaru to `kod_zlewni` z API ostrzeżeń.
+- **Przetworzenie:** [`web/scripts/hydro-areas.mjs`](../../scripts/hydro-areas.mjs). Zostają kod, nazwa i rodzaj obszaru.
+  Kształty są uproszczone do 45% wierzchołków, z dokładnością 0,001°. Powiaty to suma dwóch list: podanej przez IMGW
+  i wynikającej z przecięcia z granicami PRG (od 1% powierzchni powiatu lub obszaru). IMGW podaje same nazwy powiatów,
+  więc przy powtórzonej nazwie wybieramy najbliższy. Nazwy odległej o ponad 25 km nie używamy (5 przypadków, skrypt je wypisuje).
+- **Warunki:** plik nie jest częścią danepubliczne.imgw.pl, a odpowiedź IMGW-PIB z 22 grudnia 2026 dotyczy adresów API z ostrzeżeniami.
+  Warunki dla tego pliku nie są potwierdzone.
+
+# Rzeki — `rzeki.json`
+
+- **Źródło:** Baza Danych Obiektów Ogólnogeograficznych (BDOO), Główny Urząd Geodezji i Kartografii, wydanie 2026,
+  `https://opendata.geoportal.gov.pl/bdoo/2026/Polska_BDOO.zip`, warstwa `OT_SWRS_L`.
+- **Data pobrania:** 22 grudnia 2026.
+- **Przetworzenie:** [`web/scripts/rivers.mjs`](../../scripts/rivers.mjs). Odcinki łączymy po identyfikatorze MPHP. Zostają nazwane rzeki,
+  które mają w bazie co najmniej 50 km (z ramionami bocznymi), uproszczone do około 400 m. BDOO pomija rzeki na granicy państwa,
+  więc odcinki Bugu, Odry i Nysy Łużyckiej uzupełnia linia granicy z PRG. Krótsze rzeki graniczne, np. Olza, mogą mieć przerwy.
+- **Warunki:** GUGiK udostępnia BDOO bezpłatnie i do dowolnego wykorzystania. Linie służą do orientacji na mapie.

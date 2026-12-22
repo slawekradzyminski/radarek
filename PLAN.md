@@ -36,7 +36,7 @@ Na komputerze mapa zajmuje większość ekranu. Obok jest lista alertów widoczn
 | 10. Powiadomienia Web Push | Powiadomienie o nowym alercie w wybranym powiecie. | Do ustalenia przed startem. |
 | 11. AI (odłożone decyzją z 21.12.2026) | Prosty opis zmian i pomoc przy niejednoznacznych obszarach. | Wyniki AI można sprawdzić w oryginale, a niepewne nie trafiają na mapę. |
 | 12. Zgłoszenia mieszkańców | Zgłoszenia o syrenach, wyraźnie oddzielone od komunikatów. | Do ustalenia przed startem. |
-| 13. Pożary lasów i zlewnie | Po odpowiedzi BDL i zgodzie IMGW na granice. | Źródło ma potwierdzone warunki. |
+| 13. Pożary lasów i zlewnie | Pożary po odpowiedzi BDL. Obszary ostrzeżeń hydrologicznych, rzeki i wodowskazy są w kodzie od 22.12.2026. Zostało potwierdzenie IMGW warunków dla pliku obszarów z hydro.imgw.pl. | Źródło ma potwierdzone warunki. |
 
 Etapy 3–5 można zmienić kolejnością zależnie od dostępu do źródeł. Pierwsza wersja nie obejmuje szkoleń, kont użytkowników, powiadomień push ani śledzenia lotów. Radarek pokazuje opublikowane ostrzeżenia. Nie zastępuje komunikatów służb.
 

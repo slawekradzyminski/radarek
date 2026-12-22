@@ -28,6 +28,10 @@
   --hydro: #7dd3fc;
   --hydro-line: #075985;
   --hydro-region: #ddf1fd;
+  --hydro-high: #38bdf8;
+  --hydro-dry: #d6b98c;
+  --hydro-dry-line: #7c5a2b;
+  --river: #7fb2dc;
   --air: #0f766e;
   --air-line: #115e59;
   --drill: #0369a1;
@@ -86,6 +90,10 @@
     --hydro: #7dd3fc;
     --hydro-line: #38bdf8;
     --hydro-region: #18374e;
+    --hydro-high: #0284c7;
+    --hydro-dry: #7a6240;
+    --hydro-dry-line: #cfae7c;
+    --river: #3f78a8;
     --air: #2dd4bf;
     --air-line: #115e59;
     --drill: #0284c7;
@@ -285,6 +293,7 @@ a { color: var(--focus); }
 .card--meteo { --cat: var(--meteo); }
 .card--rcb { --cat: var(--rcb-mark); }
 .card--hydro { --cat: var(--hydro); }
+.card--drought { --cat: var(--hydro-dry); }
 .card--air { --cat: var(--air); }
 .card--exercise { --cat: var(--drill); }
 .card__head { list-style: none; cursor: pointer; display: grid; grid-template-columns: 14px minmax(0, 1fr) 18px; gap: 14px; padding: 16px 0; }
@@ -426,6 +435,32 @@ details[open] > .card__head::after { transform: rotate(-135deg); margin-top: 10p
   font-variant-numeric: tabular-nums;
 }
 .region-pin--stale { background: var(--card); color: #075985; border: 2px dashed #075985; }
+
+/* River gauges over a threshold: a diamond, unlike the count and station pins. */
+.gauge-pin { position: relative; display: block; width: 0; height: 0; pointer-events: none; }
+.gauge-pin::before {
+  content: ''; position: absolute; left: -7px; top: -7px; width: 14px; height: 14px; transform: rotate(45deg);
+  background: #ea580c; border: 2px solid #fff; border-radius: 3px; box-shadow: 0 1px 4px rgba(15, 23, 42, .4);
+}
+.gauge-pin--alarm::before { left: -9px; top: -9px; width: 18px; height: 18px; background: #b91c1c; outline: 2px solid #450a0a; }
+.gauge-pin > span {
+  position: absolute; left: 14px; top: -8px; white-space: nowrap; font: 700 11px/1.3 'Inter Variable', Inter, sans-serif; color: var(--ink);
+  text-shadow: 0 0 3px var(--map-base), 0 0 3px var(--map-base), 0 0 3px var(--map-base);
+}
+.map--far .gauge-pin > span { display: none; }
+.legend .gauge-pin { width: 18px; height: 18px; }
+.legend .gauge-pin::before { left: 2px; top: 2px; }
+.legend .gauge-pin--alarm::before { left: 0; top: 0; }
+.gauges { margin-top: 20px; }
+.gauges h3 { margin: 0 0 6px; font-size: 16px; }
+.gauges__empty { margin-top: 16px; }
+.gauge-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 10px 0; font-size: 15px; line-height: 1.35; }
+.gauge-row strong { font-weight: 600; }
+.gauge-row small { color: var(--ink-3); font-size: 14px; }
+.gauge-row > :nth-child(even) { text-align: right; }
+.gauge-row .is-warning { color: var(--warn); font-weight: 700; }
+.gauge-row .is-alarm { color: var(--danger); font-weight: 700; }
+.regional__elsewhere { margin-top: 12px; }
 
 /* Phase 5: GIOŚ measurements, marked at the station and never as a county. */
 .card__more summary { cursor: pointer; font-size: 14px; min-height: 28px; font-weight: 600; width: fit-content; }
