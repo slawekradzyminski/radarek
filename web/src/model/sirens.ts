@@ -3,6 +3,7 @@
 
 import { isAirThreat, isAirWatch, isCounty } from './alerts';
 import { dayKey, type HistoryFile } from './history';
+import { sameDrill } from './sameDrill';
 import type { Alert, Snapshot } from '../types';
 
 export type SirenKind = 'drill' | 'threat' | 'end' | 'siren' | 'unclear';
@@ -94,6 +95,8 @@ export interface SirenEvent {
   at: string;
   alert?: Alert;
   message?: SirenMessage;
+  /** Voivodes' messages about the very exercise of `alert`. */
+  also?: SirenMessage[];
 }
 
 const WHEN: When[] = ['current', 'next', 'past'];
@@ -121,6 +124,12 @@ export function sirenEvents(snap: Snapshot, history: HistoryFile | null, rso: Si
   const messages = rso?.messages ?? [];
   const threatened = threatenedVoivodeships(messages.filter((m) => isValid(m, t)), t);
   for (const m of messages) {
+    // RCB names the county and the hours, so its entry stays and takes the message in.
+    const same = out.find((e) => e.alert && sameDrill(m, e.alert));
+    if (same) {
+      (same.also ??= []).push(m);
+      continue;
+    }
     const all = m.voivodeships.length ? m.voivodeships : VOIVODESHIPS;
     let when: When = !isValid(m, t) ? 'past' : Date.parse(m.from) > t ? 'next' : 'current';
     // Called off in some voivodeships it stays in the others; called off everywhere it is over.
@@ -176,7 +185,9 @@ export function sirensModel(
     .filter((a) => a.exercise && here(a) && (a.state === 'active' || a.state === 'upcoming'))
     .sort((x, y) => startOf(x).localeCompare(startOf(y)));
 
-  const regional = (rso?.messages ?? []).filter((m) => (!code || covers(m, code.slice(0, 2))) && isValid(m, t));
+  // An exercise RCB places in another county, or one already over, is no announcement for here.
+  const elsewhere = (m: SirenMessage) => rcb.some((a) => sameDrill(m, a) && (!here(a) || a.state === 'expired'));
+  const regional = (rso?.messages ?? []).filter((m) => (!code || covers(m, code.slice(0, 2))) && isValid(m, t) && !elsewhere(m));
   const threatened = threatenedVoivodeships(regional, t);
   const regionalThreat = code ? threatened.has(code.slice(0, 2)) : threatened.size > 0;
 

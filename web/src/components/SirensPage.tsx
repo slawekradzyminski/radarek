@@ -7,7 +7,7 @@ import { useSirenFile } from '../hooks/useSirenFile';
 import { atNow } from '../model/ageing';
 import { placeText } from '../model/brief';
 import { agoText, formatDateTime, formatShortDay, formatTime } from '../model/format';
-import { dayWord, isAbout, marksOf, sirenEvents, sirensModel, type Mark, type SirenEvent, type SirensModel, type Verdict, type When } from '../model/sirens';
+import { dayWord, isAbout, marksOf, sirenEvents, sirensModel, type Mark, type SirenEvent, type SirenMessage, type SirensModel, type Verdict, type When } from '../model/sirens';
 import { countyPlaces, pageTitle, placePath, VOIVODESHIP_SLUGS, type Place } from '../model/slugs';
 import type { Alert, AreaInfo, DemoData } from '../types';
 import { Search } from './Search';
@@ -65,6 +65,21 @@ function alertTime(a: Alert, now: Date): string {
   return `${day}, ${formatTime(from)}–${formatTime(a.valid_until)}`;
 }
 
+/** A voivode's words with their source. */
+function MessageBody({ message }: { message: SirenMessage }) {
+  return (
+    <>
+      <p className="siren__text">{message.text}</p>
+      <span className="siren__meta">
+        Opublikowano {formatDateTime(message.published)}, {message.gone_at ? `zniknął z listy ${formatDateTime(message.gone_at)}` : `ważny do ${formatDateTime(message.to)}`}
+      </span>
+      <a href={`https://komunikaty.tvp.pl/komunikaty/${VOIVODESHIP_SLUGS[message.voivodeships[0]] ?? 'wszystkie'}/wszystkie`} target="_blank" rel="noopener">
+        Źródło: MSWiA, Regionalny System Ostrzegania ↗
+      </a>
+    </>
+  );
+}
+
 /** One line per announcement; the issuer's text and the source are a tap away. */
 function EventRow({ e, now }: { e: SirenEvent; now: Date }) {
   const { alert, message } = e;
@@ -83,21 +98,21 @@ function EventRow({ e, now }: { e: SirenEvent; now: Date }) {
           </span>
         </summary>
         <div className="siren__body">
-          <p className="siren__text">{alert ? alert.text : message!.text}</p>
-          {alert ? (
-            <a href={alert.url ?? 'https://www.gov.pl/web/rcb/komunikaty'} target="_blank" rel="noopener">
-              Oryginał w RCB ↗
-            </a>
-          ) : (
+          {alert && (
             <>
-              <span className="siren__meta">
-                Opublikowano {formatDateTime(message!.published)}, {message!.gone_at ? `zniknął z listy ${formatDateTime(message!.gone_at)}` : `ważny do ${formatDateTime(message!.to)}`}
-              </span>
-              <a href={`https://komunikaty.tvp.pl/komunikaty/${VOIVODESHIP_SLUGS[message!.voivodeships[0]] ?? 'wszystkie'}/wszystkie`} target="_blank" rel="noopener">
-                Źródło: MSWiA, Regionalny System Ostrzegania ↗
+              <p className="siren__text">{alert.text}</p>
+              <a href={alert.url ?? 'https://www.gov.pl/web/rcb/komunikaty'} target="_blank" rel="noopener">
+                Oryginał w RCB ↗
               </a>
             </>
           )}
+          {message && <MessageBody message={message} />}
+          {e.also?.map((m) => (
+            <div className="siren__also" key={m.id}>
+              <strong>O tych samych ćwiczeniach informuje wojewoda</strong>
+              <MessageBody message={m} />
+            </div>
+          ))}
         </div>
       </details>
     </li>

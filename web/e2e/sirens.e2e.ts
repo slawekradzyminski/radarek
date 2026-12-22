@@ -56,6 +56,25 @@ test.describe('phase 8: why do the sirens sound', () => {
     await expect(page.locator('.siren', { hasText: 'Treść 2' })).toHaveCount(0);
   });
 
+  test('one exercise from both sources is one entry with both texts', async ({ page }) => {
+    const data = JSON.parse(view);
+    const text = 'Dziś (21.12) w godz. 16:00-18:00 na terenie pow. prudnickiego odbędzie się trening syren.';
+    for (const s of data.snapshots) {
+      const drill = s.alerts.find((a: { exercise?: boolean }) => a.exercise);
+      s.alerts = drill ? [{ ...drill, state: 'active', areas: ['1610'], text, valid_from: '2026-12-21T15:00:00Z', valid_until: '2026-12-21T17:00:00Z', end_assumed: false }] : [];
+    }
+    await open(page, '/syreny', rso([message('1', 'drill', '16', { text: text.replace('Dziś (21.12)', 'Dnia 21.12.2026 r.') })]), JSON.stringify(data));
+    await expect(page.locator('#siren-list > li')).toHaveCount(1);
+    const row = page.locator('.siren');
+    await expect(row.locator('summary')).toContainText('Trening: powiat prudnicki');
+    await row.locator('summary').click();
+    await expect(row.getByRole('link', { name: /Oryginał w RCB/ })).toBeVisible();
+    await expect(row.getByRole('link', { name: /Źródło: MSWiA/ })).toBeVisible();
+    await expect(row).toContainText('Dnia 21.12.2026 r.');
+    await expect(page.locator('.sm-region--drill')).toHaveCount(0);
+    await expect(page.locator('.sm-county--drill[data-code="1610"]')).toHaveCount(1);
+  });
+
   test('nothing found is not "no alarm", and without fresh data there is no answer', async ({ page }) => {
     await open(page, '/syreny?powiat=0201', rso([]));
     // The fictional file has an article without a recognised area.

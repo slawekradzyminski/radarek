@@ -89,3 +89,16 @@ it('an alert of unknown area is listed for every county', () => {
   expect(e).toMatchObject({ when: 'current', mark: 'read' });
   expect(isAbout(e, '0201')).toBe(true);
 });
+
+it('an exercise announced by RCB and the voivode is one entry, only in its county', () => {
+  const text = 'Dnia 22.12.2026 r. w godz. 09:00-15:00 na terenie pow. prudnickiego odbędzie się trening syren.';
+  const a = drill({ areas: ['1610'], text, valid_from: '2026-12-22T08:00:00Z' });
+  const m = msg('drill', { text, voivodeships: ['16'] });
+  const events = (message: SirenMessage) => sirenEvents({ at: fresh, alerts: [a], sources: [] } as unknown as Snapshot, null, file([message]), now);
+  expect(events(m)).toMatchObject([{ id: 'd', counties: ['1610'], regions: [], also: [{ id: 'drill' }] }]);
+  expect(marksOf(events(m)).regions.size).toBe(0);
+  expect(events({ ...m, text: text.replace('15:00', '16:00') })).toHaveLength(2);
+  expect(verdict([a], file([m]), '1610')).toBe('drill-now');
+  expect(verdict([a], file([m]), '1601')).toBe('none');
+  expect(verdict([{ ...a, state: 'expired' }], file([{ ...m, to: '2026-12-22T20:00:00Z' }]), '1610')).toBe('none');
+});
