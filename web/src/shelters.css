@@ -1,0 +1,51 @@
+/* The page /schronienie; the frame of the page is in sirens.css. */
+.shelter-warning { margin: 0 0 20px; padding: 14px 18px; border-radius: 12px; background: var(--ground); }
+.shelter-search label { display: block; margin-bottom: 6px; font-weight: 600; }
+.shelter-search__row { position: relative; z-index: 10; display: flex; gap: 8px; max-width: 640px; }
+.address { flex: 1; min-width: 0; }
+.address .search__field { min-height: 50px; }
+.address .search__field input { font-size: 17px; }
+.shelter-hint { margin: 8px 0 0; font-size: 15px; font-weight: 600; }
+.shelter-hint:empty { display: none; }
+.shelter-locate { margin-top: 10px; min-height: 48px; }
+.shelter-locate:disabled { opacity: .65; }
+.shelter-search__go { min-height: 50px; padding: 0 20px; border: 0; border-radius: 12px; background: var(--ink); color: var(--on-ink); font-weight: 600; }
+.shelter-search__go:disabled { opacity: .65; }
+.shelter-search .note { max-width: 640px; }
+
+.shelter-why { max-width: 720px; margin-top: 32px; }
+
+.shelter-answer:focus { outline: none; }
+.shelter-answer > h2 { margin-top: 24px; }
+.shelter-answer .tabs { max-width: 420px; }
+.shelter-rough { margin: 0 0 14px; padding: 10px 14px; border: 1px solid var(--warn-line); border-radius: 10px; background: var(--warn-bg); color: var(--warn-ink); font-size: 15px; }
+.shelter-choice { margin: 0; padding: 0; list-style: none; max-width: 640px; border-bottom: 1px solid var(--line); }
+.shelter-choice li { border-top: 1px solid var(--line); }
+.shelter-choice button { display: flex; flex-direction: column; width: 100%; min-height: 52px; justify-content: center; padding: 8px 4px; border: 0; background: none; text-align: left; }
+.shelter-choice button:hover { background: var(--hover); }
+.shelter-choice span { color: var(--ink-3); font-size: 15px; }
+
+.shelter-result { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.shelter-map { position: relative; min-width: 0; height: 340px; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; isolation: isolate; background: var(--sea); }
+.shelter-list { margin: 0; padding: 0; list-style: none; border-bottom: 1px solid var(--line); }
+.shelter-list li { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 10px; padding: 12px 4px; border-top: 1px solid var(--line); }
+.shelter-list li.is-picked { background: var(--hover); }
+.shelter-list div { display: flex; flex-direction: column; align-items: flex-start; overflow-wrap: anywhere; }
+.shelter-list strong { font-weight: 600; line-height: 1.35; }
+.shelter-list div span { color: var(--ink-2); font-size: 15px; }
+.shelter-list a { padding: 4px 0; font-size: 15px; }
+.shelter-far { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* The state map is light in both themes, so the pins keep their colours. */
+.shelter-pin, .shelter-number { display: grid; place-items: center; border: 2px solid #fff; border-radius: 50%; background: #475569; color: #fff; font-size: 14px; font-weight: 700; }
+.shelter-pin { box-shadow: 0 1px 5px rgba(15, 23, 42, .5); font-family: inherit; }
+.shelter-pin--always { background: #15803d; }
+.shelter-pin--hours { background: #a16207; }
+.shelter-pin.is-picked { outline: 3px solid #1d4ed8; }
+.shelter-number { width: 44px; height: 44px; border: 6px solid transparent; background-clip: padding-box; padding: 0; }
+.shelter-home { border: 4px solid #fff; border-radius: 50%; background: #1d4ed8; box-shadow: 0 0 0 2px #1d4ed8, 0 1px 6px rgba(15, 23, 42, .5); }
+
+@media (min-width: 900px) {
+  .shelter-result { grid-template-columns: minmax(340px, 440px) minmax(0, 1fr); align-items: start; gap: 28px; }
+  .shelter-map { order: 2; position: sticky; top: 16px; height: min(640px, calc(100dvh - 32px)); }
+}

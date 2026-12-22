@@ -8,6 +8,7 @@
  * static asset.
  */
 import wasm from './radarek_wasm.wasm?module';
+import { aliasOf } from '../src/model/aliases.ts';
 import { readFeed } from './feed';
 import { HISTORY_KEY } from './history';
 import { placePage } from './places';
@@ -82,6 +83,9 @@ export default {
         headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=60' },
       });
     }
+    const alias = aliasOf(url.pathname);
+    // Not permanent: browsers would remember it after the page moves.
+    if (alias) return new Response(null, { status: 302, headers: { location: alias + url.search, 'cache-control': 'no-store' } });
     return (await placePage(url, env.ASSETS)) ?? env.ASSETS.fetch(request);
   },
 

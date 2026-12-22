@@ -8,6 +8,8 @@ Radarek to niezależny projekt open source. Chcemy, by po wybraniu miejsca na ma
 
 Strona [radarek.pl/syreny](https://radarek.pl/syreny) odpowiada na pytanie „Dlaczego wyją syreny?”: pokazuje zapowiedziane treningi, alerty o zagrożeniu z powietrza i komunikaty wojewodów z Regionalnego Systemu Ostrzegania. Radarek czyta komunikaty i nie wie, czy syrena właśnie wyje.
 
+Strona [radarek.pl/schronienie](https://radarek.pl/schronienie) po wpisaniu adresu pokazuje najbliższe punkty schronienia z rejestru Państwowej Straży Pożarnej, z odległością i dostępnością. Zamiast adresu można użyć lokalizacji urządzenia. Podpowiedzi powstają w przeglądarce z rejestru TERYT (GUS), a adresu szuka państwowa usługa GUGiK, bezpośrednio z przeglądarki. Do strony prowadzą też łatwiejsze adresy, na przykład `/schron`, `/ukrycie` i słowa z literówką ([`web/src/model/aliases.ts`](web/src/model/aliases.ts)).
+
 ## Co znajdziesz na mapie
 
 Łączymy ostrzeżenia IMGW-PIB, powiadomienia GIOŚ i alerty RCB, w tym o zagrożeniach z powietrza. Docelowo chcemy pokazywać również ostrzeżenia o pożarach i inne publiczne komunikaty służb.
@@ -211,3 +213,17 @@ Przed integracją trzeba ustalić warunki wykorzystania każdego źródła. Przy
 Kod projektu jest udostępniany na licencji [Apache 2.0](LICENSE). Dane zewnętrzne podlegają warunkom swoich dostawców.
 
 Nagrania sygnałów w [`web/public/audio/`](web/public/audio/) pochodzą z [MSWiA](https://www.gov.pl/web/mswia/alarmowanie-i-ostrzeganie) i nie są objęte Apache 2.0. Obowiązuje je [CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/deed.pl): bez użycia komercyjnego i bez zmian.
+
+Punkty schronienia w [`web/public/schronienie/`](web/public/schronienie/) pochodzą ze zbioru [„Punkty schronienia w Polsce”](https://dane.gov.pl/pl/dataset/28058) Komendy Głównej PSP i nie są objęte Apache 2.0. Obowiązuje je [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.pl). Dane przetworzyliśmy.
+
+PSP odnawia zbiór co tydzień. Naszą kopię odświeża polecenie poniżej, a na radarek.pl trafia ona z kolejnym wdrożeniem:
+
+```bash
+npm --prefix web run schronienie
+```
+
+Nazwy miejscowości i ulic w [`web/public/adresy/`](web/public/adresy/) pochodzą z rejestru [TERYT](https://eteryt.stat.gov.pl/) GUS i też nie są objęte Apache 2.0. Dane przetworzyliśmy. Odświeża je:
+
+```bash
+npm --prefix web run adresy
+```

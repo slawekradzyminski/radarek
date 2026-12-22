@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { cloudflare } from '@cloudflare/vite-plugin';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
+import { aliasOf } from './src/model/aliases';
 
 /**
  * `vite` (dev) only: serves the local IMGW preview written by
@@ -12,8 +13,11 @@ const localImgw = (): Plugin => ({
   name: 'radarek-local-imgw',
   configureServer(server) {
     // The Worker answers /syreny/<place> in production.
-    server.middlewares.use((req, _res, next) => {
+    server.middlewares.use((req, res, next) => {
+      const alias = aliasOf((req.url ?? '').split('?')[0]);
+      if (alias) return void res.writeHead(302, { location: alias }).end();
       if (/^\/syreny\/[a-z0-9-]+$/.test(req.url ?? '')) req.url = '/syreny.html';
+      if (req.url === '/schronienie') req.url = '/schronienie.html';
       next();
     });
     server.middlewares.use('/data/imgw.json', async (_req, res) => {
@@ -35,8 +39,8 @@ export default defineConfig(({ command, isPreview }) => ({
   // The Cloudflare plugin builds the Worker for `cf deploy`, and `vite preview`
   // runs that build in the Workers runtime. The dev server stays plain Vite.
   plugins: [react(), ...(command === 'build' || isPreview ? [cloudflare()] : [localImgw()])],
-  // Two pages: the map and /syreny.
-  environments: { client: { build: { rollupOptions: { input: { index: 'index.html', syreny: 'syreny.html' } } } } },
+  // Three pages: the map, /syreny and /schronienie.
+  environments: { client: { build: { rollupOptions: { input: { index: 'index.html', syreny: 'syreny.html', schronienie: 'schronienie.html' } } } } },
   server: { host: '127.0.0.1', port: 5173, strictPort: true },
   preview: { host: '127.0.0.1', port: 4173 },
 }));

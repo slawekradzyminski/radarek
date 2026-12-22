@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <script>
+      // For a while after a deployment a server may give the new page without its
+      // new files. Try again a few times instead of staying on "loading".
+      addEventListener('error', function (e) {
+        var file = e.target && (e.target.src || e.target.href);
+        if (!file || file.indexOf('/assets/') < 0 || window.radarekRetry) return;
+        window.radarekRetry = true;
+        var n = 0;
+        try { n = Number(sessionStorage.getItem('reload')) || 0; sessionStorage.setItem('reload', n + 1); } catch (x) { n = 9; }
+        if (n < 12) return setTimeout(function () { location.reload(); }, Math.min(1000 * (n + 1), 5000));
+        try { sessionStorage.removeItem('reload'); } catch (x) {}
+        addEventListener('DOMContentLoaded', show); if (document.readyState !== 'loading') show();
+        function show() { document.getElementById('root').innerHTML = '<p id="load-error" style="padding:20px">Nie udało się wczytać strony. Odśwież ją za chwilę. Oficjalna mapa punktów: <a href="https://gdziesieukryc.pl/">gdziesieukryc.pl</a></p>'; }
+      }, true);
+    </script>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#ffffff" />
+    <script>
+      // Dark or light before the first paint; src/hooks/useTheme.ts takes over from here.
+      (function () {
+        var theme = null;
+        try { theme = localStorage.getItem('radarek/motyw'); } catch (x) {}
+        if (theme !== 'dark' && theme !== 'light') theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        document.documentElement.dataset.theme = theme;
+        if (theme === 'dark') document.querySelector('meta[name="theme-color"]').content = '#0f172a';
+      })();
+    </script>
+    <title>Najbliższy punkt schronienia: znajdź po adresie · Radarek</title>
+    <meta name="description" content="Wpisz adres i zobacz najbliższe punkty schronienia na mapie, z odległością i dostępnością. Dane Państwowej Straży Pożarnej." />
+    <link rel="canonical" href="https://radarek.pl/schronienie" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  </head>
+  <body class="page">
+    <header class="page__top">
+      <a class="brand" href="/"><img src="/favicon.svg" alt="" width="30" height="30" /><span class="brand__name">Radarek</span></a>
+      <a href="/">Mapa ostrzeżeń</a>
+      <span id="theme"></span>
+    </header>
+    <main class="page__main">
+      <h1>Gdzie się schronić?</h1>
+      <p class="shelter-warning"><strong>Sprawdź to teraz, nie dopiero podczas alarmu.</strong> Punkt może być na co dzień zamknięty: obowiązek jego udostępnienia powstaje w chwili zagrożenia lub ogłoszenia alarmu. W razie zagrożenia życia dzwoń pod 112.</p>
+      <div id="root"><p class="note">Wczytuję wyszukiwarkę…</p></div>
+      <noscript><p class="note">Wyszukiwarka wymaga JavaScriptu.</p></noscript>
+      <section class="shelter-why" id="why">
+        <h2>Dlaczego piwnica, a nie schron?</h2>
+        <p><strong>Punkt schronienia to nie schron.</strong> To zwykle piwnica, garaż albo przejście podziemne. Według PSP daje podstawową ochronę, w szczególności przed odłamkami. Schron jest szczelny i ma filtry powietrza. <a href="https://www.gov.pl/web/kgpsp/aplikacje-gdzie-sie-ukryc-pl-mozesz-juz-pobrac-na-telefon">Wyjaśnienie PSP</a></p>
+        <p>Schronów prawie nie ma. Według MSWiA w październiku 2026 działały w całej Polsce 2 schrony, 52 ukrycia i 160 miejsc doraźnego schronienia, razem dla 28 287 osób. Punkty schronienia mieszczą szacunkowo 23,6 mln osób. Kolejne 188 schronów jest w przygotowaniu, remoncie lub budowie. <a href="https://api.sejm.gov.pl/sejm/term10/interpellations/20219/reply/DZHKFJ/body">Odpowiedź MSWiA z 3 listopada 2026</a></p>
+      </section>
+      <details class="limits" id="limits">
+        <summary>Skąd są te dane i czego nie wiemy</summary>
+        <ul>
+          <li id="source-psp">Źródło: Komenda Główna Państwowej Straży Pożarnej, zbiór <a href="https://dane.gov.pl/pl/dataset/28058">„Punkty schronienia w Polsce”</a>, <a href="https://creativecommons.org/licenses/by/4.0/deed.pl">CC BY 4.0</a>. Dane przetworzyliśmy: dzielimy je na powiaty, łączymy punkty o tym samym adresie, położeniu i dostępności oraz liczymy odległość.</li>
+          <li>Dostępność („całodobowa”, „na żądanie”, „określone godziny”) podajemy za PSP. Zbiór nie mówi, kto otwiera punkt, w jakich godzinach ani ile osób pomieści.</li>
+          <li>Pomijamy nieliczne punkty, których współrzędne leżą daleko poza ich powiatem.</li>
+          <li id="source-teryt">Podpowiedzi adresów: Główny Urząd Statystyczny, rejestr <a href="https://eteryt.stat.gov.pl/">TERYT</a>, stan z 22 grudnia 2026, pobrane tego samego dnia. Dane przetworzyliśmy.</li>
+          <li>Adres i mapa: <a href="https://www.geoportal.gov.pl/">GUGiK, geoportal.gov.pl</a>. Mapę okolicy przeglądarka pobiera stamtąd. Serwer Radarka widzi tylko, dla których powiatów pobierasz listę punktów i od jakich dwóch liter zaczynają się wpisywane słowa.</li>
+          <li>Oficjalna mapa i aplikacja, która działa też bez internetu: <a href="https://gdziesieukryc.pl/">gdziesieukryc.pl</a>.</li>
+        </ul>
+        <p class="note"><a href="https://github.com/slawekradzyminski/radarek/blob/main/docs/przetwarzanie-danych.md">Jak przetwarzamy dane</a></p>
+      </details>
+      <p><a href="/syreny">Słyszysz syrenę? Sprawdź dlaczego</a></p>
+    </main>
+    <script type="module" src="/src/shelters.tsx"></script>
+  </body>
+</html>
