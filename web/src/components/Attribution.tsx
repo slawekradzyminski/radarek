@@ -9,10 +9,10 @@ export function Attribution({ sources }: { sources: Source[] }) {
   const ext = { target: '_blank', rel: 'noopener' };
   return (
     <section className="attribution" id="attribution" aria-label="Źródło danych">
-      <p>Źródłem pochodzenia danych jest Instytut Meteorologii i Gospodarki Wodnej – Państwowy Instytut Badawczy.</p>
-      <p>Dane Instytutu Meteorologii i Gospodarki Wodnej – Państwowego Instytutu Badawczego zostały przetworzone.</p>
       <details className="processing">
         <summary>Zakres, źródła i licencje</summary>
+        <p>Źródłem pochodzenia danych jest Instytut Meteorologii i Gospodarki Wodnej – Państwowy Instytut Badawczy.</p>
+        <p>Dane Instytutu Meteorologii i Gospodarki Wodnej – Państwowego Instytutu Badawczego zostały przetworzone.</p>
         <p className="coverage" id="coverage">
           <strong>Zakres:</strong> ostrzeżenia meteorologiczne IMGW-PIB dla powiatów i miast na prawach powiatu
           {hydro

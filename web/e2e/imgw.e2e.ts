@@ -18,6 +18,11 @@ test('IMGW mode names the source, says the data is processed and links to how', 
   await expect(page.getByText('Demo · dane fikcyjne')).toHaveCount(0);
 
   const attribution = page.locator('#attribution');
+  // IMGW's required words are one tap away; the footer itself stays short.
+  const imgwSource = attribution.getByText('Źródłem pochodzenia danych jest');
+  await expect(imgwSource).toBeHidden();
+  await attribution.getByText('Zakres, źródła i licencje').click();
+  await expect(imgwSource).toBeVisible();
   await expect(attribution).toContainText(
     'Źródłem pochodzenia danych jest Instytut Meteorologii i Gospodarki Wodnej – Państwowy Instytut Badawczy.',
   );
