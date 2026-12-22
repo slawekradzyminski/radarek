@@ -31,7 +31,7 @@ export function Legend({ snap, sourceOf, coverage, planned, regional, stations }
     kinds.has('rcb') && { text: 'Zapowiedź RCB', mark: <Swatch {...PLANNED.rcb} /> },
     kinds.has('meteo') && { text: `Zapowiedź: ${weather('upcoming').toLowerCase()}`, mark: <Swatch {...PLANNED.meteo} /> },
     kinds.has('drill') && { text: 'Trening syren', mark: <Swatch {...PLANNED.drill} /> },
-    infos.some((i) => i.staleOnly) && { text: 'Dane nieaktualne', mark: <Swatch fill="repeating-linear-gradient(45deg,#cbd5e1 0 3px,#f8fafc 3px 6px)" stroke="#475569" dashed /> },
+    infos.some((i) => i.staleOnly) && { text: 'Dane nieaktualne', mark: <Swatch fill="repeating-linear-gradient(45deg,var(--edge) 0 3px,var(--soft) 3px 6px)" stroke="var(--ink-3)" dashed /> },
     regional.size > 0 && { text: 'Rzeki: liczba ostrzeżeń w województwie, nie w każdym powiecie', mark: <Swatch fill={REGIONAL_FILL} stroke={COLORS.hydro.stroke} /> },
     stations.some((s) => !s.alarm) && { text: 'Stacja GIOŚ: poziom informowania', mark: <span className="station-pin station-pin--dot" /> },
     stations.some((s) => s.alarm) && { text: 'Stacja GIOŚ: poziom alarmowy', mark: <span className="station-pin station-pin--dot station-pin--alarm" /> },

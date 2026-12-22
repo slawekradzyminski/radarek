@@ -57,7 +57,7 @@ interface Props {
   selected: string | null;
   /** What has passed is drawn paler. */
   past: boolean;
-  /** What a white county means here. */
+  /** What a county without a colour means here. */
   note: string;
   onSelect: (code: string) => void;
 }

@@ -1,6 +1,6 @@
 import L from 'leaflet';
 import { useEffect, useImperativeHandle, useRef, type Ref } from 'react';
-import { BASE_FILL, BASE_STROKE, COLORS, PLANNED, REGIONAL_FILL, THREAT } from '../app/config';
+import { BASE_FILL, BASE_STROKE, COLORS, PLANNED, REGION_STROKE, REGIONAL_FILL, THREAT } from '../app/config';
 import type { CoverageInfo, Planned, StationPin } from '../model/alerts';
 import type { AreaInfo } from '../types';
 import { MapSources } from './MapSources';
@@ -69,7 +69,7 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
     layer.setStyle({
       fillColor: info ? fillFor(info) : next ? PLANNED[next].fill : reg.has(code.slice(0, 2)) ? REGIONAL_FILL : BASE_FILL,
       fillOpacity: 1,
-      color: isSel ? '#0F172A' : info?.threat ? THREAT.stroke : info && cat ? COLORS[cat].stroke : next ? PLANNED[next].stroke : BASE_STROKE,
+      color: isSel ? 'var(--ink)' : info?.threat ? THREAT.stroke : info && cat ? COLORS[cat].stroke : next ? PLANNED[next].stroke : BASE_STROKE,
       weight: isSel ? 3 : info || next ? 1.1 : 0.7,
       dashArray: info?.staleOnly && !isSel ? '4 3' : undefined,
     });
@@ -133,7 +133,7 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
           outline.current?.remove();
           if (latest.current.selected === a.teryt) return;
           const shape = (path as L.Polygon).getLatLngs() as L.LatLngExpression[][];
-          outline.current = L.polygon(shape, { interactive: false, fill: false, color: '#334155', weight: 2, className: 'area-hover' }).addTo(m);
+          outline.current = L.polygon(shape, { interactive: false, fill: false, color: 'var(--ink-2)', weight: 2, className: 'area-hover' }).addTo(m);
         });
         path.on('mouseout', () => {
           outline.current?.remove();
@@ -145,7 +145,7 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
     regions.current.clear();
     L.geoJSON(voivodeships, {
       interactive: false,
-      style: () => ({ color: '#7B8A9C', weight: 1.4, fill: false }),
+      style: () => ({ color: REGION_STROKE, weight: 1.4, fill: false }),
       onEachFeature: (f, layer) => regions.current.set((f.properties as { woj: string }).woj, layer as L.Polygon),
     }).addTo(m);
 
@@ -236,7 +236,7 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
     }
     for (const [code, layer] of regions.current) {
       const info = regional.get(code);
-      layer.setStyle(info ? { color: COLORS.hydro.stroke, weight: 1.8, dashArray: info.stale ? '4 3' : undefined } : { color: '#7B8A9C', weight: 1.4, dashArray: undefined });
+      layer.setStyle(info ? { color: COLORS.hydro.stroke, weight: 1.8, dashArray: info.stale ? '4 3' : undefined } : { color: REGION_STROKE, weight: 1.4, dashArray: undefined });
       if (!info) continue;
       const icon = L.divIcon({
         className: '',

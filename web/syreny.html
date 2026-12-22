@@ -19,6 +19,16 @@
     </script>
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#ffffff" />
+    <script>
+      // Dark or light before the first paint; src/hooks/useTheme.ts takes over from here.
+      (function () {
+        var theme = null;
+        try { theme = localStorage.getItem('radarek/motyw'); } catch (x) {}
+        if (theme !== 'dark' && theme !== 'light') theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        document.documentElement.dataset.theme = theme;
+        if (theme === 'dark') document.querySelector('meta[name="theme-color"]').content = '#0f172a';
+      })();
+    </script>
     <title>Dlaczego wyją syreny? Treningi i alerty na dziś · Radarek</title>
     <meta name="description" content="Sprawdź, czy w Twoim powiecie zapowiedziano trening syren alarmowych albo obowiązuje alert o zagrożeniu z powietrza. Komunikaty RCB i wojewodów z linkami do źródeł." />
     <link rel="canonical" href="https://radarek.pl/syreny" />
@@ -28,6 +38,7 @@
     <header class="page__top">
       <a class="brand" href="/"><img src="/favicon.svg" alt="" width="30" height="30" /><span class="brand__name">Radarek</span></a>
       <a href="/">Mapa ostrzeżeń</a>
+      <span id="theme"></span>
     </header>
     <main class="page__main">
       <h1>Dlaczego wyją syreny?</h1>

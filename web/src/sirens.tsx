@@ -10,8 +10,12 @@ import counties from '../../wasm/powiaty-index.json';
 import { DATA_URL, FETCH_TIMEOUT_MS } from './app/config';
 import { placeFromUrl } from './app/place';
 import { SirensPage } from './components/SirensPage';
+import { ThemeButton } from './components/ThemeButton';
 import { readJson } from './hooks/useLiveData';
 import type { AreaInfo, DemoData } from './types';
+
+// The header is in syreny.html, outside the page's root.
+createRoot(document.getElementById('theme')!).render(<ThemeButton />);
 
 const root = createRoot(document.getElementById('root')!);
 // The page's files are here, so the retries in syreny.html start anew.

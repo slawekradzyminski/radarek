@@ -238,18 +238,18 @@ test.describe('phase 4: IMGW hydro warnings', () => {
     await expect(page.locator('.panel__summary')).toContainText('w 3 powiatach, 2 ostrzeżenia hydrologiczne w województwach');
     // Rivers wait folded and off the map until their list is opened.
     await expect(page.locator('.region-pin')).toHaveCount(0);
-    await expect(page.locator('path.area-1001')).toHaveAttribute('fill', '#FFFFFF');
+    await expect(page.locator('path.area-1001')).toHaveCSS('fill', 'rgb(255, 255, 255)');
     await page.locator('#fold-hydro > summary').click();
     await expect(page.locator('#legend')).toContainText('nie w każdym powiecie');
     // lubelskie, podkarpackie, łódzkie, opolskie; a county there gets the pale tint, not an alert colour.
     await expect(page.locator('.leaflet-marker-pane .region-pin')).toHaveCount(4);
     await expect(page.locator('.region-pin[data-woj="10"]')).toHaveText('1');
-    await expect(page.locator('path.area-1001')).toHaveAttribute('fill', '#DDF1FD');
+    await expect(page.locator('path.area-1001')).toHaveCSS('fill', 'rgb(221, 241, 253)');
     // Announced frost is paler than a warning in force, and the rivers do not cover it.
-    await expect(page.locator('path.area-0201')).toHaveAttribute('fill', '#FDE68A');
+    await expect(page.locator('path.area-0201')).toHaveCSS('fill', 'rgb(253, 230, 138)');
     await page.locator('#fold-hydro > summary').click();
     await expect(page.locator('.region-pin[data-woj]')).toHaveCount(0);
-    await expect(page.locator('path.area-1001')).toHaveAttribute('fill', '#FFFFFF');
+    await expect(page.locator('path.area-1001')).toHaveCSS('fill', 'rgb(255, 255, 255)');
   });
 
   test('a changed text shows what was added and removed, word by word', async ({ page }) => {
@@ -397,7 +397,7 @@ test.describe('phase 5: GIOŚ air quality notices', () => {
     await page.locator('#fold-air > summary').click();
     await expect(page.locator('[data-station="20468"]')).toBeVisible();
     await expect(page.locator('#map .station-pin')).toHaveCount(2);
-    await expect(page.locator('.area-0210')).toHaveAttribute('fill', '#FFFFFF');
+    await expect(page.locator('.area-0210')).toHaveCSS('fill', 'rgb(255, 255, 255)');
   });
 
   test('the air list leads to the county of a station and names its source', async ({ page }) => {

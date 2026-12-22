@@ -10,6 +10,7 @@ import { Legend } from '../components/Legend';
 import { MapView, type MapHandle } from '../components/MapView';
 import { Patterns } from '../components/Patterns';
 import { Search } from '../components/Search';
+import { ThemeButton } from '../components/ThemeButton';
 import { useToast } from '../components/Toast';
 import { readHome, useHomeCounty } from '../hooks/useHomeCounty';
 import { useLiveData } from '../hooks/useLiveData';
@@ -214,6 +215,7 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
                 {historyOpen ? 'Teraz' : 'Historia'}
               </button>
             )}
+            <ThemeButton />
           </header>
           <Search
             areas={places}

@@ -28,10 +28,10 @@ test.describe('phase 7: Alert RCB', () => {
     await expect(page.locator('#answer')).toHaveCSS('background-color', 'rgb(76, 29, 149)');
     await expect(page.locator('#answer .card__text').first()).toBeInViewport({ ratio: 1 });
     await expect(page.locator('.card', { hasText: 'Zagrożenie atakiem z powietrza' })).toHaveCount(1);
-    await expect(page.locator('path.area-0662')).toHaveAttribute('fill', '#4C1D95');
+    await expect(page.locator('path.area-0662')).toHaveCSS('fill', 'rgb(76, 29, 149)');
     await expect(page.locator('#legend')).toContainText('Zagrożenie z powietrza');
     // An exercise has its own colour and no number of alerts.
-    await expect(page.locator('path.area-1261')).toHaveAttribute('fill', '#0369A1');
+    await expect(page.locator('path.area-1261')).toHaveCSS('fill', 'rgb(3, 105, 161)');
     await expect(page.locator('#legend')).toContainText('Trening syren');
   });
 

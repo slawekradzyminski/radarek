@@ -169,8 +169,8 @@ export function SirensPage({ initial, first }: { initial: DemoData; first: Place
     past: historyFailed ? 'Nie udało się wczytać historii.' : history ? 'Nic nie zapisaliśmy.' : 'Wczytuję historię…',
   }[when];
   const note = {
-    current: complete ? 'Biały powiat oznacza brak komunikatu, a nie brak alarmu.' : 'Mapa może być niepełna, bo nie mamy aktualnego odczytu wszystkich źródeł.',
-    next: complete ? 'Biały powiat oznacza brak zapowiedzi.' : 'Mapa może być niepełna, bo nie mamy aktualnego odczytu wszystkich źródeł.',
+    current: complete ? 'Powiat bez koloru oznacza brak komunikatu, a nie brak alarmu.' : 'Mapa może być niepełna, bo nie mamy aktualnego odczytu wszystkich źródeł.',
+    next: complete ? 'Powiat bez koloru oznacza brak zapowiedzi.' : 'Mapa może być niepełna, bo nie mamy aktualnego odczytu wszystkich źródeł.',
     past: `Ostatnie 14 dni${history ? `, zapis od ${formatDateTime(history.since)}` : ''}.`,
   }[when];
 

@@ -24,21 +24,23 @@ export const VISIBLE_REFETCH_MS = 30_000;
 
 export const PHONE_QUERY = '(max-width: 760px)';
 
+/** Colours live in style.css, once for the light page and once for the dark one. */
 export const COLORS: Record<string, { fill: string; stroke: string }> = {
-  meteo: { fill: '#FBBF24', stroke: '#92400E' },
-  rcb: { fill: '#C4B5FD', stroke: '#5B21B6' },
-  hydro: { fill: '#7DD3FC', stroke: '#075985' },
-  air: { fill: '#0F766E', stroke: '#115E59' },
+  meteo: { fill: 'var(--meteo)', stroke: 'var(--meteo-line)' },
+  rcb: { fill: 'var(--rcb)', stroke: 'var(--rcb-line)' },
+  hydro: { fill: 'var(--hydro)', stroke: 'var(--hydro-line)' },
+  air: { fill: 'var(--air)', stroke: 'var(--air-line)' },
 };
-/** A threat from the air: the darkest colour on the map, used for nothing else. */
-export const THREAT = { fill: '#4C1D95', stroke: '#2E1065' };
-/** Announced: siren exercises, and warnings that have not begun (paler than in force). */
+/** A threat from the air: the strongest colour on the map, used for nothing else. */
+export const THREAT = { fill: 'var(--threat)', stroke: 'var(--threat-line)' };
+/** Announced: siren exercises, and warnings that have not begun (closer to the map's own colour than in force). */
 export const PLANNED: Record<Planned, { fill: string; stroke: string }> = {
-  drill: { fill: '#0369A1', stroke: '#0369A1' },
-  meteo: { fill: '#FDE68A', stroke: '#B45309' },
-  rcb: { fill: '#EDE9FE', stroke: '#5B21B6' },
+  drill: { fill: 'var(--drill)', stroke: 'var(--drill)' },
+  meteo: { fill: 'var(--meteo-ahead)', stroke: 'var(--meteo-ahead-line)' },
+  rcb: { fill: 'var(--rcb-ahead)', stroke: 'var(--rcb-ahead-line)' },
 };
-/** Counties of a voivodeship with hydro warnings: paler than a county's own alert. */
-export const REGIONAL_FILL = '#DDF1FD';
-export const BASE_FILL = '#FFFFFF';
-export const BASE_STROKE = '#C3CDD8';
+/** Counties of a voivodeship with hydro warnings: fainter than a county's own alert. */
+export const REGIONAL_FILL = 'var(--hydro-region)';
+export const BASE_FILL = 'var(--map-base)';
+export const BASE_STROKE = 'var(--map-line)';
+export const REGION_STROKE = 'var(--map-region)';

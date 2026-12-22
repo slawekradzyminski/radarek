@@ -39,6 +39,8 @@ Strona to React 19 z Vite i Leaflet (`web/src`):
 
 Gwiazdka przy nazwie powiatu zapamiętuje go w `localStorage` tej przeglądarki, a Radarek otwiera się potem na nim. Wybór nie jest wysyłany na serwer.
 
+Strona jest ciemna, gdy system używa trybu ciemnego. Przycisk w nagłówku zmienia to dla tej przeglądarki (też w `localStorage`), a powrót do trybu systemu znów za nim podąża. Kolory obu trybów, także na mapie, są zmiennymi na początku `web/src/style.css`.
+
 Backend (adapter w Rust, Worker, skrypt `dane`) zapisuje błędy po angielsku ze stałym kodem, np. `http: HTTP 500` albo `stale_response: …`. Strona pokazuje wyłącznie polskie komunikaty przypisane do kodów ([`web/src/model/errors.ts`](web/src/model/errors.ts)).
 
 ```bash
