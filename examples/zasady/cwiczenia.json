@@ -1,0 +1,30 @@
+[
+  {
+    "text": "ĆWICZENIA: Dziś (22.12) w godz. 12-15 odbędzie się trening systemu alarmowania.",
+    "exercise": true
+  },
+  {
+    "text": "UWAGA! ĆWICZENIA: syreny o 12:00.",
+    "exercise": true
+  },
+  {
+    "text": "UWAGA! CWICZENIA. Dzis zawyja syreny.",
+    "exercise": true
+  },
+  {
+    "text": "ALERT - TRENING - SYRENY",
+    "exercise": true
+  },
+  {
+    "text": "To nie są ćwiczenia! Zagrożenie atakiem z powietrza.",
+    "exercise": false
+  },
+  {
+    "text": "UWAGA! Zagrożenie atakiem z powietrza. Znajdź bezpieczne miejsce.",
+    "exercise": false
+  },
+  {
+    "text": "To nie jest trening. Udaj się do schronu.",
+    "exercise": false
+  }
+]

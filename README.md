@@ -6,6 +6,8 @@ Radarek to niezależny projekt open source. Chcemy, by po wybraniu miejsca na ma
 
 **Mapa działa na [radarek.pl](https://radarek.pl) z ostrzeżeniami meteorologicznymi i hydrologicznymi IMGW-PIB.** Ostrzeżenia hydrologiczne są wydawane dla zlewni rzek, więc na mapie zaznaczamy całe województwo z ich liczbą, a szczegóły pokazujemy na liście. Mapa zaznacza też stacje GIOŚ, które zmierzyły przekroczenie poziomu informowania lub alarmowego zanieczyszczeń powietrza. Pokazuje też alerty RCB, w tym o zagrożeniu z powietrza, w powiatach wymienionych w komunikacie. Radarek nie zastępuje oficjalnych komunikatów, które publikują m.in. [Rządowe Centrum Bezpieczeństwa](https://www.gov.pl/web/rcb) i [IMGW-PIB](https://meteo.imgw.pl/).
 
+Strona [radarek.pl/syreny](https://radarek.pl/syreny) odpowiada na pytanie „Dlaczego wyją syreny?”: pokazuje zapowiedziane treningi, alerty o zagrożeniu z powietrza i komunikaty wojewodów z Regionalnego Systemu Ostrzegania. Radarek czyta komunikaty i nie wie, czy syrena właśnie wyje.
+
 ## Co znajdziesz na mapie
 
 Łączymy ostrzeżenia IMGW-PIB, powiadomienia GIOŚ i alerty RCB, w tym o zagrożeniach z powietrza. Docelowo chcemy pokazywać również ostrzeżenia o pożarach i inne publiczne komunikaty służb.
@@ -102,7 +104,7 @@ https://radarek.pl pokazuje [ostrzeżenia meteorologiczne](https://danepubliczne
 
 ### Wdrożenie
 
-Strona to Worker Cloudflare: pliki statyczne z buildu Vite oraz kod z [`web/worker/index.ts`](web/worker/index.ts). Co 10 minut cron czyta listy IMGW, a dwa razy na godzinę także listę GIOŚ. Adapter w Rust, skompilowany do WebAssembly ([`wasm/`](wasm/)), przetwarza odpowiedź, a Worker zapisuje stan i plik dla strony w KV. Strona czyta ten plik pod `/data/imgw.json`, a 14-dniową historię pod `/data/history.json`. Konfiguracja: [`web/cloudflare.config.ts`](web/cloudflare.config.ts). Adresy: radarek.pl, www.radarek.pl i https://radarek-demo.slawomir-radzyminski.workers.dev. Strefa radarek.pl jest w Cloudflare (serwery nazw `adele.ns.cloudflare.com` i `damian.ns.cloudflare.com`). Poczta zostaje w OVH: rekordy MX i SPF są przepisane do strefy ręcznie.
+Strona to Worker Cloudflare: pliki statyczne z buildu Vite oraz kod z [`web/worker/index.ts`](web/worker/index.ts). Co 10 minut cron czyta listy IMGW, a dwa razy na godzinę także listę GIOŚ. Adapter w Rust, skompilowany do WebAssembly ([`wasm/`](wasm/)), przetwarza odpowiedź, a Worker zapisuje stan i plik dla strony w KV. Strona czyta ten plik pod `/data/imgw.json`, a 14-dniową historię pod `/data/history.json`. Komunikaty wojewodów o syrenach są osobno pod `/data/syreny.json`. Konfiguracja: [`web/cloudflare.config.ts`](web/cloudflare.config.ts). Adresy: radarek.pl, www.radarek.pl i https://radarek-demo.slawomir-radzyminski.workers.dev. Strefa radarek.pl jest w Cloudflare (serwery nazw `adele.ns.cloudflare.com` i `damian.ns.cloudflare.com`). Poczta zostaje w OVH: rekordy MX i SPF są przepisane do strefy ręcznie.
 
 Wdrożenie wymaga `cf auth login` oraz rustup z celem `wasm32-unknown-unknown`:
 

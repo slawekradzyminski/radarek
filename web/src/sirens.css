@@ -1,0 +1,42 @@
+/* The page /syreny: one readable column that scrolls. */
+html:has(> body.page) { height: auto; background: #fff; }
+body.page { height: auto; overflow: visible; line-height: 1.5; }
+.page__top { padding: 16px 20px; border-bottom: 1px solid var(--line); }
+.page__top a { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 22px; color: var(--ink); text-decoration: none; }
+.page__main { max-width: 720px; margin: 0 auto; padding: 28px 20px 64px; }
+.page h1 { margin: 0 0 8px; font-family: 'Space Grotesk', sans-serif; font-size: clamp(30px, 7vw, 42px); line-height: 1.1; letter-spacing: -0.02em; }
+.page h2 { margin: 0 0 10px; font-family: 'Space Grotesk', sans-serif; font-size: 22px; line-height: 1.25; }
+.page h3 { margin: 16px 0 6px; font-size: 15px; }
+.page main section { margin-top: 32px; }
+.lead { margin: 0 0 20px; font-size: 17px; color: var(--ink-2); }
+.note { margin: 8px 0; font-size: 15px; color: var(--ink-3); }
+.page .search { max-width: none; }
+
+.page main .verdict { margin-top: 16px; padding: 20px; border-radius: 16px; background: #eef2f6; }
+.verdict:focus { outline: none; }
+.verdict h2 { font-size: 25px; }
+.verdict p { margin: 0 0 8px; }
+.verdict__place { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-weight: 600; }
+.verdict .verdict__read { margin: 14px 0 0; font-size: 14px; color: var(--ink-3); }
+.page main .verdict--drill { background: #e0f2fe; }
+.page main .verdict--threat { background: #4c1d95; color: #fff; }
+.page .verdict--threat .verdict__read { color: #ddd6fe; }
+.verdict--threat .btn { color: var(--ink); }
+
+.sirens { margin: 0; padding: 0; list-style: none; }
+.siren { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 14px 0; border-top: 1px solid var(--line); }
+.siren strong { font-size: 17px; }
+.siren__kind { padding: 2px 8px; margin-bottom: 4px; border-radius: 6px; font-size: 13px; font-weight: 700; background: #e2e8f0; color: var(--ink); }
+.siren--drill .siren__kind { background: #bae6fd; }
+.siren--threat .siren__kind { background: #4c1d95; color: #fff; }
+.siren--end .siren__kind { background: #bbf7d0; }
+.siren__line { color: var(--ink-2); font-size: 15px; }
+.siren__text { margin: 6px 0; white-space: pre-line; overflow-wrap: anywhere; }
+.siren a { font-size: 15px; }
+.page details summary { padding: 10px 0; cursor: pointer; font-weight: 600; }
+.siren-day ul { margin: 0; padding: 0; list-style: none; }
+.siren-day li { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 15px; }
+.siren-day time { font-weight: 600; font-variant-numeric: tabular-nums; }
+.signals { display: grid; gap: 4px; margin: 0; }
+.signals dt { margin-top: 8px; font-weight: 700; }
+.signals dd { margin: 0; }

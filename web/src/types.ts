@@ -133,7 +133,10 @@ export interface AreaInfo {
   teryt: string;
   name: string;
   label: string;
-  kind: 'county' | 'city';
+  /** A commune stands for the county it lies in; only the search has them. */
+  kind: 'county' | 'city' | 'commune';
+  /** The county of a commune, by name. */
+  within?: string;
   lx: number;
   ly: number;
 }

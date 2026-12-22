@@ -11,6 +11,7 @@ import wasm from './radarek_wasm.wasm?module';
 import { readFeed } from './feed';
 import { HISTORY_KEY } from './history';
 import { readRcb } from './rcb';
+import { SIRENS_KEY, refreshSirens } from './rso';
 import { VIEW_KEY, refresh, type ProcessOut } from './refresh';
 
 interface Env {
@@ -73,10 +74,19 @@ export default {
         headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=60' },
       });
     }
+    if (url.pathname === '/data/syreny.json') {
+      const sirens = await env.RADAREK.get(SIRENS_KEY);
+      if (!sirens) return Response.json({ error: 'no_data_yet: the voivodes\' messages have not been read yet' }, { status: 503, headers: { 'cache-control': 'no-store' } });
+      return new Response(sirens, {
+        headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=60' },
+      });
+    }
     return env.ASSETS.fetch(request);
   },
 
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     ctx.waitUntil(cycle(env));
+    // Apart from the adapter's sources: its failure or a rollback does not touch the other.
+    ctx.waitUntil(refreshSirens(env.RADAREK, new Date()));
   },
 } satisfies ExportedHandler<Env>;

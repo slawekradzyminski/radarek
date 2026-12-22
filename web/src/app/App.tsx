@@ -13,6 +13,7 @@ import { useToast } from '../components/Toast';
 import { readHome, useHomeCounty } from '../hooks/useHomeCounty';
 import { useLiveData } from '../hooks/useLiveData';
 import { useMediaQuery } from '../hooks/useMediaQuery';
+import { useCommunes } from '../hooks/useCommunes';
 import { useHistoryFile } from '../hooks/useHistoryFile';
 import { atNow } from '../model/ageing';
 import { coverage as coverageOf, regionalCoverage, stationPins } from '../model/alerts';
@@ -74,6 +75,7 @@ export function App({ initial, geo }: { initial: DemoData; geo: Geo }) {
     if (pickedCategories && categories.size === available.size) setPickedCategories(null);
   }
 
+  const { places, load: loadPlaces } = useCommunes(areas);
   const sourceOf = useMemo(() => {
     const byId = new Map(data.sources.map((s) => [s.id, s]));
     // The data file lists every source it mentions. Should one be missing, its
@@ -192,13 +194,21 @@ export function App({ initial, geo }: { initial: DemoData; geo: Geo }) {
           )}
         </div>
         <Search
-          areas={areas}
+          areas={places}
           selectedLabel={selected ? (areaByCode.get(selected)?.label ?? '') : ''}
           counts={(code) => cov.get(code)?.count ?? 0}
           phone={phone}
           onChoose={(code) => select(code, true)}
-          onFocus={() => phone && setSheetOpen(false)}
+          onFocus={() => {
+            loadPlaces();
+            if (phone) setSheetOpen(false);
+          }}
         />
+        {LIVE && (
+          <a className="topbar__link" href={selected ? `/syreny?powiat=${selected}` : '/syreny'}>
+            {phone ? 'Syreny' : 'Dlaczego wyją syreny?'}
+          </a>
+        )}
         <div id="health" className="health" aria-live="polite">
           {health}
         </div>

@@ -1,8 +1,10 @@
 import L from 'leaflet';
 import { useEffect, useImperativeHandle, useRef, type Ref } from 'react';
-import { BASE_FILL, BASE_STROKE, COLORS, LIVE, POLAND_BOUNDS, PROCESSING_DOC, REGIONAL_FILL } from '../app/config';
+import { BASE_FILL, BASE_STROKE, COLORS, LIVE, PROCESSING_DOC, REGIONAL_FILL } from '../app/config';
 import type { StationPin } from '../model/alerts';
 import type { AreaInfo } from '../types';
+
+const POLAND_BOUNDS = L.latLngBounds([49.0, 14.1], [54.85, 24.15]);
 
 export interface CoverageInfo {
   count: number;

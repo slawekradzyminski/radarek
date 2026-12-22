@@ -54,6 +54,21 @@ Kod: [`web/worker/rcb.ts`](../web/worker/rcb.ts) (pobieranie) i [`importer/src/r
 
 Przykłady testowe są fikcyjne: [`examples/rcb/`](../examples/rcb/), [`importer/tests/rcb.rs`](../importer/tests/rcb.rs).
 
+## Strona o syrenach
+
+Strona [`/syreny`](https://radarek.pl/syreny) łączy dwa źródła: treningi i zagrożenia z powietrza z Alertów RCB (opis wyżej) oraz komunikaty wojewodów z Regionalnego Systemu Ostrzegania (RSO). Nie wiemy, czy syrena w danym miejscu wyje. Żadne z tych źródeł tego nie podaje, a zgłoszeń mieszkańców nie zbieramy.
+
+- **Odczyt RSO.** Co 10 minut pobieramy publiczny eksport XML z [komunikaty.tvp.pl](https://komunikaty.tvp.pl/) ([`web/worker/rso.ts`](../web/worker/rso.ts)): całą listę i listę kategorii „atak z powietrza”. Gdy liczba komunikatów nie zgadza się z podaną w pliku albo nazwa województwa jest nieznana, odrzucamy cały odczyt i zostaje poprzedni.
+- **Wybór.** Zostawiamy komunikaty, w których jest mowa o syrenach, treningu alarmowania lub zagrożeniu z powietrza. Pozostałe (drogi, woda, smog) pomijamy.
+- **Rodzaj.** Stałe reguły rozpoznają po słowach trening, zagrożenie i odwołanie. Reguła treningu jest wspólna z adapterem RCB, a obie wersje sprawdza ten sam plik [`examples/zasady/cwiczenia.json`](../examples/zasady/cwiczenia.json). Komunikat, który mówi jednocześnie o treningu i zagrożeniu, ma etykietę „Przeczytaj treść”.
+- **Obszar.** RSO podaje tylko województwo, a miejsce jest w treści. Dlatego komunikatów wojewodów nie przypisujemy do powiatów, nie zaznaczamy na mapie i nie liczymy jako alertów. Termin komunikatu to czas jego ważności, a nie godziny syren.
+- **Kolejność odpowiedzi.** Zagrożenie jest zawsze przed treningiem. „Nie znaleźliśmy” piszemy tylko wtedy, gdy oba źródła są aktualne (RSO: odczyt z ostatniej godziny). W przeciwnym razie strona mówi, że nie wie.
+- **Historia.** Zakończone komunikaty wojewodów trzymamy 14 dni w `/data/syreny.json`. Komunikat, który zniknął z listy przed terminem, ma godzinę naszego odczytu.
+- **Czego nie obejmuje.** Syren uruchomionych przez gminę, straż pożarną lub zakład bez komunikatu w RCB albo RSO.
+- **Warunki.** Eksport RSO jest publiczny, ale nie znaleźliśmy przy nim warunków ponownego wykorzystania. Cytujemy treść bez zmian i podajemy źródło.
+
+Wyszukiwarka zna też gminy (nazwy z PRG). Wybór gminy otwiera jej powiat, bo RCB podaje powiaty.
+
 ## Błędy źródła
 
 Odpowiedź odrzucamy w całości, gdy przyjdzie z kodem innym niż 200 (także 206, czyli odpowiedź częściowa), nie przyjdzie w ciągu 20 sekund, zawiera uszkodzony JSON, kod spoza formatu TERYT (meteo) albo ostrzeżenie bez numeru, treści lub obszaru (hydro), jest starsza niż ostatnio zapisana wersja lub ma czas publikacji późniejszy niż czas odczytu o więcej niż 15 minut. Tolerancja pokrywa różnicę zegarów między IMGW a Workerem. Wersja opublikowana do 15 minut „w przyszłości” jest pokazywana od odczytu, w którym ją zobaczyliśmy. Odrzucona odpowiedź nie zmienia danych na stronie. Strona pokazuje czas ostatniego poprawnego odczytu, a po 90 minutach bez poprawnego odczytu oznacza dane jako nieaktualne. Poprawna pusta lista oznacza brak ostrzeżeń IMGW. To samo znaczy komunikat „Brak ostrzeżeń meteorologicznych” (lub hydrologicznych), który IMGW odsyła zamiast pustej listy. Każdy inny komunikat w miejscu listy odrzucamy. Brak odczytu to inna sytuacja.

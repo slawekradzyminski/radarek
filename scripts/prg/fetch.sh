@@ -37,4 +37,9 @@ python3 -I "$ROOT/scripts/prg/gml_to_geojson.py" "$WORK/powiaty.gml" "$WORK/powi
   -dissolve woj \
   -o "$OUT/wojewodztwa.geojson" precision=0.0001
 
+# Names of communes only, for the place search (about 0.5 MB, no geometry).
+curl -fsS -m 300 -o "$WORK/gminy.gml" \
+  "$WFS?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=ms:A03_Granice_gmin&PROPERTYNAME=JPT_KOD_JE,JPT_NAZWA_"
+python3 -I "$ROOT/scripts/prg/gminy.py" "$WORK/gminy.gml" "$OUT/powiaty.geojson" >"$OUT/gminy.json"
+
 echo "Done. Update web/public/geo/ZRODLO.md with today's date if the data changed."

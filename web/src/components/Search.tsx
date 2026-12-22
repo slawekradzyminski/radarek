@@ -14,7 +14,7 @@ interface Props {
   onFocus: () => void;
 }
 
-/** Combobox over county and city names (ARIA 1.2 pattern). */
+/** Combobox over county, city and commune names (ARIA 1.2 pattern). */
 export function Search({ areas, selectedLabel, counts, phone, onChoose, onFocus }: Props) {
   // null: the field shows the selection; text: the person is typing.
   const [typed, setTyped] = useState<string | null>(null);
@@ -40,18 +40,18 @@ export function Search({ areas, selectedLabel, counts, phone, onChoose, onFocus 
     <div className="search" role="search">
       <label className="search__field">
         <SearchIcon />
-        <span className="visually-hidden">Szukaj powiatu lub miasta na prawach powiatu</span>
+        <span className="visually-hidden">Szukaj powiatu, miasta lub gminy</span>
         <input
           id="search"
           type="search"
           autoComplete="off"
           spellCheck={false}
-          placeholder={phone ? 'Szukaj powiatu lub miasta' : 'Szukaj powiatu lub miasta, np. Tarnów'}
+          placeholder={phone ? 'Szukaj miasta, gminy, powiatu' : 'Szukaj miasta, gminy lub powiatu, np. Tarnów'}
           role="combobox"
           aria-expanded={open}
           aria-controls="search-results"
           aria-autocomplete="list"
-          aria-activedescendant={open && active >= 0 && results[active] ? `opt-${results[active].teryt}` : undefined}
+          aria-activedescendant={open && active >= 0 && results[active] ? `opt-${active}` : undefined}
           value={value}
           onChange={(e) => {
             const v = e.target.value;
@@ -80,15 +80,15 @@ export function Search({ areas, selectedLabel, counts, phone, onChoose, onFocus 
       <ul id="search-results" className="search__results" role="listbox" aria-label="Wyniki wyszukiwania" hidden={!open}>
         {open && !results.length && (
           <li className="r-empty" role="option" aria-disabled="true" aria-selected={false}>
-            Nie znaleziono powiatu ani miasta
+            Nie znaleziono powiatu, miasta ani gminy
           </li>
         )}
         {results.map((a, i) => {
           const n = counts(a.teryt);
           return (
             <li
-              key={a.teryt}
-              id={`opt-${a.teryt}`}
+              key={`${a.teryt}-${a.label}`}
+              id={`opt-${i}`}
               role="option"
               data-i={i}
               aria-selected={i === active}
@@ -101,7 +101,7 @@ export function Search({ areas, selectedLabel, counts, phone, onChoose, onFocus 
                 <span className="r-name">{a.label}</span>
                 <br />
                 <span className="r-kind">
-                  {a.kind === 'city' ? 'miasto na prawach powiatu' : 'powiat'} · {a.teryt}
+                  {a.kind === 'commune' ? `gmina · ${a.within}` : `${a.kind === 'city' ? 'miasto na prawach powiatu' : 'powiat'} · ${a.teryt}`}
                 </span>
               </span>
               {n > 0 && <span className="r-count">{`${n} ${alertsWord(n)}`}</span>}

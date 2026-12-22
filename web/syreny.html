@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#ffffff" />
+    <title>Dlaczego wyją syreny? Treningi i alerty na dziś · Radarek</title>
+    <meta name="description" content="Sprawdź, czy w Twoim powiecie zapowiedziano trening syren alarmowych albo obowiązuje alert o zagrożeniu z powietrza. Komunikaty RCB i wojewodów z linkami do źródeł." />
+    <link rel="canonical" href="https://radarek.pl/syreny" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  </head>
+  <body class="page">
+    <header class="page__top"><a href="/">Radarek</a></header>
+    <main class="page__main">
+      <h1>Dlaczego wyją syreny?</h1>
+      <p class="lead">Wpisz miasto, gminę lub powiat i sprawdź zapowiedziane treningi oraz alerty o zagrożeniu z powietrza. Radarek czyta komunikaty, ale nie wie, czy syrena właśnie wyje.</p>
+      <div id="root"><p class="note">Wczytuję komunikaty…</p></div>
+      <noscript><p class="note">Bieżące komunikaty wymagają JavaScriptu. Bez niego sprawdź <a href="https://www.gov.pl/web/rcb/komunikaty">komunikaty RCB</a>.</p></noscript>
+      <section aria-labelledby="signals">
+        <h2 id="signals">Co oznacza dźwięk syreny</h2>
+        <dl class="signals">
+          <dt>Dźwięk modulowany, 3 minuty</dt>
+          <dd>Ogłoszenie alarmu. Ton na przemian rośnie i opada.</dd>
+          <dt>Dźwięk ciągły, 3 minuty</dt>
+          <dd>Odwołanie alarmu. Ton jest jednostajny.</dd>
+        </dl>
+        <p class="note">W czasie treningu syreny nadają te same sygnały, więc po samym dźwięku nie odróżnisz ćwiczeń od alarmu. Źródło: <a href="https://www.gov.pl/web/mswia/sygnaly-alarmowe-i-komunikaty-ostrzegawcze-obowiazujace-na-terytorium-polski">MSWiA, sygnały alarmowe</a>.</p>
+      </section>
+      <section aria-labelledby="limits">
+        <h2 id="limits">Skąd są te informacje</h2>
+        <ul>
+          <li><a href="https://www.gov.pl/web/rcb/komunikaty">Alert RCB</a> (treść: CC BY-SA 4.0). Powiaty i godziny odczytujemy z tekstu.</li>
+          <li><a href="https://komunikaty.tvp.pl/">Regionalny System Ostrzegania</a>. Za treść odpowiadają wojewodowie. System podaje województwo, a dokładne miejsce jest w treści.</li>
+          <li>Oba źródła sprawdzamy co 10 minut, więc zmiana lub odwołanie może pojawić się tu z opóźnieniem.</li>
+          <li>Nie widzimy syren uruchomionych przez gminę lub straż pożarną bez takiego komunikatu. Nie zbieramy zgłoszeń mieszkańców.</li>
+        </ul>
+        <p class="note">Radarek nie zastępuje SMS-a od RCB ani poleceń służb. <a href="https://github.com/slawekradzyminski/radarek/blob/main/docs/przetwarzanie-danych.md">Jak przetwarzamy dane</a></p>
+      </section>
+    </main>
+    <script type="module" src="/src/sirens.tsx"></script>
+  </body>
+</html>

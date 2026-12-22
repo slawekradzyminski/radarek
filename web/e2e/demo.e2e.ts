@@ -99,7 +99,7 @@ test.describe('review 1, bug 4: search field follows the selection', () => {
     await open(page);
     const search = page.getByRole('combobox', { name: /Szukaj/ });
     await search.fill('tarnow');
-    await page.getByRole('option', { name: /powiat tarnowski/ }).click();
+    await page.getByRole('option', { name: /^powiat tarnowski/ }).click();
     await expect(page).toHaveURL(/powiat=1216/);
     await expect(search).toHaveValue('powiat tarnowski');
 

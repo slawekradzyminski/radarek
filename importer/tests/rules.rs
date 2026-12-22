@@ -40,3 +40,11 @@ fn source_states() {
         assert_eq!(json!(status.state), c["state"], "{}", c["case"]);
     }
 }
+
+#[test]
+fn exercises() {
+    let cases: Value = serde_json::from_str(include_str!("../../examples/zasady/cwiczenia.json")).unwrap();
+    for c in cases.as_array().unwrap() {
+        assert_eq!(json!(radarek_importer::rcb::drill(c["text"].as_str().unwrap())), c["exercise"], "{}", c["text"]);
+    }
+}

@@ -12,6 +12,17 @@ export function normalize(s: string): string {
     .trim();
 }
 
+const RANK = { city: 0, county: 1, commune: 2 };
+
+/** Communes as entries that lead to their county. */
+export function communesOf(list: [string, string][], areas: AreaInfo[]): AreaInfo[] {
+  const byCode = new Map(areas.map((a) => [a.teryt, a]));
+  return list.flatMap(([label, teryt]) => {
+    const county = byCode.get(teryt);
+    return county ? [{ ...county, name: label, label, kind: 'commune' as const, within: county.label }] : [];
+  });
+}
+
 /**
  * Local search over county and city names. Ranks: name starts with the query,
  * then a word in the name starts with it, then substring; cities first on ties
@@ -29,7 +40,7 @@ export function searchAreas(areas: AreaInfo[], query: string, limit = 8): AreaIn
     else if (n.split(/[\s-]/).some((w) => w.startsWith(q))) score = 2;
     else if (n.includes(q)) score = 3;
     if (/^\d{4}$/.test(q) && a.teryt === q) score = 0;
-    if (score >= 0) scored.push({ a, score: score * 2 + (a.kind === 'city' ? 0 : 1) });
+    if (score >= 0) scored.push({ a, score: score * 3 + RANK[a.kind] });
   }
   scored.sort((x, y) => x.score - y.score || x.a.label.localeCompare(y.a.label, 'pl'));
   return scored.slice(0, limit).map((s) => s.a);

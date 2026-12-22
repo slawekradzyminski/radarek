@@ -1,5 +1,3 @@
-import L from 'leaflet';
-
 /**
  * IMGW and GIOŚ data by default (served by the Worker from KV, or in dev from
  * data/imgw/view.json); the fictional demo with `?dane=demo`.
@@ -9,6 +7,7 @@ export const LIVE = !DEMO;
 export const DATA_URL = LIVE ? '/data/imgw.json' : '/data/demo.json';
 
 export const HISTORY_URL = '/data/history.json';
+export const SIRENS_URL = '/data/syreny.json';
 
 export const PROCESSING_DOC = 'https://github.com/slawekradzyminski/radarek/blob/main/docs/przetwarzanie-danych.md';
 
@@ -33,4 +32,3 @@ export const COLORS: Record<string, { fill: string; stroke: string }> = {
 export const REGIONAL_FILL = '#DDF1FD';
 export const BASE_FILL = '#FFFFFF';
 export const BASE_STROKE = '#C3CDD8';
-export const POLAND_BOUNDS = L.latLngBounds([49.0, 14.1], [54.85, 24.15]);

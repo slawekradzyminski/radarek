@@ -30,6 +30,8 @@ export default defineConfig(({ command, isPreview }) => ({
   // The Cloudflare plugin builds the Worker for `cf deploy`, and `vite preview`
   // runs that build in the Workers runtime. The dev server stays plain Vite.
   plugins: [react(), ...(command === 'build' || isPreview ? [cloudflare()] : [localImgw()])],
+  // Two pages: the map and /syreny.
+  environments: { client: { build: { rollupOptions: { input: { index: 'index.html', syreny: 'syreny.html' } } } } },
   server: { host: '127.0.0.1', port: 5173, strictPort: true },
   preview: { host: '127.0.0.1', port: 4173 },
 }));

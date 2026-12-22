@@ -1,0 +1,55 @@
+import { expect, it } from 'vitest';
+import { dayWord, sirensModel, type SirenFile, type SirenMessage } from './sirens';
+import type { Alert, Snapshot, Source } from '../types';
+
+const now = new Date('2026-12-22T10:00:00Z');
+const fresh = '2026-12-22T09:55:00Z';
+const alert = (x: Partial<Alert>) =>
+  ({ key: 'a', source: 'rcb-alert', state: 'active', title: 'Zagrożenie atakiem z powietrza', areas: ['0662'], unassigned: [], issued_at: '2026-12-22T09:00:00Z', valid_from: '2026-12-22T09:00:00Z', valid_until: null, ...x }) as Alert;
+const drill = (x: Partial<Alert> = {}) => alert({ key: 'd', title: 'Trening', exercise: true, valid_until: '2026-12-22T14:00:00Z', ...x });
+const msg = (kind: SirenMessage['kind'], x: Partial<SirenMessage> = {}): SirenMessage => ({ id: kind, kind, title: '', text: '', from: '2026-12-22T06:00:00Z', to: '2026-12-22T14:00:00Z', published: '2026-12-22T06:00:00Z', voivodeships: ['06'], ...x });
+const file = (messages: SirenMessage[] = [], last_success: string | null = fresh): SirenFile => ({ since: fresh, last_check: fresh, last_success, last_error: null, messages });
+const model = (alerts: Alert[], rso: SirenFile | null = file(), code: string | null = '0662', rcb = 'current') =>
+  sirensModel({ at: fresh, alerts, sources: [{ id: 'rcb-alert', state: rcb }] } as unknown as Snapshot, [] as Source[], null, rso, code, (c) => c, now);
+const verdict = (...a: Parameters<typeof model>) => model(...a).verdict;
+
+it('a threat goes before an exercise', () => {
+  expect(verdict([alert({}), drill()])).toBe('threat');
+  expect(verdict([drill()], file([msg('threat')]))).toBe('threat-region');
+  expect(verdict([drill()])).toBe('drill-now');
+  expect(verdict([drill({ state: 'upcoming', valid_from: '2026-12-22T12:00:00Z' })])).toBe('drill-today');
+  expect(verdict([], file([msg('drill')]))).toBe('drill-region');
+});
+
+it('a drill tomorrow or in another county is no reason today', () => {
+  expect(verdict([drill({ state: 'upcoming', valid_from: '2026-12-23T12:00:00Z' })])).toBe('none');
+  expect(verdict([drill()], file(), '0201')).toBe('none');
+  expect(verdict([], file([msg('drill')]), '0201')).toBe('none');
+});
+
+it("a voivode's threat ends with a later end, its own time or when taken down", () => {
+  expect(verdict([], file([msg('threat'), msg('end', { published: '2026-12-22T07:00:00Z' })]))).toBe('none');
+  expect(verdict([], file([msg('threat', { published: '2026-12-22T08:00:00Z' }), msg('end', { published: '2026-12-22T07:00:00Z' })]))).toBe('threat-region');
+  expect(verdict([], file([msg('threat', { to: '2026-12-22T09:00:00Z' })]))).toBe('none');
+  expect(verdict([], file([msg('threat', { gone_at: fresh })]))).toBe('none');
+});
+
+it('"nothing" needs both sources read lately', () => {
+  expect(verdict([], null)).toBe('unknown');
+  expect(verdict([], file([], '2026-12-22T08:00:00Z'))).toBe('unknown');
+  expect(verdict([], file(), '0662', 'stale')).toBe('unknown');
+  expect(verdict([alert({})], null)).toBe('threat');
+});
+
+it('an alert without a recognised county is always listed', () => {
+  const m = model([alert({ areas: [], unassigned: ['?'] })], file(), '0201');
+  expect(m.unplaced).toHaveLength(1);
+  expect(m.verdict).toBe('read');
+  expect(verdict([], file([msg('siren')]))).toBe('read');
+});
+
+it('names today and tomorrow by the Polish day', () => {
+  expect(dayWord('2026-12-22T22:30:00Z', now)).toBe('Dziś');
+  expect(dayWord('2026-12-22T23:30:00Z', now)).toBe('Jutro');
+  expect(dayWord('2026-12-24T12:00:00Z', now)).toBeNull();
+});

@@ -13,5 +13,8 @@
      z zachowaniem kształtów, czyszczenie topologii, punkt wewnętrzny `lx`/`ly` na licznik alertów
      (powiat tarnowski otacza Tarnów, więc środek ramki leżałby w mieście), dokładność 0,0001°.
   3. `wojewodztwa.geojson` — 16 województw powstałych przez scalenie jednostek po dwóch pierwszych cyfrach TERYT.
+- **Gminy:** `gminy.json` to nazwy gmin i kod powiatu, w którym leżą, bez granic. Służą tylko wyszukiwarce.
+  Warstwa `ms:A03_Granice_gmin`, pobrana 22 grudnia 2026 (2479 jednostek), przetworzona przez
+  [`scripts/prg/gminy.py`](../../../scripts/prg/gminy.py).
 - **Warunki:** dane PRG są udostępniane przez GUGiK bezpłatnie. Uproszczone granice służą do
   orientacji na mapie, nie do celów prawnych ani pomiarowych.

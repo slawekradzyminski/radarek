@@ -546,7 +546,10 @@ fn air(text: &str) -> Option<Air> {
 
 /// Whether the text speaks of an exercise, wherever the word stands. "To nie
 /// są ćwiczenia" is the opposite.
-fn drill(text: &str) -> bool {
+///
+/// The Worker repeats this rule for the voivodes' messages (web/worker/rso.ts);
+/// both run the cases of examples/zasady/cwiczenia.json.
+pub fn drill(text: &str) -> bool {
     let mut t = plain_letters(text);
     for denial in
         ["to nie sa cwiczenia", "nie sa to cwiczenia", "to nie cwiczenia", "to nie jest trening", "to nie trening"]

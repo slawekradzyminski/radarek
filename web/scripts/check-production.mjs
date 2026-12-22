@@ -20,5 +20,13 @@ for (const source of view.sources) {
   if (status?.last_error?.startsWith('invalid_response')) problems.push(`${source.id}: ${status.last_error}`);
   if (silent > source.stale_after_minutes) problems.push(`${source.id}: no successful check for ${silent} min`);
 }
+const rso = await fetch(new URL('/data/syreny.json', url), { signal: AbortSignal.timeout(20_000) });
+if (!rso.ok) problems.push(`rso: HTTP ${rso.status}`);
+else {
+  const { last_success, last_error } = await rso.json();
+  const silent = minutes(last_success);
+  console.log(`rso: last success ${silent} min ago${last_error ? `, last error ${last_error}` : ''}`);
+  if (silent > 60 || last_error?.startsWith('invalid_response')) problems.push(`rso: last success ${silent} min ago, ${last_error ?? 'no error'}`);
+}
 for (const p of problems) console.error(`::error::${p}`);
 process.exitCode = problems.length ? 1 : 0;

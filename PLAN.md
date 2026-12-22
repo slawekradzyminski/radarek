@@ -30,7 +30,12 @@ Na komputerze mapa zajmuje większość ekranu. Obok jest lista alertów widoczn
 | 7. Rozszerzenie źródeł | Alerty RCB odczytane z artykułów. Alarmy z alerts.in.ua po otrzymaniu tokena, zlewnie po zgodzie IMGW, pożary po odpowiedzi BDL. | Zagrożenie z powietrza jest tylko w powiatach z komunikatu i znika po jego odwołaniu. Nierozpoznany komunikat nie trafia do powiatu. Treningi syren nie liczą się jako alerty. |
 | 7.1. Wygląd i krótka historia | Alert jako krótki wiersz, ostrzeżenia o tej samej nazwie w grupie, zakładka „Historia” z 14 dniami. | Najpierw widać co, gdzie i do kiedy, a pełny tekst wydawcy jest po rozwinięciu. Wybrana zmiana cofa mapę do swojej chwili. |
 | 7.2. Poprawki RCB | Wiadomości ze wszystkich artykułów w kolejności czasu, osobny termin i link dla każdego powiatu, trening rozpoznany przed oceną zagrożenia. | Odwołanie z innego artykułu kończy alarm, a alarm w jednym powiecie nie przedłuża go w drugim. |
-| 8. AI (odłożone decyzją z 21.12.2026) | Prosty opis zmian i pomoc przy niejednoznacznych obszarach. | Wyniki AI można sprawdzić w oryginale, a niepewne nie trafiają na mapę. |
+| 8. Dlaczego wyją syreny? | Strona `/syreny`: zapowiedziane treningi, zagrożenia i odwołania z RCB, komunikaty wojewodów z RSO, wyszukiwarka z gminami, 14 dni historii. | Zagrożenie jest zawsze przed treningiem. Brak komunikatu nie jest pokazany jako brak alarmu, a bez aktualnych danych strona mówi, że nie wie. |
+| 9. alerts.in.ua | Alarmy po otrzymaniu tokena. | Ukraińskie alarmy nie trafiają do polskich powiatów. |
+| 10. Powiadomienia Web Push | Powiadomienie o nowym alercie w wybranym powiecie. | Do ustalenia przed startem. |
+| 11. AI (odłożone decyzją z 21.12.2026) | Prosty opis zmian i pomoc przy niejednoznacznych obszarach. | Wyniki AI można sprawdzić w oryginale, a niepewne nie trafiają na mapę. |
+| 12. Zgłoszenia mieszkańców | Zgłoszenia o syrenach, wyraźnie oddzielone od komunikatów. | Do ustalenia przed startem. |
+| 13. Pożary lasów i zlewnie | Po odpowiedzi BDL i zgodzie IMGW na granice. | Źródło ma potwierdzone warunki. |
 
 Etapy 3–5 można zmienić kolejnością zależnie od dostępu do źródeł. Pierwsza wersja nie obejmuje szkoleń, kont użytkowników, powiadomień push ani śledzenia lotów. Radarek pokazuje opublikowane ostrzeżenia. Nie zastępuje komunikatów służb.
 
