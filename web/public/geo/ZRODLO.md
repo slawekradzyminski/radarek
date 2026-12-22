@@ -47,5 +47,5 @@
   (wariant z granicami uznawanymi przez Polskę).
 - **Data pobrania:** 22 grudnia 2026.
 - **Przetworzenie:** [`web/scripts/neighbours.mjs`](../../scripts/neighbours.mjs). Zostają kształty państw wokół Polski, uproszczone do około 1,5 km,
-  i polskie nazwy. Morze to tło mapy. Położenie podpisów ustaliliśmy sami. Granice Polski pochodzą z PRG, więc przy nich widać czasem drugą linię.
+  i polskie nazwy. Morze to tło mapy. Położenie podpisów ustaliliśmy sami. Granic Polski z tego źródła nie rysujemy, bo nasze są z PRG. Granice sąsiadów przedłużamy do najbliższego punktu granicy z PRG.
 - **Warunki:** domena publiczna.

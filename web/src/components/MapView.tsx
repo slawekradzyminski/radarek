@@ -114,7 +114,8 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
     const b = layer.getBounds();
     const opts: L.FitBoundsOptions = { padding: latest.current.phone ? [32, 32] : [90, 90], maxZoom: 9 };
     if (animate) map.current.flyToBounds(b, { ...opts, duration: 0.6 });
-    else map.current.fitBounds(b, opts);
+    // At once: an animated change is lost when the map is resized during it.
+    else map.current.fitBounds(b, { ...opts, animate: false });
   };
 
   useImperativeHandle(ref, () => ({
@@ -326,7 +327,10 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
     const layer = L.geoJSON(land, {
       pane: 'land',
       interactive: false,
-      style: () => ({ className: 'land', fillColor: 'var(--map-abroad)', fillOpacity: 1, color: 'var(--map-abroad-line)', weight: 1 }),
+      style: (f) =>
+        f!.geometry.type === 'MultiLineString'
+          ? { className: 'land-border', color: 'var(--map-abroad-line)', weight: 1.2, fill: false }
+          : { className: 'land', fillColor: 'var(--map-abroad)', fillOpacity: 1, stroke: false },
       pointToLayer: (f, at) =>
         L.marker(at, { icon: L.divIcon({ className: '', html: `<span class="land-label${f.properties.sea ? ' land-label--sea' : ''}">${esc(f.properties.name)}</span>`, iconSize: [0, 0] }), pane: 'land-names', interactive: false, keyboard: false }),
     }).addTo(m);

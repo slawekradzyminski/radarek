@@ -121,6 +121,15 @@ test('a selected county stands out and no two names overlap', async ({ page }) =
   await expect(page.locator('path.focus-veil')).toHaveCount(0);
 });
 
+test('a link to a county opens close to it, also when the page settles meanwhile', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'the size of the map changes on a desktop');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/?dane=demo&powiat=2801');
+  await page.locator('#map svg').first().waitFor();
+  await page.setViewportSize({ width: 1400, height: 860 });
+  await expect(page.locator('.area-label--selected')).toHaveText('pow. bartoszycki');
+});
+
 test('a click on a distant map brings the county closer', async ({ page, isMobile }) => {
   test.skip(isMobile, 'taps on a phone have always done so');
   await open(page, '/');
