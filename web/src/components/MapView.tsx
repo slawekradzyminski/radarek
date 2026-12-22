@@ -19,7 +19,7 @@ export interface MapHandle {
 export type Rivers = GeoJSON.FeatureCollection<GeoJSON.Geometry, { name: string; main: boolean }>;
 
 /** The land around Poland and the names on it (points). */
-export type Land = GeoJSON.FeatureCollection<GeoJSON.Geometry, { name: string; sea?: boolean }>;
+export type Land = GeoJSON.FeatureCollection<GeoJSON.Geometry, { name: string; sea?: boolean; near?: GeoJSON.Position }>;
 
 /** Below this zoom the pins lose their text. */
 const CLOSE = 7.5;
@@ -329,12 +329,35 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
       interactive: false,
       style: (f) =>
         f!.geometry.type === 'MultiLineString'
-          ? { className: 'land-border', color: 'var(--map-abroad-line)', weight: 1.2, fill: false }
+          ? { className: 'land-border', color: 'var(--map-abroad-line)', weight: f!.properties.name === 'granice' ? 1.4 : 0.8, fill: false }
           : { className: 'land', fillColor: 'var(--map-abroad)', fillOpacity: 1, stroke: false },
-      pointToLayer: (f, at) =>
-        L.marker(at, { icon: L.divIcon({ className: '', html: `<span class="land-label${f.properties.sea ? ' land-label--sea' : ''}">${esc(f.properties.name)}</span>`, iconSize: [0, 0] }), pane: 'land-names', interactive: false, keyboard: false }),
+      filter: (f) => f.geometry.type !== 'Point',
     }).addTo(m);
-    return () => void layer.remove();
+    const names = L.layerGroup().addTo(m);
+    // Each name in the first of its places with room for it, or not at all.
+    const draw = () => {
+      names.clearLayers();
+      const { x: width, y: height } = m.getSize();
+      for (const { geometry, properties: p } of land.features) {
+        if (geometry.type !== 'Point') continue;
+        const half = p.name.length * 3.5 + 6;
+        const fits = ([lon, lat]: GeoJSON.Position) => {
+          const { x, y } = m.latLngToContainerPoint([lat, lon]);
+          return x > half && x < width - half && y > 10 && y < height - 10;
+        };
+        const at = [geometry.coordinates, ...(p.near ? [p.near] : [])].find(fits);
+        if (!at) continue;
+        const icon = L.divIcon({ className: '', html: `<span class="land-label${p.sea ? ' land-label--sea' : ''}">${esc(p.name)}</span>`, iconSize: [0, 0] });
+        L.marker([at[1], at[0]], { icon, pane: 'land-names', interactive: false, keyboard: false }).addTo(names);
+      }
+    };
+    draw();
+    m.on('moveend resize', draw);
+    return () => {
+      m.off('moveend resize', draw);
+      layer.remove();
+      names.remove();
+    };
   }, [land, counties, voivodeships]);
 
   // Close to a county, the rest of the map steps back.

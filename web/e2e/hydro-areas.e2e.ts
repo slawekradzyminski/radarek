@@ -102,8 +102,14 @@ test('the map names the warnings, the neighbours and the sea', async ({ page, is
   await open(page, '/');
   await expect(page.locator('.warning-label', { hasText: isMobile ? 'Wzrost wody' : 'Wezbranie lub wzrost wody' })).toHaveCount(1);
   await expect(page.locator('path.land').first()).toBeAttached();
-  await expect(page.locator('.land-label--sea')).toHaveText('Morze Bałtyckie');
-  await expect(page.locator('.land-label', { hasText: 'Ukraina' })).toBeAttached();
+  await expect(page.locator('.land-label--sea', { hasText: 'Morze Bałtyckie' })).toHaveCount(1);
+  await expect(page.locator('.land-label', { hasText: 'Czechy' })).toHaveCount(1);
+  // A name that would be cut off at the edge is left out.
+  const cut = await page.locator('.land-label').evaluateAll((els) => {
+    const map = document.querySelector('#map')!.getBoundingClientRect();
+    return els.filter((e) => e.getBoundingClientRect().left < map.left || e.getBoundingClientRect().right > map.right).map((e) => e.textContent);
+  });
+  expect(cut).toEqual([]);
   await expect(page.locator('#regional')).toContainText('Woda w rzece się podnosi');
 });
 

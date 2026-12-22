@@ -46,6 +46,6 @@
 - **Źródło:** Natural Earth 1:10 mln, `https://naciscdn.org/naturalearth/10m/cultural/ne_10m_admin_0_countries_pol.zip`
   (wariant z granicami uznawanymi przez Polskę).
 - **Data pobrania:** 22 grudnia 2026.
-- **Przetworzenie:** [`web/scripts/neighbours.mjs`](../../scripts/neighbours.mjs). Zostają kształty państw wokół Polski, uproszczone do około 1,5 km,
+- **Przetworzenie:** [`web/scripts/neighbours.mjs`](../../scripts/neighbours.mjs). Zostaje ląd od wschodniej Anglii po Ukrainę i od Bułgarii po południową Finlandię, uproszczone z dokładnością do około 700 m, bez wysp mniejszych niż 40 km²,
   i polskie nazwy. Morze to tło mapy. Położenie podpisów ustaliliśmy sami. Granic Polski z tego źródła nie rysujemy, bo nasze są z PRG. Granice sąsiadów przedłużamy do najbliższego punktu granicy z PRG.
 - **Warunki:** domena publiczna.
