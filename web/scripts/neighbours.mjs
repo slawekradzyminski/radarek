@@ -11,6 +11,7 @@ import mapshaper from 'mapshaper';
 
 const NAME = 'ne_10m_admin_0_countries_pol';
 const URL_ = `https://naciscdn.org/naturalearth/10m/cultural/${NAME}.zip`;
+const LAKES = 'https://naciscdn.org/naturalearth/10m/physical/ne_10m_lakes.zip';
 const OUT = new URL('../public/geo/sasiedzi.json', import.meta.url);
 /** As far as the map can be dragged. */
 const BBOX = '0,41,38,62';
@@ -57,16 +58,21 @@ const LABELS = [
 
 const work = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'ne-'));
 mkdirSync(work, { recursive: true });
-const zip = join(work, 'ne.zip');
-if (!existsSync(zip)) execFileSync('curl', ['-fsS', '-m', '300', '-o', zip, URL_], { stdio: 'inherit' });
-execFileSync('unzip', ['-o', '-q', zip, '-d', work]);
+for (const [file, url] of [['ne.zip', URL_], ['lakes.zip', LAKES]]) {
+  const zip = join(work, file);
+  if (!existsSync(zip)) execFileSync('curl', ['-fsS', '-m', '300', '-o', zip, url], { stdio: 'inherit' });
+  execFileSync('unzip', ['-o', '-q', zip, '-d', work]);
+}
+// Natural Earth counts the Vistula Lagoon, and others open to the sea, as land with a salt lake.
+const lagoons = join(work, 'lagoons.json');
+await mapshaper.runCommands(`-i "${join(work, 'ne_10m_lakes.shp')}" -clip bbox=${BBOX} -filter "featurecla === 'Alkaline Lake'" -o "${lagoons}" format=geojson`);
 const shp = join(work, `${NAME}.shp`);
 // The land is one shape under everything. Poland stays in it, to fill the gaps
 // between two sources of borders, but its own border is drawn from PRG only:
 // a second line beside it would look like a mistake.
 const POLAND = 'Polska';
 const out = await mapshaper.applyCommands(
-  `-i "${shp}" -clip bbox=${BBOX} -each "name=NAME_PL" -filter-fields name -filter-islands min-area=40km2 -simplify dp interval=700 keep-shapes -clean ` +
+  `-i "${shp}" -clip bbox=${BBOX} -each "name=NAME_PL" -filter-fields name -erase "${lagoons}" -filter-islands min-area=40km2 -simplify dp interval=700 keep-shapes -clean ` +
     `-lines + name=lines each="a = A.name, b = B ? B.name : ''" ` +
     `-o target=lines lines.json format=geojson precision=0.002 ` +
     `-dissolve target=1 + name=land -o target=land land.json format=geojson precision=0.002`,

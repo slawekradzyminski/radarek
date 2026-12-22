@@ -62,6 +62,31 @@ export function hydroShapes(snap: Snapshot, sources: Source[], categories: Set<s
   return out;
 }
 
+/** Gauges on the coast stand in the water, up to about this far (km) from the drawn land. */
+const SHORE_KM = 3;
+
+/** The county of a point; beside the drawn land, the nearest one. */
+export function countyAt(counties: GeoJSON.FeatureCollection<GeoJSON.Geometry, { teryt: string }>, lat: number, lon: number): string | null {
+  const within = counties.features.find((f) => inside(f.geometry, lat, lon));
+  if (within) return within.properties.teryt;
+  let best: string | null = null;
+  let least = SHORE_KM;
+  const kx = 111.3 * Math.cos((lat * Math.PI) / 180);
+  for (const { geometry, properties } of counties.features) {
+    const polygons = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.type === 'MultiPolygon' ? geometry.coordinates : [];
+    for (const ring of polygons.flat())
+      for (let i = 1; i < ring.length; i++) {
+        // Distance to the segment, with the point at the origin.
+        const [ax, ay] = [(ring[i - 1][0] - lon) * kx, (ring[i - 1][1] - lat) * 111.3];
+        const [dx, dy] = [(ring[i][0] - ring[i - 1][0]) * kx, (ring[i][1] - ring[i - 1][1]) * 111.3];
+        const t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy || 1)));
+        const d = Math.hypot(ax + t * dx, ay + t * dy);
+        if (d < least) [least, best] = [d, properties.teryt];
+      }
+  }
+  return best;
+}
+
 /** Whether a point lies in a county's simplified border. */
 export function inside(geometry: GeoJSON.Geometry, lat: number, lon: number): boolean {
   const polygons = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.type === 'MultiPolygon' ? geometry.coordinates : [];

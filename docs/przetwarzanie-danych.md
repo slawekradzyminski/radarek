@@ -36,7 +36,7 @@ Przetwarzanie wykonuje adapter w Rust: [`importer/src/imgw.rs`](../importer/src/
 Kod: [`web/worker/gauges.ts`](../web/worker/gauges.ts). Co 10 minut pobieramy `https://danepubliczne.imgw.pl/api/data/hydro`.
 
 1. **Co pokazujemy.** Stan wody w centymetrach i jego porównanie ze stanem ostrzegawczym i alarmowym tego wodowskazu. Stan równy progowi traktujemy jako osiągnięty. To pomiar, a nie ostrzeżenie, więc nie wliczamy go do liczby ostrzeżeń.
-2. **Które stacje.** Tylko te, które mają współrzędne, oba progi i pomiar z ostatnich 6 godzin. Dla kraju wymieniamy wodowskazy powyżej progu, a dla powiatu wszystkie w jego uproszczonych granicach. Wodowskaz na rzece granicznej może więc trafić do sąsiedniego powiatu.
+2. **Które stacje.** Tylko te, które mają współrzędne, oba progi i pomiar z ostatnich 6 godzin. Dla kraju wymieniamy wodowskazy powyżej progu, a dla powiatu wszystkie w jego uproszczonych granicach. Wodowskaz na brzegu morza, do 3 km od narysowanego lądu, przypisujemy do najbliższego powiatu. Wodowskaz na rzece granicznej może więc trafić do sąsiedniego powiatu.
 3. **Błędy.** Nieudany odczyt nie zmienia danych. Każdy pomiar ma własną godzinę i znika po 6 godzinach. Gdy nie mamy żadnego odczytu, piszemy, że nie znamy stanów wody.
 
 ## Jakość powietrza GIOŚ

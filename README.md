@@ -100,7 +100,7 @@ Testy Rust sprawdzają przebieg zegara, historię widoczną z obszaru B, ponowny
 
 ### Granice powiatów
 
-Uproszczone granice PRG (GUGiK) leżą w `web/public/geo/`. Pochodzenie, datę i sposób przetworzenia opisuje [`ZRODLO.md`](web/public/geo/ZRODLO.md). Odświeżenie: `scripts/prg/fetch.sh` (pobiera ok. 60 MB z usługi WFS).
+Uproszczone granice PRG (GUGiK) leżą w `web/public/geo/`. Pochodzenie, datę i sposób przetworzenia opisuje [`ZRODLO.md`](web/public/geo/ZRODLO.md). Odświeżenie: `scripts/prg/fetch.sh` (pobiera ok. 60 MB z usługi WFS i ok. 130 MB z BDOO, z którego bierzemy linię brzegową).
 
 ### Rzeki i obszary ostrzeżeń hydrologicznych
 

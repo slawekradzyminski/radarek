@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { areasOf, hydroIndex, hydroShapes, inside, meaningOf, reaches, type HydroGeo } from './hydro';
+import { areasOf, countyAt, hydroIndex, hydroShapes, inside, meaningOf, reaches, type HydroGeo } from './hydro';
 import type { Alert, Snapshot, Source } from '../types';
 
 const read = (name: string) => JSON.parse(readFileSync(new URL(`../../public/geo/${name}`, import.meta.url), 'utf8'));
@@ -70,6 +70,14 @@ describe('the map files', () => {
     const rivers = read('rzeki.json') as GeoJSON.FeatureCollection<GeoJSON.Geometry, { name: string; main: boolean }>;
     const main = rivers.features.filter((f) => f.properties.main).map((f) => f.properties.name);
     expect(main).toEqual(expect.arrayContaining(['Wisła', 'Odra', 'Warta', 'Bug', 'Nysa Łużycka']));
+  });
+
+  it('the sea is not land, but a gauge at the shore has its county', () => {
+    const puck = counties.features.find((f) => f.properties.teryt === '2211')!;
+    expect(inside(puck.geometry, 54.65, 18.6)).toBe(false); // Puck Bay
+    expect(countyAt(counties, 54.6, 18.8)).toBe('2211'); // the harbour of Hel
+    expect(countyAt(counties, 54.65, 18.62)).toBeNull(); // the middle of the bay
+    expect(countyAt(counties, 52.23, 21.01)).toBe('1465');
   });
 
   it('finds the county of a point', () => {

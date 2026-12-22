@@ -23,7 +23,7 @@ import { coverage as coverageOf, isSevere, plannedCoverage, regionalCoverage, st
 import { answerFor, unplacedRcb } from '../model/answer';
 import { formatDateTime } from '../model/format';
 import { freshGauges, gaugeState, type GaugeFile } from '../model/gauges';
-import { areasOf, hydroIndex, hydroShapes, inside, reaches, type HydroGeo } from '../model/hydro';
+import { areasOf, countyAt, hydroIndex, hydroShapes, reaches, type HydroGeo } from '../model/hydro';
 import { announcedStart, dayKey, endOfDay, historyEvents, snapshotAt, type HistoryEvent } from '../model/history';
 import { countySpots, hydroSpots, warningLabels } from '../model/mapLabels';
 import { panelModel, tooltipLines } from '../model/panel';
@@ -138,10 +138,8 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
   }, [shown, data, kinds, areaIndex, areasLoading, unfolded, historyOpen]);
   const gauges = useMemo(() => (gaugeFile.data?.last_success ? freshGauges(gaugeFile.data.stations, now) : null), [gaugeFile.data, now]);
   const highGauges = useMemo(() => (riversOpen && gauges ? gauges.filter((g) => gaugeState(g) !== 'normal') : []), [riversOpen, gauges]);
-  const placeGauges = useMemo(() => {
-    const border = selected && geo.counties.features.find((f) => f.properties.teryt === selected)?.geometry;
-    return border && gauges ? gauges.filter((g) => inside(border, g.lat, g.lon)) : gauges;
-  }, [gauges, selected, geo]);
+  const gaugeCounty = useMemo(() => new Map((selected && gauges ? gauges : []).map((g) => [g.id, countyAt(geo.counties, g.lat, g.lon)])), [gauges, !selected, geo]);
+  const placeGauges = useMemo(() => (selected && gauges ? gauges.filter((g) => gaugeCounty.get(g.id) === selected) : gauges), [gauges, selected, gaugeCounty]);
   const warnings = useMemo(
     () => warningLabels([...countySpots(shown, data.sources, kinds, areas), ...hydroSpots(shapes, hydroFile.data, phone)]),
     [shown, data, kinds, areas, shapes, hydroFile.data, phone],
