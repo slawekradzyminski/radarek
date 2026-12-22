@@ -10,7 +10,7 @@ import mapshaper from 'mapshaper';
 
 const URL_ = 'https://opendata.geoportal.gov.pl/bdoo/2026/Polska_BDOO.zip';
 const OUT = new URL('../public/geo/rzeki.json', import.meta.url);
-/** Rivers from this length are drawn from the start, the shorter ones up close. */
+/** Rivers from this length have a thicker line. */
 const MAIN_KM = 150;
 const MIN_KM = 50;
 

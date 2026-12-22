@@ -51,6 +51,9 @@ export function MapSources() {
         <li>
           Rzeki: <A href="https://www.geoportal.gov.pl/pl/dane/baza-danych-obiektow-ogolnogeograficznych-bdoo/">BDOO, GUGiK</A> (uproszczone)
         </li>
+        <li>
+          Sąsiedzi: <A href="https://www.naturalearthdata.com/">Natural Earth</A> (uproszczone)
+        </li>
       </ul>
     </details>
   );

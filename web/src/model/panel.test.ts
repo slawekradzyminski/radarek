@@ -51,6 +51,23 @@ describe('panel model', () => {
   );
 });
 
+describe('the tooltip names what the colours mean', () => {
+  const at = new Date('2026-12-21T12:00:00Z');
+  const fog: Alert = { ...alert('m', 'imgw-meteo', ['1061']), title: 'Gęsta mgła', level: '1', valid_until: '2026-12-22T08:00:00Z' };
+  it('a warning by name, end and level', () => {
+    const s: Snapshot = { ...snap, alerts: [fog], by_area: { '1061': [{ key: 'm', covers_now: true, revisions: [1] }] } };
+    expect(tooltipLines(s, [meteo], '1061', new Set(['meteo']), null, at)).toEqual(['Gęsta mgła · do jutra, 09:00 · stopień 1']);
+  });
+  it('a river warning in the areas it reaches', () => {
+    const area = { code: 'Z', name: 'Z', kind: 'basin' as const, counties: ['1001'] };
+    const flood: Alert = { ...alert('h', 'imgw-hydro', ['10']), title: 'Wezbranie', level: '2', valid_until: '2026-12-22T08:00:00Z', parts: ['Z'] };
+    const s: Snapshot = { ...snap, alerts: [flood], by_area: { '10': [{ key: 'h', covers_now: true, revisions: [1] }] } };
+    const lines = (code: string) => tooltipLines(s, [hydro], code, new Set(['hydro']), new Map([['Z', area]]), at);
+    expect(lines('1001')).toEqual(['Rzeki, w powiecie lub jego części:', 'Wezbranie · do jutra, 09:00 · stopień 2']);
+    expect(lines('1002')).toEqual(['Brak alertów dla powiatu w podłączonych źródłach']);
+  });
+});
+
 describe('phase 5: a measurement at a station is not an alert for the county', () => {
   const air: Source = { ...hydro, id: 'gios-air', category: 'air' };
   const measured: Alert = {

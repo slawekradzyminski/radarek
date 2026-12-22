@@ -41,6 +41,10 @@
   --alarm: #4c1d95;
   --watch: #ede9fe;
   --map-base: #fff;
+  --map-water: #cfe3f1;
+  --map-abroad: #e8ebef;
+  --map-abroad-line: #bcc6d1;
+  --map-veil: rgba(241, 245, 249, .55);
   --map-line: #c3cdd8;
   --map-region: #7b8a9c;
   --warn: #b45309;
@@ -103,6 +107,10 @@
     --alarm: #5b21b6;
     --watch: #2b2452;
     --map-base: #1e293b;
+    --map-water: #0b2239;
+    --map-abroad: #141b29;
+    --map-abroad-line: #2f3b4e;
+    --map-veil: rgba(15, 23, 42, .5);
     --map-line: #3d4d65;
     --map-region: #72839a;
     --warn: #fbbf24;
@@ -203,7 +211,7 @@ a { color: var(--focus); }
 .map-sources summary::-webkit-details-marker { display: none; }
 .map-sources summary:hover, .map-sources[open] summary { background: var(--card); color: var(--ink); }
 .map-sources ul { position: absolute; right: 0; bottom: 52px; width: max-content; max-width: min(320px, 84vw); margin: 0; padding: 12px 16px; list-style: none; display: grid; gap: 6px; border-radius: 12px; background: var(--card); box-shadow: 0 8px 28px rgba(15, 23, 42, .18); }
-#map { height: 100%; background: var(--sea); font: inherit; }
+#map { height: 100%; background: var(--map-water); font: inherit; }
 /* Counties are clicked, not tabbed to; the zoom buttons and links keep the focus ring. */
 .leaflet-container path:focus { outline: none; }
 .leaflet-container a:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
@@ -229,6 +237,18 @@ a { color: var(--focus); }
   transform: translate(-50%, 14px); text-align: center;
 }
 .area-label--city { color: #1e293b; font-weight: 600; transform: translate(-50%, calc(-100% - 13px)); }
+.area-label--selected { color: var(--ink); font-size: 14px; font-weight: 700; }
+/* What the colour under it means. */
+.warning-label {
+  display: inline-block; transform: translate(-50%, -50%); padding: 3px 8px; border-radius: 6px; white-space: nowrap; pointer-events: none;
+  background: var(--card); color: var(--ink); border: 1px solid var(--edge); font: 600 13px/1.2 'Inter Variable', Inter, sans-serif;
+}
+.warning-label--below { transform: translate(-50%, 15px); }
+.warning-label--above { transform: translate(-50%, calc(-100% - 15px)); }
+.land-label { display: inline-block; transform: translate(-50%, -50%); white-space: nowrap; font: 500 12px/1.2 'Inter Variable', Inter, sans-serif; color: var(--ink-3); }
+.land-label--sea { font-style: italic; }
+.map--far .focus-veil, .map--far .focus-border { display: none; }
+.card__meaning { color: var(--ink-3); }
 .count-pin--stale { background: var(--card); color: var(--ink); border: 2px dashed var(--ink); }
 
 .banner {

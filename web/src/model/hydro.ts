@@ -34,6 +34,16 @@ export function reaches(a: Pick<Alert, 'parts'>, county: string, index: HydroInd
 /** Low water and high water are opposite news, so they never look alike. */
 export const isDrought = (a: Pick<Alert, 'title'>) => /susz/i.test(a.title ?? '');
 
+/** What a warning's name means, for people who do not know the terms; null for a name we do not know. */
+export function meaningOf(a: Pick<Alert, 'title'>): string | null {
+  const t = a.title ?? '';
+  if (isDrought(a)) return 'W rzekach płynie bardzo mało wody, mniej niż wynosi średnia z najniższych przepływów z wielu lat (SNQ).';
+  if (/wezbranie/i.test(t) && /alarmow/i.test(t)) return 'Woda w rzece się podnosi i przekroczyła stan alarmowy na wodowskazie albo może go przekroczyć.';
+  if (/wezbranie/i.test(t) && /ostrzegawcz/i.test(t)) return 'Woda w rzece się podnosi i przekroczyła stan ostrzegawczy na wodowskazie albo może go przekroczyć.';
+  if (/wzrost/i.test(t)) return 'Woda w rzekach może szybko przybrać, zwłaszcza w mniejszych.';
+  return null;
+}
+
 export interface HydroShape {
   kind: 'high' | 'drought';
   stale: boolean;

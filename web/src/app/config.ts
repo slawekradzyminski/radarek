@@ -12,6 +12,7 @@ export const HISTORY_URL = '/data/history.json';
 export const SIRENS_URL = '/data/syreny.json';
 export const GAUGES_URL = '/data/wodowskazy.json';
 export const RIVERS_URL = '/geo/rzeki.json';
+export const NEIGHBOURS_URL = '/geo/sasiedzi.json';
 export const HYDRO_AREAS_URL = '/geo/obszary-hydro.json';
 
 export const PROCESSING_DOC = 'https://github.com/slawekradzyminski/radarek/blob/main/docs/przetwarzanie-danych.md';

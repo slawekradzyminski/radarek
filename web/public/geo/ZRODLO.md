@@ -40,3 +40,12 @@
   które mają w bazie co najmniej 50 km (z ramionami bocznymi), uproszczone do około 400 m. BDOO pomija rzeki na granicy państwa,
   więc odcinki Bugu, Odry i Nysy Łużyckiej uzupełnia linia granicy z PRG. Krótsze rzeki graniczne, np. Olza, mogą mieć przerwy.
 - **Warunki:** GUGiK udostępnia BDOO bezpłatnie i do dowolnego wykorzystania. Linie służą do orientacji na mapie.
+
+# Sąsiedzi i Bałtyk — `sasiedzi.json`
+
+- **Źródło:** Natural Earth 1:10 mln, `https://naciscdn.org/naturalearth/10m/cultural/ne_10m_admin_0_countries_pol.zip`
+  (wariant z granicami uznawanymi przez Polskę).
+- **Data pobrania:** 22 grudnia 2026.
+- **Przetworzenie:** [`web/scripts/neighbours.mjs`](../../scripts/neighbours.mjs). Zostają kształty państw wokół Polski, uproszczone do około 1,5 km,
+  i polskie nazwy. Morze to tło mapy. Położenie podpisów ustaliliśmy sami. Granice Polski pochodzą z PRG, więc przy nich widać czasem drugą linię.
+- **Warunki:** domena publiczna.

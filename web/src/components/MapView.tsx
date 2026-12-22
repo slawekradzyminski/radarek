@@ -4,6 +4,7 @@ import { BASE_FILL, BASE_STROKE, COLORS, HYDRO_SHAPES, PLANNED, REGION_STROKE, R
 import type { CoverageInfo, Planned, StationPin } from '../model/alerts';
 import { gaugeState, type Gauge } from '../model/gauges';
 import type { HydroGeo, HydroShape } from '../model/hydro';
+import { fitting, type Box, type WarningLabel } from '../model/mapLabels';
 import type { AreaInfo } from '../types';
 import { MapSources } from './MapSources';
 
@@ -11,13 +12,19 @@ const POLAND_BOUNDS = L.latLngBounds([49.0, 14.1], [54.85, 24.15]);
 
 export interface MapHandle {
   fitPoland(): void;
-  focusArea(code: string, animate?: boolean): void;
+  /** `keep`: leave a map that is already close as it is. */
+  focusArea(code: string, animate?: boolean, keep?: boolean): void;
 }
 
 export type Rivers = GeoJSON.FeatureCollection<GeoJSON.Geometry, { name: string; main: boolean }>;
 
-/** From this zoom the shorter rivers are drawn too. */
+/** The land around Poland and the names on it (points). */
+export type Land = GeoJSON.FeatureCollection<GeoJSON.Geometry, { name: string; sea?: boolean }>;
+
+/** Below this zoom the pins lose their text. */
 const CLOSE = 7.5;
+/** From this zoom the counties are named. */
+const NAMES = 8;
 
 interface Props {
   ref?: Ref<MapHandle>;
@@ -33,9 +40,11 @@ interface Props {
   /** Areas of hydro warnings to draw, by code, and their shapes. */
   shapes: Map<string, HydroShape>;
   hydroGeo: HydroGeo | null;
+  land: Land | null;
+  /** Names of the warnings, for the areas they colour. */
+  warnings: WarningLabel[];
+  /** Null until the river list is opened. */
   rivers: Rivers | null;
-  /** The river list is open: draw also the shorter rivers. */
-  allRivers: boolean;
   /** River gauges over a threshold. */
   gauges: Gauge[];
   selected: string | null;
@@ -58,7 +67,7 @@ function fillFor(info: CoverageInfo): string {
  * The county map. Leaflet owns its DOM; React passes in what to show and the
  * effects below apply it. Layers are built once per boundary file.
  */
-export function MapView({ ref, counties, voivodeships, coverage, planned, regional, stations, shapes, hydroGeo, rivers, allRivers, gauges, selected, phone, tooltip, onSelect }: Props) {
+export function MapView({ ref, counties, voivodeships, coverage, planned, regional, stations, shapes, hydroGeo, land, warnings, rivers, gauges, selected, phone, tooltip, onSelect }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const layers = useRef(new Map<string, L.Path>());
@@ -91,23 +100,27 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
     });
   };
 
-  const fitPoland = () => {
+  const fitPoland = (animate = false) => {
     const pad: L.FitBoundsOptions = { padding: latest.current.phone ? [4, 4] : [24, 24] };
-    map.current?.fitBounds(POLAND_BOUNDS, pad);
+    // Flying also when animated: fitBounds in the middle of a flight to a
+    // county is lost, and the map stays close.
+    if (animate) map.current?.flyToBounds(POLAND_BOUNDS, { ...pad, duration: 0.4 });
+    else map.current?.fitBounds(POLAND_BOUNDS, { ...pad, animate: false });
   };
 
   const focusArea = (code: string, animate = true) => {
     const layer = layers.current.get(code) as unknown as L.Polygon | undefined;
     if (!layer || !map.current) return;
     const b = layer.getBounds();
-    const opts: L.FitBoundsOptions = { padding: latest.current.phone ? [32, 32] : [90, 90], maxZoom: 8.5 };
+    const opts: L.FitBoundsOptions = { padding: latest.current.phone ? [32, 32] : [90, 90], maxZoom: 9 };
     if (animate) map.current.flyToBounds(b, { ...opts, duration: 0.6 });
     else map.current.fitBounds(b, opts);
   };
 
   useImperativeHandle(ref, () => ({
-    fitPoland,
-    focusArea: (code, animate = true) => {
+    fitPoland: () => fitPoland(true),
+    focusArea: (code, animate = true, keep = false) => {
+      if (keep && (map.current?.getZoom() ?? 0) >= NAMES) return;
       focusArea(code, animate);
       framing.current.ready = true;
     },
@@ -130,7 +143,7 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
     });
     map.current = m;
     // Above the counties, below the pins; a click goes through to the county.
-    for (const [name, z] of [['hydro', 405], ['rivers', 410]] as const) {
+    for (const [name, z] of [['land', 390], ['land-names', 391], ['hydro', 405], ['rivers', 410], ['veil', 415]] as const) {
       const pane = m.createPane(name);
       pane.style.zIndex = String(z);
       pane.style.pointerEvents = 'none';
@@ -171,16 +184,7 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
       onEachFeature: (f, layer) => regions.current.set((f.properties as { woj: string }).woj, layer as L.Polygon),
     }).addTo(m);
 
-    const labels = L.layerGroup();
-    for (const f of counties.features) {
-      const a = f.properties;
-      const text = a.kind === 'city' ? a.label : a.label.replace(/^powiat /, 'pow. ');
-      const icon = L.divIcon({ className: '', html: `<span class="area-label${a.kind === 'city' ? ' area-label--city' : ''}">${esc(text)}</span>`, iconSize: [0, 0] });
-      L.marker([a.ly, a.lx], { icon, interactive: false, keyboard: false }).addTo(labels);
-    }
     const toggleLabels = () => {
-      if (m.getZoom() >= 8) labels.addTo(m);
-      else labels.remove();
       // Far out a station is a dot; closer, it names the pollutant.
       m.getContainer().classList.toggle('map--far', m.getZoom() < CLOSE);
     };
@@ -297,22 +301,12 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
     return () => void layer.remove();
   }, [shapes, hydroGeo, counties, voivodeships]);
 
-  // Rivers for orientation, the shorter ones up close or with the river list.
+  // Rivers for orientation, only with the river list open.
   useEffect(() => {
-    const m = map.current;
-    if (!m || !rivers) return;
-    const part = (main: boolean) =>
-      L.geoJSON(rivers, { pane: 'rivers', interactive: false, filter: (f) => f.properties.main === main, style: () => ({ className: 'river', color: RIVER, weight: main ? 1.6 : 0.9, fill: false }) });
-    const [long, short] = [part(true).addTo(m), part(false)];
-    const follow = () => void (allRivers || m.getZoom() >= CLOSE ? short.addTo(m) : short.remove());
-    follow();
-    m.on('zoomend', follow);
-    return () => {
-      m.off('zoomend', follow);
-      long.remove();
-      short.remove();
-    };
-  }, [rivers, allRivers, counties, voivodeships]);
+    if (!map.current || !rivers) return;
+    const layer = L.geoJSON(rivers, { pane: 'rivers', interactive: false, style: (f) => ({ className: 'river', color: RIVER, weight: f!.properties.main ? 1.6 : 0.9, fill: false }) }).addTo(map.current);
+    return () => void layer.remove();
+  }, [rivers, counties, voivodeships]);
 
   useEffect(() => {
     const group = gaugePins.current;
@@ -325,17 +319,88 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
     }
   }, [gauges, counties, voivodeships]);
 
-  // The phone layout changes the paddings: frame Poland again.
-  const firstPhone = useRef(true);
+  // Land under everything; what is left of the background is the sea.
   useEffect(() => {
-    if (firstPhone.current) {
-      firstPhone.current = false;
-      return;
-    }
+    const m = map.current;
+    if (!m || !land) return;
+    const layer = L.geoJSON(land, {
+      pane: 'land',
+      interactive: false,
+      style: () => ({ className: 'land', fillColor: 'var(--map-abroad)', fillOpacity: 1, color: 'var(--map-abroad-line)', weight: 1 }),
+      pointToLayer: (f, at) =>
+        L.marker(at, { icon: L.divIcon({ className: '', html: `<span class="land-label${f.properties.sea ? ' land-label--sea' : ''}">${esc(f.properties.name)}</span>`, iconSize: [0, 0] }), pane: 'land-names', interactive: false, keyboard: false }),
+    }).addTo(m);
+    return () => void layer.remove();
+  }, [land, counties, voivodeships]);
+
+  // Close to a county, the rest of the map steps back.
+  useEffect(() => {
+    const m = map.current;
+    const shape = selected ? (layers.current.get(selected) as L.Polygon | undefined) : undefined;
+    if (!m || !shape) return;
+    const rings = (shape.getLatLngs() as L.LatLng[][][] | L.LatLng[][]).flat(1) as (L.LatLng[] | L.LatLng)[];
+    const holes = (Array.isArray(rings[0]) ? rings : (shape.getLatLngs() as L.LatLng[][])) as L.LatLng[][];
+    const world: L.LatLngTuple[] = [[30, -20], [30, 60], [70, 60], [70, -20]];
+    const veil = L.polygon([world, ...holes], { pane: 'veil', interactive: false, stroke: false, fillColor: 'var(--map-veil)', fillOpacity: 1, className: 'focus-veil' }).addTo(m);
+    // The border again, above the rivers and areas that cross it.
+    const border = L.polygon(shape.getLatLngs() as L.LatLng[][], { pane: 'veil', interactive: false, fill: false, color: 'var(--ink)', weight: 3, className: 'focus-border' }).addTo(m);
+    return () => {
+      veil.remove();
+      border.remove();
+    };
+  }, [selected, counties, voivodeships]);
+
+  // Names, the most important first; one that would cover another waits for a closer zoom.
+  useEffect(() => {
+    const m = map.current;
+    if (!m) return;
+    const group = L.layerGroup().addTo(m);
+    const pen = document.createElement('canvas').getContext('2d')!;
+    type Name = Box & { at: L.LatLngTuple; html: string };
+    const draw = () => {
+      group.clearLayers();
+      const zoom = m.getZoom();
+      const names: Name[][] = [];
+      // `spots`: how far below its point a name may go, with the class for it.
+      const add = (at: L.LatLngTuple, text: string, size: number, h: number, spots: [number, string][]) => {
+        pen.font = `600 ${size}px "Inter Variable", Inter, sans-serif`;
+        const p = m.project(at, zoom);
+        const w = pen.measureText(text).width + 8;
+        names.push(spots.map(([dy, name]) => ({ at, html: `<span class="${name}">${esc(text)}</span>`, x: p.x - w / 2, y: p.y + dy - h / 2, w, h })));
+      };
+      const county = (a: AreaInfo) => {
+        const city = a.kind === 'city';
+        const text = city ? a.label : a.label.replace(/^powiat /, 'pow. ');
+        const kind = `${city ? ' area-label--city' : ''}${a.teryt === selected ? ' area-label--selected' : ''}`;
+        add([a.ly, a.lx], text, a.teryt === selected ? 14 : 11, 15, [[city ? -20 : 20, `area-label${kind}`]]);
+      };
+      const all = counties.features.map((f) => f.properties);
+      const mine = zoom >= NAMES && all.find((a) => a.teryt === selected);
+      if (mine) county(mine);
+      // On one or two areas the name would hide them, so it goes below.
+      const beside: [number, string][] = [[26, 'warning-label warning-label--below'], [-26, 'warning-label warning-label--above']];
+      for (const w of warnings) add([w.lat, w.lon], w.text, 13, 22, w.size < 3 ? beside : [[0, 'warning-label'], ...beside]);
+      if (zoom >= NAMES) for (const city of [true, false]) for (const a of all) if (a !== mine && (a.kind === 'city') === city) county(a);
+      for (const n of fitting(names)) L.marker(n.at, { icon: L.divIcon({ className: '', html: n.html, iconSize: [0, 0] }), interactive: false, keyboard: false, zIndexOffset: 500 }).addTo(group);
+    };
+    draw();
+    m.on('zoomend', draw);
+    return () => {
+      m.off('zoomend', draw);
+      group.remove();
+    };
+  }, [warnings, selected, counties, voivodeships]);
+
+  // The phone layout changes the paddings: frame the map again.
+  const wasPhone = useRef(phone);
+  useEffect(() => {
+    if (wasPhone.current === phone) return;
+    wasPhone.current = phone;
     if (phone) map.current?.dragging.disable();
     else map.current?.dragging.enable();
     map.current?.invalidateSize();
-    fitPoland();
+    if (latest.current.selected) focusArea(latest.current.selected, false);
+    else fitPoland();
   }, [phone]);
 
   return (

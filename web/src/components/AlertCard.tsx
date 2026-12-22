@@ -13,7 +13,7 @@ import {
   stateLabel,
   validityText,
 } from '../model/wording';
-import { isDrought } from '../model/hydro';
+import { isDrought, meaningOf } from '../model/hydro';
 import { TextDiff as TextDiffSlot } from './TextDiff';
 import type { Alert, Snapshot, Source } from '../types';
 
@@ -110,6 +110,8 @@ interface Props {
   ctx: CardContext;
   /** In a group of alerts of one name, the river basin tells them apart. */
   heading?: string;
+  /** Open from the start. */
+  open?: boolean;
 }
 
 /**
@@ -117,7 +119,7 @@ interface Props {
  * text, and that to every field and change. In a selected county the alerts in
  * force are open from the start.
  */
-export function AlertCard({ card, ctx, heading }: Props) {
+export function AlertCard({ card, ctx, heading, open = false }: Props) {
   const a = card.alert;
   const src = ctx.sourceOf(a.source);
   const health = ctx.snap.sources.find((x) => x.id === a.source);
@@ -146,12 +148,13 @@ export function AlertCard({ card, ctx, heading }: Props) {
       className={`card card--${src.category}${card.regional && isDrought(a) ? ' card--drought' : ''}${card.exercise ? ' card--exercise' : ''}${urgent ? ' card--urgent' : ''}${card.coversNow ? '' : ' is-inactive'}`}
       aria-label={heading ? `${title}: ${heading}` : title}
     >
-      <details open={urgent || (ownCounty && card.coversNow)}>
+      <details open={urgent || ((ownCounty || open) && card.coversNow)}>
         <summary className="card__head">
           <span className="card__swatch" />
           <span className="card__lines">
             <span className={`state${badge ? '' : ' visually-hidden'}`}>{badge && a.state === 'upcoming' && !card.exercise ? badge : stateText}</span>
             <strong className="card__title">{heading ?? title}</strong>
+            {!heading && card.regional && meaningOf(a) && <span className="card__line card__meaning">{meaningOf(a)}</span>}
             {place && <span className="card__line">{place}</span>}
             {!heading && <span className="card__line">{timeText(a, src, ctx.healthNow)}</span>}
           </span>

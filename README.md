@@ -104,7 +104,7 @@ Uproszczone granice PRG (GUGiK) leżą w `web/public/geo/`. Pochodzenie, datę i
 
 ### Rzeki i obszary ostrzeżeń hydrologicznych
 
-`rzeki.json` (BDOO, GUGiK) i `obszary-hydro.json` (IMGW-PIB) leżą obok granic i są opisane w tym samym pliku. Odświeżenie: `npm --prefix web run rzeki` (pobiera ok. 130 MB) i `npm --prefix web run obszary-hydro`.
+`rzeki.json` (BDOO, GUGiK), `obszary-hydro.json` (IMGW-PIB) i tło `sasiedzi.json` (Natural Earth) leżą obok granic i są opisane w tym samym pliku. Odświeżenie: `npm --prefix web run rzeki` (pobiera ok. 130 MB), `npm --prefix web run obszary-hydro` i `npm --prefix web run sasiedzi`.
 
 ## Ostrzeżenia IMGW meteo i hydro
 

@@ -7,7 +7,7 @@ import { Filters } from '../components/Filters';
 import { HistoryView } from '../components/HistoryView';
 import { BrandMark } from '../components/Icons';
 import { Legend } from '../components/Legend';
-import { MapView, type MapHandle, type Rivers } from '../components/MapView';
+import { MapView, type Land, type MapHandle, type Rivers } from '../components/MapView';
 import { Patterns } from '../components/Patterns';
 import { Search } from '../components/Search';
 import { ThemeButton } from '../components/ThemeButton';
@@ -25,9 +25,10 @@ import { formatDateTime } from '../model/format';
 import { freshGauges, gaugeState, type GaugeFile } from '../model/gauges';
 import { areasOf, hydroIndex, hydroShapes, inside, reaches, type HydroGeo } from '../model/hydro';
 import { announcedStart, dayKey, endOfDay, historyEvents, snapshotAt, type HistoryEvent } from '../model/history';
+import { countySpots, hydroSpots, warningLabels } from '../model/mapLabels';
 import { panelModel, tooltipLines } from '../model/panel';
 import type { Alert, AreaInfo, DemoData, Source } from '../types';
-import { DEMO, GAUGES_URL, HYDRO_AREAS_URL, LIVE, PHONE_QUERY, RIVERS_URL } from './config';
+import { DEMO, GAUGES_URL, HYDRO_AREAS_URL, LIVE, NEIGHBOURS_URL, PHONE_QUERY, RIVERS_URL } from './config';
 import { countyPlaces, pageTitle, placePath, type Place } from '../model/slugs';
 import { readTime, shareUrl, writeUrl } from './url';
 
@@ -124,7 +125,8 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
   // Extra files: the map and the list work without them.
   const wantsAreas = shown.alerts.some((a) => a.parts?.length && a.state === 'active' && (historyOpen || riversOpen || isSevere(a)));
   const hydroFile = useJsonFile<HydroGeo>(HYDRO_AREAS_URL, wantsAreas);
-  const riverFile = useJsonFile<Rivers>(RIVERS_URL, true);
+  const riverFile = useJsonFile<Rivers>(RIVERS_URL, riversOpen);
+  const landFile = useJsonFile<Land>(NEIGHBOURS_URL, true);
   const gaugeFile = useJsonFile<GaugeFile>(GAUGES_URL, LIVE && riversOpen, data.default_time);
   const areaIndex = useMemo(() => (hydroFile.data ? hydroIndex(hydroFile.data) : null), [hydroFile.data]);
   const areasLoading = wantsAreas && !hydroFile.data && !hydroFile.failed;
@@ -140,6 +142,10 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
     const border = selected && geo.counties.features.find((f) => f.properties.teryt === selected)?.geometry;
     return border && gauges ? gauges.filter((g) => inside(border, g.lat, g.lon)) : gauges;
   }, [gauges, selected, geo]);
+  const warnings = useMemo(
+    () => warningLabels([...countySpots(shown, data.sources, kinds, areas), ...hydroSpots(shapes, hydroFile.data, phone)]),
+    [shown, data, kinds, areas, shapes, hydroFile.data, phone],
+  );
   const stations = useMemo(() => stationPins(shown, data.sources, kinds, only('air')), [shown, data, kinds, unfolded, historyOpen]);
   const model = useMemo(() => panelModel(snap, data.sources, selected), [snap, data, selected]);
   const answer = useMemo(() => answerFor(model, snap, data.sources, !!selected, healthNow), [model, snap, data, selected, healthNow]);
@@ -167,8 +173,8 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
   const select = (code: string | null, fly: boolean, named: { label: string; slug: string } | null = null) => {
     setSelected(code);
     setCommune(named);
-    // On a phone the map is small, so a tapped county is brought closer too.
-    if (code && (fly || phone)) mapRef.current?.focusArea(code);
+    // A county picked on a map already close stays where it is.
+    if (code) mapRef.current?.focusArea(code, true, !fly && !phone);
     if (!code) mapRef.current?.fitPoland();
   };
 
@@ -282,12 +288,13 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
             stations={stations}
             shapes={shapes}
             hydroGeo={hydroFile.data}
-            rivers={riverFile.data}
-            allRivers={riversOpen}
+            land={landFile.data}
+            warnings={warnings}
+            rivers={riversOpen ? riverFile.data : null}
             gauges={highGauges}
             selected={selected}
             phone={phone}
-            tooltip={(code) => tooltipLines(shown, data.sources, code, kinds, areaIndex)}
+            tooltip={(code) => tooltipLines(shown, data.sources, code, kinds, areaIndex, historyOpen ? new Date(moment) : healthNow)}
             onSelect={(code) => select(code, false)}
           />
           <Legend snap={shown} sourceOf={sourceOf} coverage={cov} planned={planned} regional={regionalCov} stations={stations} shapes={shapes} gauges={highGauges} />

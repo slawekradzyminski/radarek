@@ -3,6 +3,7 @@
 
 import { cardsFor, coverage, filterGap, isAlarmLevel, type AreaCard } from './alerts';
 import { airWord, alertsWord, appliesWord, hydroWord, plural } from './format';
+import { timeText } from './brief';
 import { reaches, type HydroIndex } from './hydro';
 import { hiddenText } from './wording';
 import type { Snapshot, Source } from '../types';
@@ -83,26 +84,34 @@ export function panelModel(snap: Snapshot, sources: Source[], code: string | nul
  * claims "no alerts" while the panel lists a regional one. A warning whose areas
  * are known is named only in the counties they reach.
  */
-export function tooltipLines(snap: Snapshot, sources: Source[], code: string, categories: Set<string>, areas: HydroIndex | null = null): string[] {
+const NAMED = 3;
+export function tooltipLines(snap: Snapshot, sources: Source[], code: string, categories: Set<string>, areas: HydroIndex | null = null, now: Date = new Date(snap.at)): string[] {
   const n = coverage(snap, sources, categories).get(code)?.count ?? 0;
   const gap = filterGap(snap, sources, code, categories, 'own');
-  let line = n ? `${n} ${alertsWord(n)} ${appliesWord(n)}` : 'Brak alertów dla powiatu w podłączonych źródłach';
-  if (gap.inForce) line = n ? `${line} · filtr ukrywa ${gap.inForce}` : `Brak wyników dla filtra · ukryto ${hiddenText(gap)}`;
-  const rivers = cardsFor(snap, sources, code, categories)
-    .filter((c) => c.regional && c.coversNow)
-    .map((c) => reaches(c.alert, code, areas));
-  const here = rivers.filter((x) => x === true).length;
-  const regional = rivers.filter((x) => x === null).length;
-  const air = cardsFor(snap, sources, code, categories).filter((c) => c.station && c.coversNow).length;
-  const ahead = cardsFor(snap, sources, code, categories).filter((c) => c.alert.state === 'upcoming' && !c.regional && !c.station && !c.exercise);
-  const exercise = cardsFor(snap, sources, code, categories).some((c) => c.exercise);
+  const cards = cardsFor(snap, sources, code, categories);
+  // By name and end, so the map can be read without opening the county.
+  const named = (list: AreaCard[]) => [
+    ...list.slice(0, NAMED).map(({ alert: a }) => `${a.title ?? 'Ostrzeżenie'} · ${timeText(a, sources.find((s) => s.id === a.source)!, now).replace(/^./, (x) => x.toLowerCase())}`),
+    ...(list.length > NAMED ? [`i jeszcze ${list.length - NAMED}`] : []),
+  ];
+  const own = named(cards.filter((c) => c.coversNow && !c.regional && !c.station && !c.exercise));
+  let line = 'Brak alertów dla powiatu w podłączonych źródłach';
+  if (gap.inForce) line = `Brak wyników dla filtra · ukryto ${hiddenText(gap)}`;
+  const rivers = cards.filter((c) => c.regional && c.coversNow);
+  const here = rivers.filter((c) => reaches(c.alert, code, areas) === true);
+  const regional = rivers.filter((c) => reaches(c.alert, code, areas) === null).length;
+  const air = cards.filter((c) => c.station && c.coversNow).length;
+  const ahead = cards.filter((c) => c.alert.state === 'upcoming' && !c.regional && !c.station && !c.exercise);
+  const exercise = cards.some((c) => c.exercise);
   const apart = [
     ahead.length ? `Zapowiedź: ${[...new Set(ahead.map((c) => c.alert.title ?? 'ostrzeżenie'))].join(', ')}` : '',
     exercise ? 'Trening syren, nie alarm' : '',
     air ? `${air} ${airWord(air)}` : '',
-    here ? `${here} ${hydroWord(here)} w powiecie lub jego części` : '',
+    ...(here.length ? ['Rzeki, w powiecie lub jego części:', ...named(here)] : []),
     regional ? `${regional} ${hydroWord(regional)} w województwie` : '',
   ].filter(Boolean);
+  if (n) return [...own, ...(gap.inForce ? [`Filtr ukrywa ${gap.inForce}`] : []), ...apart];
   if (!apart.length) return [line];
-  return !n && gap.inForce ? [...apart, `Filtr ukrywa ${hiddenText(gap)}`] : [line, ...apart];
+  if (here.length && !gap.inForce) return apart;
+  return gap.inForce ? [...apart, `Filtr ukrywa ${hiddenText(gap)}`] : [line, ...apart];
 }

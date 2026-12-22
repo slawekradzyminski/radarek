@@ -1,7 +1,7 @@
 import type { AreaCard } from '../model/alerts';
 import { basinOf, inVoivodeships, timeText } from '../model/brief';
 import { plural } from '../model/format';
-import { isDrought } from '../model/hydro';
+import { isDrought, meaningOf } from '../model/hydro';
 import { stateLabel } from '../model/wording';
 import { AlertCard, type CardContext } from './AlertCard';
 
@@ -24,7 +24,7 @@ export function groups(cards: AreaCard[]): Group[] {
   return [...out.values()];
 }
 
-function GroupCard({ group, ctx }: { group: Group; ctx: CardContext }) {
+function GroupCard({ group, ctx, open }: { group: Group; ctx: CardContext; open: boolean }) {
   const { cards, title } = group;
   const first = cards[0].alert;
   const voivodeships = new Set(cards.flatMap((c) => c.alert.areas)).size;
@@ -33,12 +33,13 @@ function GroupCard({ group, ctx }: { group: Group; ctx: CardContext }) {
   const sorted = [...cards].sort((x, y) => name(x).localeCompare(name(y), 'pl'));
   return (
     <div className={`card card--hydro${isDrought(first) ? ' card--drought' : ''}`} role="group" aria-label={title}>
-      <details>
+      <details open={open}>
         <summary className="card__head">
           <span className="card__swatch" />
           <span className="card__lines">
             {first.state !== 'active' && <span className="state">{stateLabel(first)}</span>}
             <strong className="card__title">{title}</strong>
+            {meaningOf(first) && <span className="card__line card__meaning">{meaningOf(first)}</span>}
             <span className="card__line">
               {cards.length} {plural(cards.length, 'ostrzeżenie', 'ostrzeżenia', 'ostrzeżeń')} {inVoivodeships(voivodeships)}
             </span>
@@ -47,7 +48,7 @@ function GroupCard({ group, ctx }: { group: Group; ctx: CardContext }) {
         </summary>
         <div className="card__group">
           {sorted.map((c) => (
-            <AlertCard key={c.alert.key} card={c} ctx={ctx} heading={name(c)} />
+            <AlertCard key={c.alert.key} card={c} ctx={ctx} heading={name(c)} open={open} />
           ))}
         </div>
       </details>
@@ -55,8 +56,8 @@ function GroupCard({ group, ctx }: { group: Group; ctx: CardContext }) {
   );
 }
 
-const Groups = ({ cards, ctx }: { cards: AreaCard[]; ctx: CardContext }) =>
-  groups(cards).map((g) => (g.cards.length > 1 ? <GroupCard key={g.key} group={g} ctx={ctx} /> : <AlertCard key={g.cards[0].alert.key} card={g.cards[0]} ctx={ctx} />));
+const Groups = ({ cards, ctx, open = false }: { cards: AreaCard[]; ctx: CardContext; open?: boolean }) =>
+  groups(cards).map((g) => (g.cards.length > 1 ? <GroupCard key={g.key} group={g} ctx={ctx} open={open} /> : <AlertCard key={g.cards[0].alert.key} card={g.cards[0]} ctx={ctx} open={open} />));
 
 interface Props {
   cards: AreaCard[];
@@ -79,9 +80,11 @@ export function RegionalSection({ cards, county, current, ctx, reach, loading }:
   const unplaced = known.some(([, r]) => r === null) && !loading;
   const placed = known.some(([, r]) => r !== null);
   const here = cards.filter((c) => !elsewhere.includes(c));
+  // Known to concern the county: read it at once, like its other alerts.
+  const certain = county && known.every(([, r]) => r !== null);
   return (
     <section id="regional" aria-label="Ostrzeżenia hydrologiczne dla województw">
-      {here.length > 0 ? <Groups cards={here} ctx={ctx} /> : <p className="fold__empty">Żadne z ostrzeżeń hydrologicznych w województwie nie obejmuje tego powiatu.</p>}
+      {here.length > 0 ? <Groups key={String(certain)} cards={here} ctx={ctx} open={certain} /> : <p className="fold__empty">Żadne z ostrzeżeń hydrologicznych w województwie nie obejmuje tego powiatu.</p>}
       {elsewhere.length > 0 && (
         <details className="card__more regional__elsewhere">
           <summary>W województwie, poza tym powiatem · {elsewhere.length}</summary>

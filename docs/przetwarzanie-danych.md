@@ -68,7 +68,8 @@ Kolejność na stronie wynika ze stałych reguł, bez oceny treści:
 
 1. Na górze jest obowiązujący Alert RCB, najpierw o zagrożeniu z powietrza. „Brak alertów o zagrożeniu z powietrza” piszemy tylko wtedy, gdy mamy aktualny odczyt RCB i nie ma alertu, którego obszaru nie rozpoznaliśmy. Bez tego piszemy, że nie wiemy.
 2. Dalej są ostrzeżenia pogodowe, od najwyższego stopnia, zapowiedzi i treningi syren. Zapowiedzi są na mapie jaśniejsze niż obowiązujące ostrzeżenia.
-3. Rzeki i jakość powietrza czekają zwinięte w części „Mniej pilne”. Na mapie pojawiają się po rozwinięciu listy. Najwyższy stopień, czyli 3 w skali hydrologicznej IMGW i poziom alarmowy GIOŚ, jest od razu na liście i na mapie.
+3. Na mapie podpisujemy pokolorowane obszary nazwą ostrzeżenia. Sąsiednie obszary z tą samą nazwą mają jeden podpis. Gdy podpisy by się zasłaniały, zostaje ważniejszy. Krótkie wyjaśnienia nazw ostrzeżeń hydrologicznych są nasze, a treść pod nimi pochodzi od IMGW.
+4. Rzeki i jakość powietrza czekają zwinięte w części „Mniej pilne”. Na mapie pojawiają się po rozwinięciu listy. Najwyższy stopień, czyli 3 w skali hydrologicznej IMGW i poziom alarmowy GIOŚ, jest od razu na liście i na mapie.
 
 ## Strona o syrenach
 

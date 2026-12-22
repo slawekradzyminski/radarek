@@ -18,6 +18,7 @@
     "schronienie": "node scripts/shelters.mjs",
     "adresy": "node scripts/teryt.mjs",
     "rzeki": "node scripts/rivers.mjs",
+    "sasiedzi": "node scripts/neighbours.mjs",
     "obszary-hydro": "node scripts/hydro-areas.mjs"
   },
   "dependencies": {

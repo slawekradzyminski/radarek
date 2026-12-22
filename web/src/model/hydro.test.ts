@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { areasOf, hydroIndex, hydroShapes, inside, reaches, type HydroGeo } from './hydro';
+import { areasOf, hydroIndex, hydroShapes, inside, meaningOf, reaches, type HydroGeo } from './hydro';
 import type { Alert, Snapshot, Source } from '../types';
 
 const read = (name: string) => JSON.parse(readFileSync(new URL(`../../public/geo/${name}`, import.meta.url), 'utf8'));
@@ -37,6 +37,14 @@ describe('hydro areas', () => {
   it('only warnings in force are drawn', () => {
     for (const state of ['upcoming', 'expired', 'withdrawn'] as const) expect(hydroShapes(snap([alert({ state })]), sources, all, index).size).toBe(0);
   });
+});
+
+it('names are explained in plain words, an unknown one is left alone', () => {
+  expect(meaningOf({ title: 'Susza hydrologiczna' })).toContain('bardzo mało wody');
+  expect(meaningOf({ title: 'Wezbranie z przekroczeniem stanów alarmowych' })).toContain('stan alarmowy');
+  expect(meaningOf({ title: 'Wezbranie z przekroczeniem stanów ostrzegawczych' })).toContain('stan ostrzegawczy');
+  expect(meaningOf({ title: 'Gwałtowne wzrosty stanów wody' })).toContain('szybko przybrać');
+  expect(meaningOf({ title: 'Zjawiska lodowe' })).toBeNull();
 });
 
 describe('the map files', () => {

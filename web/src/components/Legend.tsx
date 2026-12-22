@@ -2,6 +2,7 @@ import { COLORS, HYDRO_SHAPES, PLANNED, REGIONAL_FILL, THREAT } from '../app/con
 import type { CoverageInfo, Planned, StationPin } from '../model/alerts';
 import { gaugeState, type Gauge } from '../model/gauges';
 import type { HydroShape } from '../model/hydro';
+import { HYDRO_NAMES } from '../model/mapLabels';
 import type { Snapshot, Source } from '../types';
 
 interface Props {
@@ -36,8 +37,8 @@ export function Legend({ snap, sourceOf, coverage, planned, regional, stations, 
     kinds.has('meteo') && { text: `Zapowiedź: ${weather('upcoming').toLowerCase()}`, mark: <Swatch {...PLANNED.meteo} /> },
     kinds.has('drill') && { text: 'Trening syren', mark: <Swatch {...PLANNED.drill} /> },
     infos.some((i) => i.staleOnly) && { text: 'Dane nieaktualne', mark: <Swatch fill="repeating-linear-gradient(45deg,var(--edge) 0 3px,var(--soft) 3px 6px)" stroke="var(--ink-3)" dashed /> },
-    [...shapes.values()].some((s) => s.kind === 'high') && { text: 'Rzeki: wezbranie lub wzrost wody', mark: <Swatch {...HYDRO_SHAPES.high} /> },
-    [...shapes.values()].some((s) => s.kind === 'drought') && { text: 'Rzeki: susza hydrologiczna', mark: <Swatch {...HYDRO_SHAPES.drought} /> },
+    [...shapes.values()].some((s) => s.kind === 'high') && { text: `Rzeki: ${HYDRO_NAMES.high.toLowerCase()}`, mark: <Swatch {...HYDRO_SHAPES.high} /> },
+    [...shapes.values()].some((s) => s.kind === 'drought') && { text: `Rzeki: ${HYDRO_NAMES.drought.toLowerCase()}`, mark: <Swatch {...HYDRO_SHAPES.drought} /> },
     gauges.some((g) => gaugeState(g) === 'warning') && { text: 'Wodowskaz: stan ostrzegawczy', mark: <span className="gauge-pin" /> },
     gauges.some((g) => gaugeState(g) === 'alarm') && { text: 'Wodowskaz: stan alarmowy', mark: <span className="gauge-pin gauge-pin--alarm" /> },
     regional.size > 0 && { text: 'Rzeki: liczba ostrzeżeń w województwie, nie w każdym powiecie', mark: <Swatch fill={REGIONAL_FILL} stroke={COLORS.hydro.stroke} /> },

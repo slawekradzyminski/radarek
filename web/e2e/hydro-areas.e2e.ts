@@ -90,9 +90,40 @@ test('unread levels are said to be unknown, not normal', async ({ page }) => {
   await expect(page.locator('.gauges__empty')).toHaveText('Nie mamy aktualnych stanów wody z wodowskazów.');
 });
 
-test('rivers are on the map from the start and let clicks through', async ({ page }) => {
-  await page.route('**/data/imgw.json', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(fixture()) }));
-  await page.goto('/');
+test('rivers are drawn only with the river list open and let clicks through', async ({ page }) => {
+  await open(page, '/');
   await expect(page.locator('path.river').first()).toBeAttached();
   await expect(page.locator('.leaflet-rivers-pane')).toHaveCSS('pointer-events', 'none');
+  await page.locator('#fold-hydro > summary').click();
+  await expect(page.locator('path.river')).toHaveCount(0);
+});
+
+test('the map names the warnings, the neighbours and the sea', async ({ page, isMobile }) => {
+  await open(page, '/');
+  await expect(page.locator('.warning-label', { hasText: isMobile ? 'Wzrost wody' : 'Wezbranie lub wzrost wody' })).toHaveCount(1);
+  await expect(page.locator('path.land').first()).toBeAttached();
+  await expect(page.locator('.land-label--sea')).toHaveText('Morze Bałtyckie');
+  await expect(page.locator('.land-label', { hasText: 'Ukraina' })).toBeAttached();
+  await expect(page.locator('#regional')).toContainText('Woda w rzece się podnosi');
+});
+
+test('a selected county stands out and no two names overlap', async ({ page }) => {
+  await open(page, '/?powiat=2413');
+  await expect(page.locator('.area-label--selected')).toHaveText('pow. tarnogórski');
+  await expect(page.locator('path.focus-veil')).toBeVisible();
+  await expect(page.locator('#regional > article details').first()).toHaveAttribute('open', '');
+  const overlaps = await page.locator('.area-label').evaluateAll((els) => {
+    const boxes = els.map((e) => e.getBoundingClientRect());
+    return boxes.flatMap((a, i) => boxes.slice(i + 1).filter((b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom)).length;
+  });
+  expect(overlaps).toBe(0);
+  await page.locator('#clear').click();
+  await expect(page.locator('path.focus-veil')).toHaveCount(0);
+});
+
+test('a click on a distant map brings the county closer', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'taps on a phone have always done so');
+  await open(page, '/');
+  await page.locator('path.area-1465').click();
+  await expect(page.locator('.area-label--selected')).toHaveText('Warszawa');
 });
