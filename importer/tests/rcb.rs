@@ -206,3 +206,10 @@ fn other_communications_are_left_out_and_bad_input_is_an_error() {
     assert!(p.alerts.is_empty() && p.notes.len() == 1);
     assert!(parse_listing("<html>", t("2026-12-19T18:00:00Z")).is_err());
 }
+
+#[test]
+fn three_days_without_articles_are_a_valid_answer() {
+    let mut state = FeedState::default();
+    let out = rcb::apply(&mut state, t("2026-12-21T19:30:00Z"), Fetch::Body(listing(&[])));
+    assert_eq!((out.rejected, out.new.len()), (None, 0));
+}

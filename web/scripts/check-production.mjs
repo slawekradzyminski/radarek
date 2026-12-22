@@ -1,6 +1,6 @@
 // Fails when radarek.pl does not serve fresh data: the cron stopped, the file
-// is missing, or a source has had no successful check for longer than its own
-// limit. Read only; run hourly by .github/workflows/production.yml.
+// is missing, a source answered in a shape the adapter rejects, or it has had no
+// successful check for longer than its own limit. Read only; run hourly by .github/workflows/production.yml.
 //   node web/scripts/check-production.mjs [url]
 const url = process.argv[2] ?? 'https://radarek.pl/data/imgw.json';
 const minutes = (iso) => (iso ? Math.round((Date.now() - Date.parse(iso)) / 60_000) : Infinity);
@@ -16,6 +16,8 @@ for (const source of view.sources) {
   const status = latest.sources.find((s) => s.id === source.id);
   const silent = minutes(status?.last_success);
   console.log(`${source.id}: last success ${silent} min ago${status?.last_error ? `, last error ${status.last_error}` : ''}`);
+  // Not an outage but an answer the adapter does not understand: it needs a person, so do not wait.
+  if (status?.last_error?.startsWith('invalid_response')) problems.push(`${source.id}: ${status.last_error}`);
   if (silent > source.stale_after_minutes) problems.push(`${source.id}: no successful check for ${silent} min`);
 }
 for (const p of problems) console.error(`::error::${p}`);

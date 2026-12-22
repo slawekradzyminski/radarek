@@ -297,3 +297,16 @@ fn an_earlier_snapshot_loses_a_source_this_build_does_not_know() {
     assert!(!out["snapshots"].to_string().contains("added-later"));
     assert_eq!(out["snapshots"][0]["alerts"].as_array().unwrap().len(), 2);
 }
+
+#[test]
+fn an_empty_list_is_a_valid_answer_and_a_message_is_not() {
+    let mut state = FeedState::default();
+    let out = gios::apply(&mut state, t(EVENING), Fetch::Body("[]".into()));
+    assert_eq!(out.rejected, None);
+    // The API description promises a list; anything else is rejected, not guessed.
+    let out = gios::apply(&mut state, t("2026-12-21T20:00:00Z"), Fetch::Body(r#"{"message":"x"}"#.into()));
+    assert!(out.rejected.unwrap().starts_with("invalid_response"));
+    let data = page(&state, "2026-12-21T20:00:00Z");
+    let src = data.snapshots.last().unwrap().sources.iter().find(|s| s.id == gios::SOURCE_ID).unwrap();
+    assert_eq!((src.state, src.alert_count), (SourceState::Current, 0));
+}
