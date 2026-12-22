@@ -65,7 +65,7 @@ Strona [`/syreny`](https://radarek.pl/syreny) łączy dwa źródła: treningi i 
 - **Kolejność odpowiedzi.** Zagrożenie jest zawsze przed treningiem. „Nie znaleźliśmy” piszemy tylko wtedy, gdy oba źródła są aktualne (RSO: odczyt z ostatniej godziny). W przeciwnym razie strona mówi, że nie wie.
 - **Historia.** Zakończone komunikaty wojewodów trzymamy 14 dni w `/data/syreny.json`. Komunikat, który zniknął z listy przed terminem, ma godzinę naszego odczytu.
 - **Czego nie obejmuje.** Syren uruchomionych przez gminę, straż pożarną lub zakład bez komunikatu w RCB albo RSO.
-- **Warunki.** Eksport RSO jest publiczny, ale nie znaleźliśmy przy nim warunków ponownego wykorzystania. Cytujemy treść bez zmian i podajemy źródło.
+- **Warunki.** RSO to [usługa MSWiA](https://www.gov.pl/web/mswia/regionalny-system-ostrzegania) prowadzona we współpracy z TVP. Przy samym eksporcie nie ma warunków, więc stosujemy [ogólne warunki MSWiA](https://www.gov.pl/web/mswia/ponowne-wykorzystywanie-informacji-sektora-publicznego): podajemy źródło, czas publikacji i naszego odczytu oraz informujemy o przetworzeniu. Treść cytujemy bez zmian.
 
 Wyszukiwarka zna też gminy (nazwy z PRG). Wybór gminy otwiera jej powiat, bo RCB podaje powiaty.
 

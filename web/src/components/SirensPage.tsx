@@ -101,11 +101,12 @@ const MessageRow = ({ m }: { m: SirenMessage }) => (
     title={m.title}
     lines={[
       m.voivodeships.map(nameOf).join(', ') || 'cały kraj',
+      `Opublikowano ${formatDateTime(m.published)}`,
       m.gone_at ? `Zniknął z listy ${formatDateTime(m.gone_at)}` : `Komunikat ważny do ${formatDateTime(m.to)}`,
     ]}
     text={m.text}
     url={`https://komunikaty.tvp.pl/komunikaty/${SLUGS[m.voivodeships[0]] ?? 'wszystkie'}/wszystkie`}
-    link="Komunikaty wojewody w RSO"
+    link="Źródło: MSWiA, Regionalny System Ostrzegania"
   />
 );
 

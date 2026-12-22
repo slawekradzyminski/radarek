@@ -41,6 +41,10 @@ test.describe('phase 8: why do the sirens sound', () => {
     await expect(page.locator('#verdict h2')).toHaveText('Wojewoda zapowiedział trening syren');
     await expect(page.locator('#verdict')).toContainText('Sprawdź, czy dotyczy Twojej gminy');
     await expect(page.locator('.siren', { hasText: 'Treść 1' })).toContainText('województwo opolskie');
+    // The ministry asks for the source, the time and a note that the data was processed.
+    await expect(page.locator('.siren', { hasText: 'Treść 1' })).toContainText('Opublikowano 21 grudnia 07:00');
+    await expect(page.locator('.siren', { hasText: 'Treść 1' })).toContainText('Źródło: MSWiA');
+    await expect(page.locator('#source-rso')).toContainText('Dane przetworzyliśmy');
     await expect(page.locator('.siren', { hasText: 'Treść 2' })).toHaveCount(0);
   });
 
