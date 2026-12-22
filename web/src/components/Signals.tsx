@@ -112,8 +112,7 @@ export function Signals() {
         })}
       </ul>
       <p className="note">
-        Każdy sygnał trwa 3 minuty. Trening może brzmieć tak samo jak alarm. Nagrania: <a href="https://www.gov.pl/web/mswia/alarmowanie-i-ostrzeganie">MSWiA</a>,{' '}
-        <a href="https://creativecommons.org/licenses/by-nc-nd/4.0/deed.pl">CC BY-NC-ND 4.0</a>, bez zmian.
+        Każdy sygnał trwa 3 minuty. Trening może brzmieć tak samo jak alarm. Źródło nagrań: <a href="https://www.gov.pl/web/mswia/alarmowanie-i-ostrzeganie">MSWiA</a>.
       </p>
     </section>
   );
