@@ -2,8 +2,8 @@
 // Radarek reads announcements; it never knows that a siren is sounding.
 
 import { isAirThreat, isAirWatch, isCounty } from './alerts';
-import { dayKey, eventsByDay, historyEvents, type HistoryEvent, type HistoryFile } from './history';
-import type { Alert, Snapshot, Source } from '../types';
+import { dayKey, type HistoryFile } from './history';
+import type { Alert, Snapshot } from '../types';
 
 export type SirenKind = 'drill' | 'threat' | 'end' | 'siren' | 'unclear';
 
@@ -29,6 +29,7 @@ export interface SirenFile {
 }
 
 const RCB = 'rcb-alert';
+const startOf = (a: Alert) => a.valid_from ?? a.issued_at;
 const RSO_STALE_MS = 60 * 60_000;
 
 /** An RCB alert this page is about: an exercise or an air threat. */
@@ -42,12 +43,8 @@ export interface SirensModel {
   threats: Alert[];
   /** Exercises of today and tomorrow, and later ones, by their start. */
   drills: Alert[];
-  /** Voivodes' messages still valid; for a county, of its voivodeship. */
-  regional: SirenMessage[];
-  regionalPast: SirenMessage[];
   /** RCB alerts in force without a recognised area. */
   unplaced: Alert[];
-  days: [string, HistoryEvent[]][];
   rcbCurrent: boolean;
   rsoCurrent: boolean;
 }
@@ -80,31 +77,82 @@ export interface SirensMapModel {
   regions: Map<string, Mark>;
 }
 
-/** The whole country, whatever is selected. A threat wins over the rest. */
-export function sirensMap(snap: Snapshot, rso: SirenFile | null, now: Date): SirensMapModel {
-  const t = now.getTime();
-  const counties = new Map<string, Mark>();
-  const mark = (alerts: Alert[], m: Mark) => alerts.forEach((a) => a.areas.filter(isCounty).forEach((c) => counties.set(c, m)));
-  const rcb = snap.alerts.filter((a) => a.source === RCB);
-  const inForce = rcb.filter((a) => a.state === 'active' && !a.exercise);
-  // The later call wins.
-  mark(inForce.filter(isAirWatch), 'watch');
-  mark(rcb.filter((a) => a.exercise && (a.state === 'active' || a.state === 'upcoming')), 'drill');
-  mark(inForce.filter(isAirThreat), 'threat');
+/** Current: in force or announced for an hour that has come; a voivode's message counts while it is valid. */
+export type When = 'current' | 'next' | 'past';
 
-  const valid = (rso?.messages ?? []).filter((m) => isValid(m, t));
-  const threatened = threatenedVoivodeships(valid, t);
+/** One announcement on the map and the list. */
+export interface SirenEvent {
+  id: string;
+  when: When;
+  /** `end`: a call-off, listed but never drawn. */
+  mark: Mark | 'end';
+  /** Counties named by RCB. */
+  counties: string[];
+  /** Voivodeships of a voivode's message. */
+  regions: string[];
+  /** The start for what is ahead, the end for what has passed. */
+  at: string;
+  alert?: Alert;
+  message?: SirenMessage;
+}
+
+const WHEN: When[] = ['current', 'next', 'past'];
+const ORDER: (Mark | 'end')[] = ['threat', 'read', 'watch', 'drill', 'end'];
+const KIND_MARK: Record<SirenKind, Mark | 'end'> = { threat: 'threat', drill: 'drill', end: 'end', siren: 'read', unclear: 'read' };
+
+/** Everything known about sirens, past and ahead, for the whole country. */
+export function sirenEvents(snap: Snapshot, history: HistoryFile | null, rso: SirenFile | null, now: Date): SirenEvent[] {
+  const t = now.getTime();
+  const out: SirenEvent[] = [];
+  // The snapshot knows the present; the history adds only what it has forgotten.
+  const listed = new Set(snap.alerts.map((a) => a.key));
+  for (const a of [...snap.alerts, ...(history?.alerts ?? []).filter((x) => !listed.has(x.key))]) {
+    const inForce = listed.has(a.key) && a.state === 'active';
+    // An alert of unknown area may be about this place, whatever its subject.
+    const unplaced = a.source === RCB && inForce && !a.exercise && !a.areas.some(isCounty);
+    if (!aboutSirens(a) && !unplaced) continue;
+    const when: When = inForce ? 'current' : listed.has(a.key) && a.state === 'upcoming' ? 'next' : 'past';
+    const mark = a.exercise ? 'drill' : unplaced ? 'read' : isAirThreat(a) ? 'threat' : 'watch';
+    const closed = a.state === 'cancelled' || a.state === 'withdrawn';
+    const last = a.history?.at(-1);
+    const end = closed ? (last?.observed_at ?? last?.time) : a.valid_until;
+    out.push({ id: a.key, when, mark, counties: a.areas.filter(isCounty), regions: [], at: when === 'past' ? (end ?? a.issued_at) : startOf(a), alert: a });
+  }
+  const messages = rso?.messages ?? [];
+  const threatened = threatenedVoivodeships(messages.filter((m) => isValid(m, t)), t);
+  for (const m of messages) {
+    const all = m.voivodeships.length ? m.voivodeships : VOIVODESHIPS;
+    let when: When = !isValid(m, t) ? 'past' : Date.parse(m.from) > t ? 'next' : 'current';
+    // Called off in some voivodeships it stays in the others; called off everywhere it is over.
+    const regions = m.kind === 'threat' && when === 'current' ? all.filter((v) => threatened.has(v)) : all;
+    if (!regions.length) when = 'past';
+    out.push({ id: `rso/${m.id}`, when, mark: KIND_MARK[m.kind], counties: [], regions: regions.length ? regions : all, at: when === 'past' ? (m.gone_at ?? m.to) : m.from, message: m });
+  }
+  return out.sort(
+    (x, y) =>
+      WHEN.indexOf(x.when) - WHEN.indexOf(y.when) ||
+      (x.when === 'current' ? ORDER.indexOf(x.mark) - ORDER.indexOf(y.mark) : 0) ||
+      (x.when === 'past' ? Date.parse(y.at) - Date.parse(x.at) : Date.parse(x.at) - Date.parse(y.at)),
+  );
+}
+
+/** Of a county: its own, its voivodeship's, and those of unknown area. */
+export const isAbout = (e: SirenEvent, code: string | null) =>
+  !code || e.counties.includes(code) || e.regions.includes(code.slice(0, 2)) || (!e.counties.length && !e.regions.length);
+
+/** A threat wins over the rest. */
+export function marksOf(events: SirenEvent[]): SirensMapModel {
+  const counties = new Map<string, Mark>();
   const regions = new Map<string, Mark>();
-  for (const v of VOIVODESHIPS) {
-    const kinds = new Set(valid.filter((m) => covers(m, v)).map((m) => m.kind));
-    if (threatened.has(v)) regions.set(v, 'threat');
-    else if (kinds.has('unclear') || kinds.has('siren')) regions.set(v, 'read');
-    else if (kinds.has('drill')) regions.set(v, 'drill');
+  // The later call wins.
+  for (const mark of ['watch', 'drill', 'read', 'threat'] as const) {
+    for (const e of events.filter((x) => x.mark === mark)) {
+      e.counties.forEach((c) => counties.set(c, mark));
+      e.regions.forEach((v) => regions.set(v, mark));
+    }
   }
   return { counties, regions };
 }
-
-const startOf = (a: Alert) => a.valid_from ?? a.issued_at;
 
 /**
  * What to say first. A threat always goes before an exercise, a message we
@@ -113,11 +161,8 @@ const startOf = (a: Alert) => a.valid_from ?? a.issued_at;
  */
 export function sirensModel(
   snap: Snapshot,
-  sources: Source[],
-  history: HistoryFile | null,
   rso: SirenFile | null,
   code: string | null,
-  nameOf: (code: string) => string,
   now: Date,
 ): SirensModel {
   const t = now.getTime();
@@ -131,11 +176,7 @@ export function sirensModel(
     .filter((a) => a.exercise && here(a) && (a.state === 'active' || a.state === 'upcoming'))
     .sort((x, y) => startOf(x).localeCompare(startOf(y)));
 
-  const ofPlace = (rso?.messages ?? []).filter((m) => !code || covers(m, code.slice(0, 2)));
-  const valid = (m: SirenMessage) => isValid(m, t);
-  const newest = (x: SirenMessage, y: SirenMessage) => y.published.localeCompare(x.published);
-  const regional = ofPlace.filter(valid).sort(newest);
-  const regionalPast = ofPlace.filter((m) => !valid(m)).sort(newest);
+  const regional = (rso?.messages ?? []).filter((m) => (!code || covers(m, code.slice(0, 2))) && isValid(m, t));
   const threatened = threatenedVoivodeships(regional, t);
   const regionalThreat = code ? threatened.has(code.slice(0, 2)) : threatened.size > 0;
 
@@ -161,16 +202,11 @@ export function sirensModel(
                   ? 'none'
                   : 'unknown';
 
-  const past = history ? { ...history, alerts: history.alerts.filter(aboutSirens) } : null;
-  const events = past ? historyEvents(past, sources, code, new Set(['rcb']), nameOf, now) : [];
   return {
     verdict,
     threats: threats.length ? threats : watches,
     drills,
-    regional,
-    regionalPast,
     unplaced,
-    days: [...eventsByDay(events)],
     rcbCurrent,
     rsoCurrent,
   };

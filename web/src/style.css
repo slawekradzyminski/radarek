@@ -102,13 +102,18 @@ a { color: var(--focus); }
 .chip__swatch { width: 12px; height: 12px; border-radius: 4px; flex: none; }
 .chip__count { font-variant-numeric: tabular-nums; font-weight: 700; }
 
-#map { flex: 1; min-height: 0; background: var(--sea); font: inherit; }
+.map-frame { position: relative; flex: 1; min-height: 0; }
+.map-sources { position: absolute; right: 12px; bottom: 12px; z-index: 900; font-size: 14px; }
+.map-sources summary { width: fit-content; min-height: 44px; margin-left: auto; padding: 0 12px; display: flex; align-items: center; border-radius: 10px; background: rgba(255, 255, 255, .85); color: var(--ink-2); list-style: none; cursor: pointer; }
+.map-sources summary::-webkit-details-marker { display: none; }
+.map-sources summary:hover, .map-sources[open] summary { background: #fff; color: var(--ink); }
+.map-sources ul { position: absolute; right: 0; bottom: 52px; width: max-content; max-width: min(320px, 84vw); margin: 0; padding: 12px 16px; list-style: none; display: grid; gap: 6px; border-radius: 12px; background: #fff; box-shadow: 0 8px 28px rgba(15, 23, 42, .18); }
+#map { height: 100%; background: var(--sea); font: inherit; }
 /* Counties are clicked, not tabbed to; the zoom buttons and links keep the focus ring. */
 .leaflet-container path:focus { outline: none; }
 .leaflet-container a:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
 .leaflet-control-zoom { border: 1px solid var(--line) !important; border-radius: 10px !important; overflow: hidden; box-shadow: 0 2px 8px rgba(15, 23, 42, .08) !important; }
 .leaflet-control-zoom a { width: 40px !important; height: 40px !important; line-height: 40px !important; font-size: 20px !important; color: var(--ink) !important; }
-.leaflet-control-attribution { font-size: 11px; background: rgba(255, 255, 255, .85) !important; border-radius: 6px 0 0 0; }
 .leaflet-tooltip.area-tip {
   font: 500 13px/1.35 'Inter Variable', Inter, sans-serif; color: var(--ink); padding: 6px 10px;
   border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 4px 14px rgba(15, 23, 42, .14);
@@ -302,7 +307,7 @@ details[open] > .card__head::after { transform: rotate(-135deg); margin-top: 10p
   .answer__title { font-size: 30px; }
   .answer--alarm, .answer--watch { margin-inline: -20px; padding-inline: 20px; }
   .stage { position: static; height: auto; background: #fff; scroll-margin-top: 8px; }
-  #map { flex: none; height: min(92vw, 380px); }
+  .map-frame { flex: none; height: min(92vw, 380px); }
   .legend { justify-content: flex-start; padding: 10px 20px 14px; }
   .leaflet-control-zoom { display: none; }
   .facts { grid-template-columns: 84px minmax(0, 1fr); }

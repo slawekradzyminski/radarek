@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
-import { dayWord, sirensMap, sirensModel, type SirenFile, type SirenMessage } from './sirens';
-import type { Alert, Snapshot, Source } from '../types';
+import { dayWord, isAbout, marksOf, sirenEvents, sirensModel, type SirenFile, type SirenMessage } from './sirens';
+import type { HistoryFile } from './history';
+import type { Alert, Snapshot } from '../types';
 
 const now = new Date('2026-12-22T10:00:00Z');
 const fresh = '2026-12-22T09:55:00Z';
@@ -10,7 +11,7 @@ const drill = (x: Partial<Alert> = {}) => alert({ key: 'd', title: 'Trening', ex
 const msg = (kind: SirenMessage['kind'], x: Partial<SirenMessage> = {}): SirenMessage => ({ id: kind, kind, title: '', text: '', from: '2026-12-22T06:00:00Z', to: '2026-12-22T14:00:00Z', published: '2026-12-22T06:00:00Z', voivodeships: ['06'], ...x });
 const file = (messages: SirenMessage[] = [], last_success: string | null = fresh): SirenFile => ({ since: fresh, last_check: fresh, last_success, last_error: null, messages });
 const model = (alerts: Alert[], rso: SirenFile | null = file(), code: string | null = '0662', rcb = 'current') =>
-  sirensModel({ at: fresh, alerts, sources: [{ id: 'rcb-alert', state: rcb }] } as unknown as Snapshot, [] as Source[], null, rso, code, (c) => c, now);
+  sirensModel({ at: fresh, alerts, sources: [{ id: 'rcb-alert', state: rcb }] } as unknown as Snapshot, rso, code, now);
 const verdict = (...a: Parameters<typeof model>) => model(...a).verdict;
 
 it('a threat goes before an exercise', () => {
@@ -49,7 +50,7 @@ it('an alert without a recognised county is always listed', () => {
 });
 
 it('the map marks counties of RCB and whole voivodeships of the voivodes, a threat first', () => {
-  const map = (alerts: Alert[], m: SirenMessage[]) => sirensMap({ at: fresh, alerts, sources: [] } as unknown as Snapshot, file(m), now);
+  const map = (alerts: Alert[], m: SirenMessage[]) => marksOf(sirenEvents({ at: fresh, alerts, sources: [] } as unknown as Snapshot, null, file(m), now).filter((e) => e.when === 'current'));
   const a = map([drill({ areas: ['0662', '1610'] }), alert({}), alert({ title: 'Atak powietrzny na Ukrainę', areas: ['1863', '1610'] }), drill({ state: 'expired', areas: ['0201'] })], [msg('drill'), msg('threat', { voivodeships: ['06'] }), msg('drill', { voivodeships: ['16'] })]);
   expect(Object.fromEntries(a.counties)).toEqual({ '0662': 'threat', '1610': 'drill', '1863': 'watch' });
   expect(Object.fromEntries(a.regions)).toEqual({ '06': 'threat', '16': 'drill' });
@@ -63,4 +64,28 @@ it('names today and tomorrow by the Polish day', () => {
   expect(dayWord('2026-12-22T22:30:00Z', now)).toBe('Dziś');
   expect(dayWord('2026-12-22T23:30:00Z', now)).toBe('Jutro');
   expect(dayWord('2026-12-24T12:00:00Z', now)).toBeNull();
+});
+
+it('splits announcements into current, ahead and past, also those only the history remembers', () => {
+  const snap = { at: fresh, sources: [], alerts: [drill(), drill({ key: 'n', state: 'upcoming', valid_from: '2026-12-23T12:00:00Z' }), alert({ key: 'o', title: 'Silny wiatr' })] } as unknown as Snapshot;
+  const history = { alerts: [drill({ state: 'active' }), drill({ key: 'p', state: 'active', valid_until: '2026-12-15T12:00:00Z' }), alert({ key: 'c', state: 'cancelled', history: [{ time: '2026-12-16T12:00:00Z' }] as Alert['history'] })] } as unknown as HistoryFile;
+  const events = sirenEvents(snap, history, file([msg('drill'), msg('threat', { to: '2026-12-22T08:00:00Z' })]), now);
+  const ids = (when: string) => events.filter((e) => e.when === when).map((e) => e.id);
+  expect(ids('current')).toEqual(['rso/drill', 'd']);
+  expect(ids('next')).toEqual(['n']);
+  // Newest first.
+  expect(ids('past')).toEqual(['rso/threat', 'c', 'p']);
+});
+
+it('a called-off threat is over where it was called off', () => {
+  const both = msg('threat', { voivodeships: ['06', '18'] });
+  const events = (voivodeships: string[]) => sirenEvents({ at: fresh, alerts: [], sources: [] } as unknown as Snapshot, null, file([both, msg('end', { published: '2026-12-22T07:00:00Z', voivodeships })]), now);
+  expect(events(['06']).find((e) => e.mark === 'threat')).toMatchObject({ when: 'current', regions: ['18'] });
+  expect(events(['06', '18']).find((e) => e.mark === 'threat')).toMatchObject({ when: 'past' });
+});
+
+it('an alert of unknown area is listed for every county', () => {
+  const [e] = sirenEvents({ at: fresh, alerts: [alert({ areas: [], title: 'Komunikat' })], sources: [] } as unknown as Snapshot, null, null, now);
+  expect(e).toMatchObject({ when: 'current', mark: 'read' });
+  expect(isAbout(e, '0201')).toBe(true);
 });

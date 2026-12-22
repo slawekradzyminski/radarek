@@ -27,12 +27,11 @@ test.describe('phase 8: why do the sirens sound', () => {
     await expect(page.locator('#verdict')).toContainText('Zakopane, powiat tatrzański');
     await page.goto('/syreny?powiat=1261');
     await expect(page.locator('#verdict h2')).toHaveText('Dziś zapowiedziano trening syren, od 17:00');
+    // An alert of unknown area is current everywhere; the exercise waits in its own view.
+    await page.getByRole('button', { name: /^Nadchodzące\s*1/ }).click();
     await expect(page.locator('.siren--drill').first()).toContainText('Dziś, 17:00–');
-    // The message itself is one tap away, and the signals come right after the answer.
+    // The message itself is one tap away.
     await expect(page.locator('#verdict').getByRole('link', { name: /Zobacz komunikat RCB/ })).toHaveAttribute('href', /gov\.pl/);
-    const y = async (s: string) => (await page.locator(s).boundingBox())!.y;
-    expect(await y('#verdict')).toBeLessThan(await y('#signals'));
-    expect(await y('#signals')).toBeLessThan(await y('#where'));
   });
 
   test('a threat goes first, also when an exercise is announced', async ({ page }) => {
@@ -45,7 +44,11 @@ test.describe('phase 8: why do the sirens sound', () => {
     await open(page, '/syreny?powiat=1601', rso([message('1', 'drill', '16'), message('2', 'drill', '24')]));
     await expect(page.locator('#verdict h2')).toHaveText('Wojewoda zapowiedział trening syren');
     await expect(page.locator('#verdict')).toContainText('Sprawdź, czy dotyczy Twojej gminy');
-    await expect(page.locator('.siren', { hasText: 'Treść 1' })).toContainText('województwo opolskie');
+    const row = page.locator('.siren', { hasText: 'Treść 1' });
+    await expect(row.locator('.siren__body')).toBeHidden();
+    await row.locator('summary').click();
+    await expect(row.locator('.siren__body')).toBeVisible();
+    await expect(row).toContainText('województwo opolskie');
     // The ministry asks for the source, the time and a note that the data was processed.
     await expect(page.locator('.siren', { hasText: 'Treść 1' })).toContainText('Opublikowano 21 grudnia 07:00');
     await expect(page.locator('.siren', { hasText: 'Treść 1' })).toContainText('Źródło: MSWiA');
@@ -57,7 +60,7 @@ test.describe('phase 8: why do the sirens sound', () => {
     await open(page, '/syreny?powiat=0201', rso([]));
     // The fictional file has an article without a recognised area.
     await expect(page.locator('#verdict h2')).toContainText('Jest komunikat, który trzeba przeczytać');
-    await expect(page.locator('#unplaced')).toBeVisible();
+    await expect(page.locator('.siren--read .siren__text')).toBeVisible();
     const placed = JSON.parse(view);
     for (const s of placed.snapshots) s.alerts = s.alerts.filter((a: { areas: string[] }) => a.areas.length);
     await page.route('**/data/imgw.json', (r) => r.fulfill({ json: placed }));
@@ -73,13 +76,38 @@ test.describe('phase 8: why do the sirens sound', () => {
   test('the map marks the places and selects a county', async ({ page }) => {
     await open(page, '/syreny', rso([message('1', 'drill', '16')]));
     await expect(page.locator('.sm-county--threat[data-code="0662"]')).toHaveCount(1);
-    await expect(page.locator('.sm-county--drill[data-code="1261"]')).toHaveCount(1);
     await expect(page.locator('.sm-region--drill')).toHaveCount(1);
+    // The exercise of the evening is still ahead: it has its own view.
+    await expect(page.locator('.sm-county--drill')).toHaveCount(0);
+    await page.getByRole('button', { name: /^Nadchodzące/ }).click();
+    await expect(page.locator('.sm-county--drill[data-code="1261"]')).toHaveCount(1);
+    await expect(page.locator('.sm-county--threat')).toHaveCount(0);
     await expect(page.locator('#verdict')).toContainText('Miejsce: powiat chełmski, Chełm');
-    await expect(page.locator('.sm-legend')).toContainText('Trening: komunikat wojewody dla województwa');
+    await expect(page.locator('.sm-legend')).toContainText('Trening syren');
     await page.locator('[data-code="1465"]').click();
     await expect(page.locator('#verdict')).toContainText('Warszawa');
     await expect(page.locator('.sm-selected')).toHaveCount(1);
+  });
+
+  test('past sirens come from the history and the voivodes, newest first', async ({ page }) => {
+    await open(page, '/syreny', rso([message('1', 'drill', '16', { to: '2026-12-21T10:00:00Z' }), message('2', 'threat', '18', { from: '2026-12-19T06:00:00Z', to: '2026-12-19T10:00:00Z' })]));
+    await page.getByRole('button', { name: /^Minione\s*2/ }).click();
+    await expect(page.locator('#siren-list > li')).toHaveText([/Trening: województwo opolskie/, /Zagrożenie z powietrza: województwo podkarpackie/]);
+    await expect(page.locator('.sm-region--threat')).toHaveCount(1);
+    await expect(page.locator('.siren-map')).toContainText('Ostatnie 14 dni');
+  });
+
+  test('a signal plays, stops, and the other one takes over', async ({ page }) => {
+    await open(page, '/syreny', rso([]));
+    const alarm = page.locator('.signal--alarm');
+    const clear = page.locator('.signal--clear');
+    await alarm.getByRole('button', { name: 'Posłuchaj: alarm' }).click();
+    await expect(alarm).toHaveClass(/is-playing/);
+    await clear.getByRole('button', { name: 'Posłuchaj: odwołanie alarmu' }).click();
+    await expect(alarm).not.toHaveClass(/is-playing/);
+    await expect(clear).toHaveClass(/is-playing/);
+    await clear.getByRole('button', { name: 'Zatrzymaj: odwołanie alarmu' }).click();
+    await expect(clear).not.toHaveClass(/is-playing/);
   });
 
   test('a script missing right after a deployment is tried again', async ({ page }) => {
@@ -113,7 +141,7 @@ test.describe('phase 8: why do the sirens sound', () => {
     await page.locator('.siren-link').click();
     await expect(page).toHaveURL(/\/syreny\/krakow$/);
     await expect(page.locator('h1')).toHaveText('Dlaczego wyją syreny?');
-    await expect(page.locator('#past-days')).toContainText('Zapis od');
+    await expect(page.locator('#siren-list')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   });
 });

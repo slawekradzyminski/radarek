@@ -1,8 +1,9 @@
 import L from 'leaflet';
 import { useEffect, useImperativeHandle, useRef, type Ref } from 'react';
-import { BASE_FILL, BASE_STROKE, COLORS, LIVE, PLANNED, PROCESSING_DOC, REGIONAL_FILL, THREAT } from '../app/config';
+import { BASE_FILL, BASE_STROKE, COLORS, PLANNED, REGIONAL_FILL, THREAT } from '../app/config';
 import type { CoverageInfo, Planned, StationPin } from '../model/alerts';
 import type { AreaInfo } from '../types';
+import { MapSources } from './MapSources';
 
 const POLAND_BOUNDS = L.latLngBounds([49.0, 14.1], [54.85, 24.15]);
 
@@ -107,23 +108,11 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
       maxBounds: POLAND_BOUNDS.pad(1.2),
       maxBoundsViscosity: 0.8,
       renderer: L.svg({ padding: 0.5 }),
-      attributionControl: true,
+      attributionControl: false,
       // On a phone one finger scrolls the page; two move and zoom the map.
       dragging: !latest.current.phone,
     });
     map.current = m;
-    m.attributionControl.setPrefix(false);
-    m.attributionControl.addAttribution(
-      'Granice: <a href="https://www.geoportal.gov.pl/pl/dane/panstwowy-rejestr-granic-prg/" target="_blank" rel="noopener">PRG, GUGiK</a> (uproszczone)',
-    );
-    if (LIVE) {
-      m.attributionControl.addAttribution(
-        `Ostrzeżenia: <a href="https://danepubliczne.imgw.pl/" target="_blank" rel="noopener">IMGW-PIB</a> (<a href="${PROCESSING_DOC}" target="_blank" rel="noopener">dane przetworzone</a>)`,
-      );
-      m.attributionControl.addAttribution(
-        'Powietrze: <a href="https://powietrze.gios.gov.pl/" target="_blank" rel="noopener">GIOŚ - EKOINFONET</a>, <a href="https://www.gov.pl/web/rcb/komunikaty" target="_blank" rel="noopener">Alerty RCB</a>',
-      );
-    }
     L.control.zoom({ position: 'topright', zoomInTitle: 'Przybliż', zoomOutTitle: 'Oddal' }).addTo(m);
 
     layers.current.clear();
@@ -282,5 +271,10 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
     fitPoland();
   }, [phone]);
 
-  return <div id="map" ref={el} role="region" aria-label="Mapa powiatów Polski. Kliknij powiat, aby zobaczyć alerty, albo znajdź go wyszukiwarką." />;
+  return (
+    <div className="map-frame">
+      <div id="map" ref={el} role="region" aria-label="Mapa powiatów Polski. Kliknij powiat, aby zobaczyć alerty, albo znajdź go wyszukiwarką." />
+      <MapSources />
+    </div>
+  );
 }

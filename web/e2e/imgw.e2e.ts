@@ -28,8 +28,13 @@ test('IMGW mode names the source, says the data is processed and links to how', 
     'href',
     'https://github.com/slawekradzyminski/radarek/blob/main/docs/przetwarzanie-danych.md',
   );
-  // Also on the map itself, which is visible without opening the panel.
-  await expect(page.locator('.leaflet-control-attribution')).toContainText('Ostrzeżenia: IMGW-PIB (dane przetworzone)');
+  // Also on the map itself, behind its button.
+  const sources = page.locator('.map-sources');
+  await expect(sources.locator('ul')).toBeHidden();
+  await sources.locator('summary').click();
+  await expect(sources.locator('ul')).toContainText('Ostrzeżenia: IMGW-PIB (dane przetworzone)');
+  await page.keyboard.press('Escape');
+  await expect(sources.locator('ul')).toBeHidden();
 });
 
 test('IMGW card shows the issuer fields and Polish time only', async ({ page }) => {
@@ -400,7 +405,7 @@ test.describe('phase 5: GIOŚ air quality notices', () => {
     await expect(rows.first()).toContainText('poziom alarmowy');
     await expect(page.locator('.station-pin--alarm[data-station]')).toHaveCount(1);
     await expect(page.locator('#attribution-gios')).toContainText('Źródło danych: GIOŚ - EKOINFONET');
-    await expect(page.locator('.leaflet-control-attribution')).toContainText('GIOŚ - EKOINFONET');
+    await expect(page.locator('.map-sources')).toContainText('GIOŚ - EKOINFONET');
     await rows.first().click();
     await expect(page.locator('h1')).toHaveText('powiat kłodzki');
     await expect(page.locator('#air article')).toHaveCount(1);

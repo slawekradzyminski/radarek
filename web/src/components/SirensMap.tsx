@@ -42,26 +42,28 @@ function draw<P>(file: unknown): Drawn<P>[] {
   });
 }
 
-const WORD: Record<Mark, string> = { threat: 'zagrożenie z powietrza', drill: 'zapowiedziany trening', watch: 'informacja o ataku na Ukrainę', read: 'komunikat do przeczytania' };
+const WORD: Record<Mark, string> = { threat: 'zagrożenie z powietrza', drill: 'trening syren', watch: 'informacja o ataku na Ukrainę', read: 'komunikat do przeczytania' };
 const LEGEND: { mark: Mark; area: 'county' | 'region'; text: string }[] = [
-  { mark: 'threat', area: 'county', text: 'Zagrożenie z powietrza (RCB)' },
-  { mark: 'watch', area: 'county', text: 'Informacja o ataku na Ukrainę (RCB)' },
-  { mark: 'drill', area: 'county', text: 'Zapowiedziany trening (RCB)' },
-  { mark: 'threat', area: 'region', text: 'Zagrożenie: komunikat wojewody dla województwa' },
-  { mark: 'drill', area: 'region', text: 'Trening: komunikat wojewody dla województwa' },
-  { mark: 'read', area: 'region', text: 'Inny komunikat wojewody o syrenach' },
+  { mark: 'threat', area: 'county', text: 'Zagrożenie z powietrza' },
+  { mark: 'watch', area: 'county', text: 'Atak na Ukrainę' },
+  { mark: 'drill', area: 'county', text: 'Trening syren' },
+  { mark: 'threat', area: 'region', text: 'Zagrożenie w województwie' },
+  { mark: 'drill', area: 'region', text: 'Trening w województwie' },
+  { mark: 'read', area: 'region', text: 'Inny komunikat w województwie' },
 ];
 
 interface Props {
   marks: SirensMapModel;
   selected: string | null;
-  /** Both sources were read lately. */
-  current: boolean;
+  /** What has passed is drawn paler. */
+  past: boolean;
+  /** What a white county means here. */
+  note: string;
   onSelect: (code: string) => void;
 }
 
 /** Where the messages apply. The search and the lists are the way in by keyboard. */
-export function SirensMap({ marks, selected, current, onSelect }: Props) {
+export function SirensMap({ marks, selected, past, note, onSelect }: Props) {
   const [geo, setGeo] = useState<{ counties: unknown; regions: unknown } | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -80,7 +82,7 @@ export function SirensMap({ marks, selected, current, onSelect }: Props) {
   const counties = useMemo(() => (geo ? draw<AreaInfo>(geo.counties) : []), [geo]);
   const regions = useMemo(() => (geo ? draw<{ woj: string }>(geo.regions) : []), [geo]);
 
-  if (failed) return <p className="note">Nie udało się wczytać mapy. Listy niżej są kompletne.</p>;
+  if (failed) return <p className="note">Nie udało się wczytać mapy. Lista niżej jest kompletna.</p>;
   if (!geo) return <div className="siren-map siren-map--wait" />;
 
   // A selected county is shown with its voivodeship around it.
@@ -89,8 +91,8 @@ export function SirensMap({ marks, selected, current, onSelect }: Props) {
   const unit = view[2] / 600;
   const used = LEGEND.filter((l) => [...(l.area === 'county' ? marks.counties : marks.regions).values()].includes(l.mark));
   return (
-    <figure className="siren-map">
-      <svg viewBox={view.map((n) => n.toFixed(1)).join(' ')} role="img" aria-label="Mapa powiatów z komunikatami. Te same informacje są na listach poniżej.">
+    <figure className={`siren-map${past ? ' siren-map--past' : ''}`}>
+      <svg viewBox={view.map((n) => n.toFixed(1)).join(' ')} role="img" aria-label="Mapa powiatów z komunikatami. Te same informacje są na liście poniżej.">
         {counties.map(({ props: a, d }) => {
           const mark = marks.counties.get(a.teryt);
           const region = marks.regions.get(a.teryt.slice(0, 2));
@@ -128,10 +130,7 @@ export function SirensMap({ marks, selected, current, onSelect }: Props) {
             ))}
           </ul>
         )}
-        <p className="note">
-          {!current && 'Mapa może być niepełna, bo nie mamy aktualnego odczytu wszystkich źródeł. '}
-          {used.length ? 'Biały powiat oznacza brak komunikatu, a nie brak alarmu.' : 'Brak komunikatów do zaznaczenia. To nie znaczy, że alarmu nie ma.'} Dotknij powiatu, aby go wybrać. Granice: PRG, GUGiK (uproszczone).
-        </p>
+        <p className="note">{note} Granice: PRG, GUGiK (uproszczone).</p>
       </figcaption>
     </figure>
   );
