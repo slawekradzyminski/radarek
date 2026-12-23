@@ -68,6 +68,15 @@ test('the button lies beside Poland on the map, and stays in view over another p
   expect(await inside()).toBe(true);
 });
 
+test('the button follows its own width, which changes when the font arrives', async ({ page }) => {
+  await open(page, () => file(ALARMS));
+  await page.clock.runFor(1500);
+  const right = () => page.locator('#ua-toggle').evaluate((b) => Math.round(document.querySelector('#map')!.getBoundingClientRect().right - b.getBoundingClientRect().right));
+  const before = await right();
+  await page.locator('#ua-toggle').evaluate((b) => (b.style.paddingLeft = '40px'));
+  await expect.poll(right).toBeGreaterThanOrEqual(Math.min(before, 8));
+});
+
 test('all 17 raions fit on the map after the switch, and the panel hides no county', async ({ page, isMobile }) => {
   await open(page, () => file(ALARMS));
   await page.locator('#ua-toggle').click();

@@ -45,6 +45,7 @@ test.describe('stage 6: the remembered county', () => {
 });
 
 test('every page says where to write', async ({ page }) => {
+  await page.route('**/data/imgw.json', (route) => route.fulfill({ contentType: 'application/json', body: view }));
   for (const path of ['/', '/syreny', '/schronienie']) {
     await page.goto(path);
     await expect(page.locator('.contact').getByRole('link', { name: 'kontakt@radarek.pl' })).toHaveAttribute('href', 'mailto:kontakt@radarek.pl');

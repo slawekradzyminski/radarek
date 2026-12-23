@@ -478,9 +478,14 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
       const y = latest.current.phone && !latest.current.selected ? low : Math.max(top, Math.min(at.y - h / 2, low));
       button.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
     };
-    place();
     m.on('move zoom resize', place);
-    return () => void m.off('move zoom resize', place);
+    // Also at the start, and when the page's font arrives and changes the width.
+    const size = new ResizeObserver(place);
+    size.observe(button, { box: 'border-box' });
+    return () => {
+      size.disconnect();
+      m.off('move zoom resize', place);
+    };
   }, [offered, wide, phone, counties, voivodeships]);
 
   // Close to a county, the rest of the map steps back.
