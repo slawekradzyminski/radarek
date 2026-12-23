@@ -35,12 +35,13 @@ export function panelModel(snap: Snapshot, sources: Source[], code: string | nul
   const exercises = cards.filter((c) => c.exercise);
   const planned = exercises.filter((c) => c.alert.state === 'active' || c.alert.state === 'upcoming').length;
   const exerciseText = planned ? `${planned} ${plural(planned, 'trening syren', 'treningi syren', 'treningów syren')}` : '';
-  const stations = cards.filter((c) => c.station);
+  // Past notices are in the history: here they would read as today's air.
+  const stations = cards.filter((c) => c.station && c.coversNow);
   const regional = cards.filter((c) => c.regional);
   const active = own.filter((c) => c.coversNow).length;
   const regionalActive = regional.filter((c) => c.coversNow).length;
-  const stationsActive = stations.filter((c) => c.coversNow).length;
-  const alarms = stations.filter((c) => c.coversNow && isAlarmLevel(c.alert.measurement)).length;
+  const stationsActive = stations.length;
+  const alarms = stations.filter((c) => isAlarmLevel(c.alert.measurement)).length;
   const airText = stationsActive
     ? `${stationsActive} ${airWord(stationsActive)}${alarms ? `, w tym ${alarms} o poziomie alarmowym` : ''}`
     : '';
@@ -49,7 +50,7 @@ export function panelModel(snap: Snapshot, sources: Source[], code: string | nul
   if (!code) {
     const counties = coverage(snap, sources, categories).size;
     const parts = [
-      `${active} ${alertsWord(active)} ${appliesWord(active)} w ${counties} ${counties === 1 ? 'powiecie' : 'powiatach'}`,
+      active ? `${active} ${alertsWord(active)} ${appliesWord(active)} w ${counties} ${counties === 1 ? 'powiecie' : 'powiatach'}` : 'Brak obowiązujących alertów',
       regionalActive ? `${regionalActive} ${hydroWord(regionalActive)} w województwach` : '',
       airText,
       exerciseText,
@@ -74,7 +75,7 @@ export function panelModel(snap: Snapshot, sources: Source[], code: string | nul
     upcoming ? `${upcoming} ${upcoming === 1 ? 'zaplanowany' : 'zaplanowane'}` : '',
     left ? `${left} już nie ${left === 1 ? 'obejmuje' : 'obejmują'} obszaru` : '',
   ].filter(Boolean);
-  const summary = cards.length ? bits.join(' · ') : 'Brak alertów z podłączonych źródeł';
+  const summary = cards.length ? bits.join(' · ') : 'Brak obowiązujących alertów';
   return { ...base, summary };
 }
 
@@ -95,7 +96,8 @@ export function tooltipLines(snap: Snapshot, sources: Source[], code: string, ca
     ...(list.length > NAMED ? [`i jeszcze ${list.length - NAMED}`] : []),
   ];
   const own = named(cards.filter((c) => c.coversNow && !c.regional && !c.station && !c.exercise));
-  let line = 'Brak alertów dla powiatu w podłączonych źródłach';
+  const unread = snap.sources.some((s) => s.state !== 'current' && ['rcb', 'meteo'].includes(sources.find((x) => x.id === s.id)?.category ?? ''));
+  let line = unread ? 'Nie mamy aktualnych danych o alertach' : 'Brak alertów w tym powiecie';
   if (gap.inForce) line = `Brak wyników dla filtra · ukryto ${hiddenText(gap)}`;
   const rivers = cards.filter((c) => c.regional && c.coversNow);
   const here = rivers.filter((c) => reaches(c.alert, code, areas) === true);

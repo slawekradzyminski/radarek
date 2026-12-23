@@ -23,13 +23,13 @@ export function stateLabel(a: Alert): string {
   // A past measurement is never "in force", and its display end is our rule.
   if (a.measurement && a.state === 'active') return 'Najnowsze powiadomienie';
   if (a.measurement && a.state === 'expired') return 'Wcześniejsze powiadomienie';
-  if (a.measurement && a.state === 'withdrawn') return 'Zniknęło z listy wydawcy';
+  if (a.measurement && a.state === 'withdrawn') return 'Wydawca już tego nie podaje';
   if (a.state === 'upcoming') return `Zacznie obowiązywać ${a.valid_from ? formatDateTime(a.valid_from) : ''}`.trim();
   return {
     active: 'Obowiązuje',
     cancelled: 'Odwołane przez wydawcę',
     expired: 'Termin minął',
-    withdrawn: 'Zniknęło z listy wydawcy przed końcem terminu',
+    withdrawn: 'Wydawca już tego nie podaje',
   }[a.state];
 }
 
@@ -76,7 +76,7 @@ export function describeRevision(h: HistoryEntry, names: (code: string) => strin
   if (first || !h.change) return `Wydano dla: ${h.areas.length > MANY_AREAS && h.areas.every(isCounty) ? `${h.areas.length} ${plural(h.areas.length, 'powiatu', 'powiatów', 'powiatów')}` : h.areas.map(names).join(', ')}`;
   const c: Change = h.change;
   if (h.status === 'cancelled') return 'Odwołano';
-  if (h.status === 'withdrawn') return 'Zniknęło z listy wydawcy (bez odwołania)';
+  if (h.status === 'withdrawn') return 'Wydawca już tego nie podaje, ale nie ogłosił odwołania';
   const parts: string[] = [];
   if (c.status_from === 'withdrawn') parts.push('ponownie na liście wydawcy');
   if (c.added.length) parts.push(`dodano ${c.added.map(names).join(', ')}`);

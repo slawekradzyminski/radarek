@@ -11,14 +11,23 @@ export const DATA_URL = LIVE ? '/data/imgw.json' : '/data/demo.json';
 export const HISTORY_URL = '/data/history.json';
 export const SIRENS_URL = '/data/syreny.json';
 export const GAUGES_URL = '/data/wodowskazy.json';
+export const UKRAINE_URL = '/data/alarmy-ua.json';
+export const RAIONS_URL = '/geo/rejony-ua.json';
 export const RIVERS_URL = '/geo/rzeki.json';
 export const NEIGHBOURS_URL = '/geo/sasiedzi.json';
 export const HYDRO_AREAS_URL = '/geo/obszary-hydro.json';
 
 export const PROCESSING_DOC = 'https://github.com/slawekradzyminski/radarek/blob/main/docs/przetwarzanie-danych.md';
 
+export const CONTACT = 'kontakt@radarek.pl';
+
 /** The Worker checks IMGW every 10 minutes; the page asks for its file every 5. */
 export const REFETCH_MS = 5 * 60_000;
+/**
+ * Alarms in Ukraine: the Worker checks every minute and they are out of date
+ * after three, so the page asks twice a minute while the layer is on.
+ */
+export const UA_REFETCH_MS = 30_000;
 /** How often the open page re-ages the followed snapshot against the clock. */
 export const AGE_MS = 60_000;
 /** A request that hangs longer is abandoned; the last data stays. */
@@ -49,6 +58,12 @@ export const REGIONAL_FILL = 'var(--hydro-region)';
 export const HYDRO_SHAPES = {
   high: { fill: 'var(--hydro-high)', stroke: 'var(--hydro-line)' },
   drought: { fill: 'var(--hydro-dry)', stroke: 'var(--hydro-dry-line)' },
+};
+/** Alarms in Ukraine: hatched, so that they never look like a warning for a Polish county. */
+export const UKRAINE = {
+  red: { fill: 'var(--ua-red)', stroke: 'var(--ua-red-line)' },
+  yellow: { fill: 'var(--ua-yellow)', stroke: 'var(--ua-yellow-line)' },
+  stale: { fill: 'var(--edge)', stroke: 'var(--ink-3)' },
 };
 export const RIVER = 'var(--river)';
 export const BASE_FILL = 'var(--map-base)';

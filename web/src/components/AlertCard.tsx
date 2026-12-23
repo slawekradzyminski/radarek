@@ -95,7 +95,7 @@ function History({ card, ctx }: { card: AreaCard; ctx: CardContext }) {
             </time>
             <span>
               {describeRevision(h, ctx.nameOf, h.revision === a.history[0].revision, isOpenEnded(ctx.sourceOf(a.source)))}
-              {seen && <span className="history__seen"> (godzina naszego odczytu)</span>}
+              {seen && <span className="history__seen"> (zauważyliśmy o tej godzinie)</span>}
               <TextDiffSlot alert={a} entry={h} />
             </span>
           </li>
@@ -176,9 +176,7 @@ export function AlertCard({ card, ctx, heading, open = false }: Props) {
             </a>
           </p>
           <details className="card__more">
-            <summary>
-              Szczegóły i zmiany · <span className="card__rev">wersja {a.revision}</span>
-            </summary>
+            <summary>{card.history.length > 1 ? 'Szczegóły i zmiany' : 'Szczegóły'}</summary>
             <dl className="facts">
               <dt>{a.measurement ? 'Powiat stacji' : 'Obszar'}</dt>
               <dd>
@@ -192,12 +190,12 @@ export function AlertCard({ card, ctx, heading, open = false }: Props) {
                   <dd>{v.from}</dd>
                   <dt>Do</dt>
                   <dd className={v.missingEnd ? 'missing' : ''}>{v.until}</dd>
-                  {/* RCB alerts have no level at all, so there is nothing missing. */}
-                  {src.category !== 'rcb' && (
+                  {/* RCB alerts and droughts have no level at all, so there is nothing missing. */}
+                  {src.category !== 'rcb' && !(card.regional && isDrought(a)) && (
                     <>
                       <dt>Stopień</dt>
                       <dd>
-                        {a.level ? `${a.level} w skali wydawcy` : 'Wydawca nie podał stopnia'}
+                        {a.level ? `${a.level} w skali od 1 do 3` : 'Wydawca nie podał stopnia'}
                         {a.probability ? ` · prawdopodobieństwo ${a.probability}%` : ''}
                       </dd>
                     </>

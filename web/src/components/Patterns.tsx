@@ -1,4 +1,4 @@
-import { COLORS } from '../app/config';
+import { COLORS, UKRAINE } from '../app/config';
 
 const COMBOS = [['meteo', 'rcb'], ['meteo', 'hydro'], ['rcb', 'hydro'], ['meteo', 'rcb', 'hydro']];
 
@@ -21,6 +21,12 @@ export function Patterns() {
           <pattern key={k} id={`p-stale-${k}`} patternUnits="userSpaceOnUse" width="8" height="8" patternTransform="rotate(45)">
             <rect width="8" height="8" fill={c.fill} opacity=".45" />
             <rect width="3" height="8" fill="#64748B" opacity=".55" />
+          </pattern>
+        ))}
+        {Object.entries(UKRAINE).map(([k, c]) => (
+          <pattern key={k} id={`p-ua-${k}`} patternUnits="userSpaceOnUse" width="8" height="8" patternTransform="rotate(-45)">
+            <rect width="8" height="8" fill={c.fill} opacity=".3" />
+            <rect width={k === 'red' ? 5 : 3} height="8" fill={c.fill} />
           </pattern>
         ))}
       </defs>

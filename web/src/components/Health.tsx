@@ -14,7 +14,8 @@ interface LineProps {
 /**
  * Short status of all sources. It is the only one in sight, so it
  * speaks for the worst source: a failing one is named at once, not after the
- * limit, and the time is that of the source read longest ago.
+ * limit, and the time is that of the source read longest ago. Air is read
+ * less often and past days are all it tells, so its time is only in the list below.
  */
 export function HealthLine({ snap, sourceOf, following, now }: LineProps) {
   const kind = (id: string) => CATEGORY_LABEL[sourceOf(id).category] ?? sourceOf(id).name;
@@ -42,12 +43,12 @@ export function HealthLine({ snap, sourceOf, following, now }: LineProps) {
       </>
     );
   }
-  const oldest = byAge[0]?.last_success;
+  const oldest = (byAge.find((x) => sourceOf(x.id).category !== 'air') ?? byAge[0])?.last_success;
   return (
     <>
       <span className="dot" />
       <span>
-        Sprawdzone o {oldest ? formatTime(oldest) : '—'}
+        Ostatnie sprawdzenie: {oldest ? formatTime(oldest) : '—'}
         {/* The delay of the data, not only the hour, while following the newest check. */}
         {oldest && following && <span className="ago"> · {agoText(oldest, now)}</span>}
       </span>

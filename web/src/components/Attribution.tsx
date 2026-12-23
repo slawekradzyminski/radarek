@@ -1,4 +1,4 @@
-import { PROCESSING_DOC } from '../app/config';
+import { LIVE, PROCESSING_DOC } from '../app/config';
 import type { Source } from '../types';
 
 /** Source attribution, scope and how the data is processed (live mode). */
@@ -7,10 +7,65 @@ export function Attribution({ sources }: { sources: Source[] }) {
   const air = sources.some((s) => s.category === 'air');
   const rcb = sources.some((s) => s.category === 'rcb');
   const ext = { target: '_blank', rel: 'noopener' };
+  const map = (
+    <ul id="attribution-map">
+      <li>
+        Granice Polski:{' '}
+        <a href="https://www.geoportal.gov.pl/pl/dane/panstwowy-rejestr-granic-prg/" {...ext}>
+          PRG, GUGiK
+        </a>{' '}
+        (uproszczone)
+      </li>
+      <li>
+        Rzeki:{' '}
+        <a href="https://www.geoportal.gov.pl/pl/dane/baza-danych-obiektow-ogolnogeograficznych-bdoo/" {...ext}>
+          BDOO, GUGiK
+        </a>{' '}
+        (uproszczone)
+      </li>
+      <li>
+        Obszary ostrzeżeń dla rzek:{' '}
+        <a href="https://hydro.imgw.pl/" {...ext}>
+          IMGW-PIB
+        </a>{' '}
+        (przetworzone)
+      </li>
+      <li>
+        Sąsiednie kraje:{' '}
+        <a href="https://www.naturalearthdata.com/" {...ext}>
+          Natural Earth
+        </a>{' '}
+        (uproszczone)
+      </li>
+      {LIVE && (
+        <li>
+          Rejony Ukrainy:{' '}
+          <a href="https://data.humdata.org/dataset/cod-ab-ukr" {...ext}>
+            Kartographia, OCHA
+          </a>{' '}
+          (
+          <a href="https://creativecommons.org/licenses/by/3.0/igo/" {...ext}>
+            CC BY 3.0 IGO
+          </a>
+          , uproszczone)
+        </li>
+      )}
+    </ul>
+  );
+  // The demo's alerts are made up; its map is not.
+  if (!LIVE)
+    return (
+      <section className="attribution" id="attribution" aria-label="Źródła mapy">
+        <details className="processing">
+          <summary>Źródła mapy</summary>
+          {map}
+        </details>
+      </section>
+    );
   return (
     <section className="attribution" id="attribution" aria-label="Źródło danych">
       <details className="processing">
-        <summary>Zakres, źródła i licencje</summary>
+        <summary>Źródła danych, zakres i licencje</summary>
         <p>Źródłem pochodzenia danych jest Instytut Meteorologii i Gospodarki Wodnej – Państwowy Instytut Badawczy.</p>
         <p>Dane Instytutu Meteorologii i Gospodarki Wodnej – Państwowego Instytutu Badawczego zostały przetworzone.</p>
         <p className="coverage" id="coverage">
@@ -45,6 +100,15 @@ export function Attribution({ sources }: { sources: Source[] }) {
             ). Treść komunikatu cytujemy, a obszar i termin odczytaliśmy z tekstu.
           </p>
         )}
+        <p id="attribution-ua">
+          Alarmy na Ukrainie:{' '}
+          <a href="https://alerts.in.ua/" {...ext}>
+            alerts.in.ua
+          </a>
+          . To osobna warstwa mapy dla obwodów wołyńskiego, lwowskiego i zakarpackiego. Nie są ostrzeżeniami dla polskich powiatów i nie wliczamy ich do alertów.
+        </p>
+        <p>Mapa:</p>
+        {map}
       </details>
       <details className="processing">
         <summary>Jak przetwarzamy dane</summary>
@@ -90,8 +154,12 @@ export function Attribution({ sources }: { sources: Source[] }) {
               alertów.
             </li>
           )}
+          <li>
+            Alarmy na Ukrainie sprawdzamy co minutę. Rodzaj zagrożenia podajemy tylko wtedy, gdy podało go źródło. Po 3 minutach bez udanego sprawdzenia oznaczamy je jako nieaktualne, a po godzinie
+            przestajemy pokazywać. Błąd odczytu nie kończy alarmu.
+          </li>
           <li>IMGW nie numeruje wersji. Nową wersję zapisujemy, gdy zmieni się treść, stopień, termin lub obszar. Historia zmian to nasze porównanie kolejnych odczytów, a „Pokaż zmiany w treści” zaznacza słowa dodane i usunięte, bez interpretacji.</li>
-          <li>Ostrzeżenie, które zniknie z listy przed końcem terminu, oznaczamy jako „zniknęło z listy wydawcy”. Nie jest to odwołanie.</li>
+          <li>Ostrzeżenie, które zniknie z listy przed końcem terminu, oznaczamy dopiskiem „Wydawca już tego nie podaje”. Nie jest to odwołanie.</li>
           <li>Nieudany lub niepoprawny odczyt nie zmienia danych. Po 90 minutach bez poprawnego odczytu oznaczamy je jako nieaktualne.</li>
           <li>Czas pokazujemy w czasie polskim. Odczyty przechowujemy przez 48 godzin.</li>
           <li>Błędną wersję danych możemy wycofać do wersji z ostatnich 48 godzin. Do czasu wznowienia odczytów dane się nie zmieniają i po 90 minutach są oznaczone jako nieaktualne.</li>

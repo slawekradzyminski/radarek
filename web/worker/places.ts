@@ -39,6 +39,9 @@ export async function placePage(url: URL, assets: Fetcher): Promise<Response | n
   const out = new HTMLRewriter()
     .on('title', { element: (e) => void e.setInnerContent(head.title) })
     .on('meta[name="description"]', { element: (e) => void e.setAttribute('content', head.description) })
+    .on('meta[property="og:title"]', { element: (e) => void e.setAttribute('content', head.title) })
+    .on('meta[property="og:description"]', { element: (e) => void e.setAttribute('content', head.description) })
+    .on('meta[property="og:url"]', { element: (e) => void e.setAttribute('content', head.canonical) })
     .on('link[rel="canonical"]', { element: (e) => void e.setAttribute('href', head.canonical) })
     .transform(page);
   const headers = new Headers(out.headers);

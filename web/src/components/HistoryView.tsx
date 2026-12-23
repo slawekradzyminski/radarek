@@ -57,6 +57,7 @@ export function HistoryView({ file, failed, events, day, picked, now, county, so
         })}
       </div>
       <h2 className="past__title">{dayTitle(day)}</h2>
+      {list.length > 0 && <p className="past__hint">Kliknij wpis, a mapa pokaże stan z tej chwili.</p>}
       {list.length ? (
         <ol className="past__list">
           {list.map((e) => (
@@ -67,18 +68,17 @@ export function HistoryView({ file, failed, events, day, picked, now, county, so
                 <span className="card__lines">
                   <strong>{e.alert.title ?? `Komunikat ${e.alert.event}`}</strong>
                   <span className="card__line">{e.text}</span>
-                  {/* "Issued for" already names the place. */}
-                  {!county && !e.text.startsWith('Wydano') && <span className="card__line">{placeText(e.alert, nameOf)}</span>}
+                  {!county && <span className="card__line">{placeText({ ...e.alert, areas: e.areas }, nameOf)}</span>}
                 </span>
               </button>
             </li>
           ))}
         </ol>
       ) : (
-        <div className="empty">{county ? 'Tego dnia nie było zmian dla tego powiatu.' : 'Tego dnia nie było zmian.'}</div>
+        <div className="empty">{county ? 'Tego dnia nie było nowych alertów ani zmian w tym powiecie.' : 'Tego dnia nie było nowych alertów ani zmian.'}</div>
       )}
       <p className="regional__note">
-        Trzymamy ostatnie {file.days} dni, zapis od {formatDay(file.since)}. Wybierz zmianę, a mapa pokaże stan z tej chwili.
+        Historia obejmuje ostatnie {file.days} dni. Zapisujemy ją od {formatDay(file.since)}.
       </p>
     </section>
   );

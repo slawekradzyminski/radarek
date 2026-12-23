@@ -31,20 +31,19 @@ const now = new Date('2026-12-21T12:00:00Z');
 const events = (code: string | null, cats = all) => historyEvents(file, sources, code, cats, (c) => c, now).map((e) => `${e.at.slice(8, 16)} ${e.alert.key}: ${e.text}`);
 
 describe('history', () => {
-  it('lists what was issued, changed and ended, newest first', () => {
+  it('lists what was issued, changed and called off in plain words; a term that ran out is not an event', () => {
     expect(events(null)).toEqual([
-      '20T10:00 wiatr: Koniec terminu',
-      '19T16:41 atak: Odwołano',
-      '19T16:28 atak: Wydano dla: 0662',
-      expect.stringContaining('19T11:10 wiatr: Dodano 1217; koniec'),
-      '19T09:00 susza: Wydano dla: 06',
-      '19T08:30 wiatr: Wydano dla: 1215',
+      '19T16:41 atak: Odwołane',
+      '19T16:28 atak: Nowy alert',
+      '19T11:10 wiatr: Przedłużone do 20 grudnia 11:00. Dodano: 1217',
+      '19T09:00 susza: Nowe ostrzeżenie, do odwołania',
+      '19T08:30 wiatr: Nowe ostrzeżenie, do 19 grudnia 21:00',
     ]);
   });
 
   it('for a county keeps its own events and those of its voivodeship', () => {
     expect(events('0662')).toHaveLength(3);
-    expect(events('1217')).toHaveLength(2);
+    expect(events('1217')).toHaveLength(1);
     expect(events('0662', new Set(['hydro']))).toHaveLength(1);
   });
 

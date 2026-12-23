@@ -21,7 +21,7 @@ test('IMGW mode names the source, says the data is processed and links to how', 
   // IMGW's required words are one tap away; the footer itself stays short.
   const imgwSource = attribution.getByText('Źródłem pochodzenia danych jest');
   await expect(imgwSource).toBeHidden();
-  await attribution.getByText('Zakres, źródła i licencje').click();
+  await attribution.getByText('Źródła danych, zakres i licencje').click();
   await expect(imgwSource).toBeVisible();
   await expect(attribution).toContainText(
     'Źródłem pochodzenia danych jest Instytut Meteorologii i Gospodarki Wodnej – Państwowy Instytut Badawczy.',
@@ -33,13 +33,12 @@ test('IMGW mode names the source, says the data is processed and links to how', 
     'href',
     'https://github.com/slawekradzyminski/radarek/blob/main/docs/przetwarzanie-danych.md',
   );
-  // Also on the map itself, behind its button.
-  const sources = page.locator('.map-sources');
-  await expect(sources.locator('ul')).toBeHidden();
-  await sources.locator('summary').click();
-  await expect(sources.locator('ul')).toContainText('Ostrzeżenia: IMGW-PIB (dane przetworzone)');
-  await page.keyboard.press('Escape');
-  await expect(sources.locator('ul')).toBeHidden();
+  // The map's own sources are here too, with nothing over the map.
+  await expect(attribution.locator('#attribution-map')).toContainText('PRG, GUGiK');
+  await expect(attribution.locator('#attribution-map')).toContainText('CC BY 3.0 IGO');
+  // The history draws the same data, so it names the same sources.
+  await page.getByRole('button', { name: 'Historia' }).click();
+  await expect(attribution).toContainText('zostały przetworzone');
 });
 
 test('IMGW card shows the issuer fields and Polish time only', async ({ page }) => {
@@ -50,7 +49,7 @@ test('IMGW card shows the issuer fields and Polish time only', async ({ page }) 
   await expect(card).toContainText('Biuro testowe (fikcyjne)');
   // 16:00 Polish time in the feed, never shown as UTC.
   await expect(card).toContainText('16:00');
-  await expect(page.locator('#health')).toContainText('Sprawdzone o 16:30');
+  await expect(page.locator('#health')).toContainText('Ostatnie sprawdzenie: 16:30');
   await expect(page.locator('body')).not.toContainText('UTC');
 });
 
@@ -255,7 +254,7 @@ test.describe('phase 4: IMGW hydro warnings', () => {
   test('a changed text shows what was added and removed, word by word', async ({ page }) => {
     await page.goto('/?powiat=0663');
     const card = page.locator('#regional article', { hasText: 'Wezbranie' });
-    await expect(card.locator('.card__rev')).toHaveText('wersja 2');
+    await expect(card.getByText('Szczegóły i zmiany')).toHaveCount(1);
     await expect(card.locator('.history')).toContainText('Dodano województwo podkarpackie; zmieniono treść');
     await page.locator('#fold-hydro > summary').click();
     await card.locator('.card__head').click();
@@ -328,12 +327,14 @@ test.describe('phase 4: IMGW hydro warnings', () => {
     test.skip(isMobile, 'hover tooltips are a desktop feature');
     await page.goto('/?powiat=1001');
     await expect(page.locator('.panel__summary')).toContainText('Brak obowiązujących alertów dla powiatu · 1 ostrzeżenie hydrologiczne w województwie');
-    await page.locator('.area-1001').hover();
     const tip = page.locator('.area-tip');
-    // The map still settles under the pointer: tooltips of counties passed on the way fade out first.
-    await expect(tip).toHaveCount(1);
-    await expect(tip).toContainText('Brak alertów dla powiatu w podłączonych źródłach');
-    await expect(tip).toContainText('1 ostrzeżenie hydrologiczne w województwie');
+    // The map may still move under the pointer and open a neighbour's tooltip: point again until it stands.
+    await expect(async () => {
+      await page.mouse.move(0, 0);
+      await page.locator('.area-1001').hover();
+      await expect(tip).toHaveCount(1, { timeout: 1000 });
+      await expect(tip).toHaveText(/powiat bełchatowski.*Brak alertów w tym powiecie.*1 ostrzeżenie hydrologiczne w województwie/s, { timeout: 1000 });
+    }).toPass({ timeout: 10_000 });
   });
 
   test('a file that adds hydro shows it', async ({ page }) => {
@@ -410,17 +411,17 @@ test.describe('phase 5: GIOŚ air quality notices', () => {
     await expect(rows.first()).toContainText('poziom alarmowy');
     await expect(page.locator('.station-pin--alarm[data-station]')).toHaveCount(1);
     await expect(page.locator('#attribution-gios')).toContainText('Źródło danych: GIOŚ - EKOINFONET');
-    await expect(page.locator('.map-sources')).toContainText('GIOŚ - EKOINFONET');
     await rows.first().click();
     await expect(page.locator('h1')).toHaveText('powiat kłodzki');
     await expect(page.locator('#air article')).toHaveCount(1);
   });
 
-  test('a notice stops being the newest by the clock of an open page', async ({ page }) => {
+  test('a notice leaves an open page when it is no longer the newest', async ({ page }) => {
     await page.goto('/?powiat=0210');
     await page.clock.setSystemTime(new Date('2026-12-22T06:05:00Z'));
     await page.clock.fastForward('01:00');
-    await expect(page.locator('#air .state')).toHaveText('Wcześniejsze powiadomienie');
+    await expect(page.locator('#air')).toHaveCount(0);
+    await expect(page.locator('#fold-air > summary')).toContainText('brak aktualnych danych');
     await expect(page.locator('.station-pin[data-station]')).toHaveCount(0);
   });
 });

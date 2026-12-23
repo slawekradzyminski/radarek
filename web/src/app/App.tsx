@@ -1,16 +1,19 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AlertList, type Folded } from '../components/AlertList';
+import { Attribution } from '../components/Attribution';
 import { AnswerSection, PlaceRow } from '../components/AnswerSection';
 import { Banner } from '../components/Health';
 import { Clock } from '../components/Clock';
+import { Contact } from '../components/Contact';
 import { Filters } from '../components/Filters';
 import { HistoryView } from '../components/HistoryView';
 import { BrandMark } from '../components/Icons';
 import { Legend } from '../components/Legend';
-import { MapView, type Land, type MapHandle, type Rivers } from '../components/MapView';
+import { MapView, type Land, type MapHandle, type RaionGeo, type Rivers } from '../components/MapView';
 import { Patterns } from '../components/Patterns';
 import { Search } from '../components/Search';
 import { ThemeButton } from '../components/ThemeButton';
+import { UkraineLayer } from '../components/UkraineLayer';
 import { useToast } from '../components/Toast';
 import { readHome, useHomeCounty } from '../hooks/useHomeCounty';
 import { useLiveData } from '../hooks/useLiveData';
@@ -18,6 +21,7 @@ import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useCommunes } from '../hooks/useCommunes';
 import { useHistoryFile } from '../hooks/useHistoryFile';
 import { useJsonFile } from '../hooks/useJsonFile';
+import { useUkraine } from '../hooks/useUkraine';
 import { atNow } from '../model/ageing';
 import { coverage as coverageOf, isSevere, plannedCoverage, regionalCoverage, stationPins } from '../model/alerts';
 import { answerFor, unplacedRcb } from '../model/answer';
@@ -27,8 +31,9 @@ import { areasOf, countyAt, hydroIndex, hydroShapes, reaches, type HydroGeo } fr
 import { announcedStart, dayKey, endOfDay, historyEvents, snapshotAt, type HistoryEvent } from '../model/history';
 import { countySpots, hydroSpots, warningLabels } from '../model/mapLabels';
 import { panelModel, tooltipLines } from '../model/panel';
+import { raionStates, uaFreshness } from '../model/ukraine';
 import type { Alert, AreaInfo, DemoData, Source } from '../types';
-import { DEMO, GAUGES_URL, HYDRO_AREAS_URL, LIVE, NEIGHBOURS_URL, PHONE_QUERY, RIVERS_URL } from './config';
+import { DEMO, GAUGES_URL, HYDRO_AREAS_URL, LIVE, NEIGHBOURS_URL, PHONE_QUERY, RAIONS_URL, RIVERS_URL } from './config';
 import { countyPlaces, pageTitle, placePath, type Place } from '../model/slugs';
 import { readTime, shareUrl, writeUrl } from './url';
 
@@ -148,6 +153,16 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
   const model = useMemo(() => panelModel(snap, data.sources, selected), [snap, data, selected]);
   const answer = useMemo(() => answerFor(model, snap, data.sources, !!selected, healthNow), [model, snap, data, selected, healthNow]);
 
+  // Alarms in Ukraine: a layer of the present, apart from everything counted above.
+  const [uaPicked, setUaPicked] = useState(false);
+  const [raion, setRaion] = useState<string | null>(null);
+  const uaOn = LIVE && uaPicked && !historyOpen;
+  const ua = useUkraine(uaOn);
+  const raionFile = useJsonFile<RaionGeo>(RAIONS_URL, uaOn);
+  const uaState = uaFreshness(ua.file, ua.now);
+  const raions = useMemo(() => (uaState === 'gone' ? [] : raionStates(ua.file)), [ua.file, uaState]);
+  const ukraine = useMemo(() => (uaOn ? { geo: raionFile.data, states: raions, stale: uaState !== 'fresh', picked: raion } : null), [uaOn, raionFile.data, raions, uaState, raion]);
+
   const slugs = useMemo(() => new Map(countyPlaces(areas).map((p) => [p.code, p.slug])), [areas]);
   const slug = commune?.slug ?? (selected ? slugs.get(selected)! : null);
   useEffect(() => writeUrl({ code: selected, slug }, time, data.default_time), [selected, slug, time, data.default_time]);
@@ -174,6 +189,13 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
     // A county picked on a map already close stays where it is.
     if (code) mapRef.current?.focusArea(code, true, !fly && !phone);
     if (!code) mapRef.current?.fitPoland();
+  };
+
+  const showUkraine = (on: boolean) => {
+    setUaPicked(on);
+    setRaion(null);
+    // The close button is gone; the keyboard goes back to the one on the map.
+    if (!on) requestAnimationFrame(() => document.getElementById('ua-toggle')?.focus({ preventScroll: true }));
   };
 
   const setMode = (history: boolean) => {
@@ -253,7 +275,7 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
           {historyOpen ? (
             <section className="answer answer--history">
               <PlaceRow {...placeProps} title="Historia w Polsce" />
-              <Filters snap={shown} sourceOf={sourceOf} available={available} categories={categories} onChange={(next) => setPickedCategories(next.size === available.size ? null : next)} />
+              <Filters available={available} categories={categories} onChange={(next) => setPickedCategories(next.size === available.size ? null : next)} />
             </section>
           ) : (
             <>
@@ -267,7 +289,7 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
           {historyOpen && (
             <div className="clock" id="past-moment" role="status">
               <span>
-                Mapa z: <strong>{formatDateTime(moment)}</strong>
+                Mapa pokazuje: <strong>{formatDateTime(moment)}</strong>
                 {announced && <span className="clock__announced">Zapowiedź, od {formatDateTime(announced)}</span>}
               </span>
               <button className="btn" type="button" onClick={() => setMode(false)}>
@@ -290,12 +312,25 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
             warnings={warnings}
             rivers={riversOpen ? riverFile.data : null}
             gauges={highGauges}
+            ukraine={ukraine}
+            onRaion={setRaion}
+            onUkraine={LIVE && !historyOpen && !uaOn ? () => showUkraine(true) : null}
             selected={selected}
             phone={phone}
             tooltip={(code) => tooltipLines(shown, data.sources, code, kinds, areaIndex, historyOpen ? new Date(moment) : healthNow)}
             onSelect={(code) => select(code, false)}
           />
-          <Legend snap={shown} sourceOf={sourceOf} coverage={cov} planned={planned} regional={regionalCov} stations={stations} shapes={shapes} gauges={highGauges} />
+          {uaOn && (
+            <UkraineLayer
+              onClose={() => showUkraine(false)}
+              data={ua}
+              noShapes={raionFile.failed && !raionFile.data}
+              states={raions}
+              picked={raion}
+              onPick={setRaion}
+            />
+          )}
+          <Legend snap={shown} sourceOf={sourceOf} coverage={cov} planned={planned} regional={regionalCov} stations={stations} shapes={shapes} gauges={highGauges} ukraine={ukraine} />
         </main>
 
         <div className="list" id="list">
@@ -320,6 +355,8 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
           ) : (
             <AlertList data={data} snap={snap} model={model} shown={answer.cards} area={area} ctx={ctx} open={unfolded} onOpen={onFold} onSelect={(code) => select(code, true)} sirensUrl={LIVE ? placePath(true, slug) : null} rivers={{ reach: (c) => (selected ? reaches(c.alert, selected, areaIndex) : areasOf(c.alert, areaIndex) ? true : null), loading: areasLoading, gauges: placeGauges, gaugesFailed: gaugeFile.failed || (!!gaugeFile.data && !gaugeFile.data.last_success) }} />
           )}
+          <Attribution sources={data.sources} />
+          <Contact />
         </div>
       </div>
       {toast}

@@ -1,8 +1,9 @@
-import { COLORS, HYDRO_SHAPES, PLANNED, REGIONAL_FILL, THREAT } from '../app/config';
+import { COLORS, HYDRO_SHAPES, PLANNED, REGIONAL_FILL, THREAT, UKRAINE } from '../app/config';
 import type { CoverageInfo, Planned, StationPin } from '../model/alerts';
 import { gaugeState, type Gauge } from '../model/gauges';
 import type { HydroShape } from '../model/hydro';
 import { HYDRO_NAMES } from '../model/mapLabels';
+import type { RaionState } from '../model/ukraine';
 import type { Snapshot, Source } from '../types';
 
 interface Props {
@@ -14,14 +15,24 @@ interface Props {
   stations: StationPin[];
   shapes: Map<string, HydroShape>;
   gauges: Gauge[];
+  /** Null while the layer of alarms in Ukraine is off. */
+  ukraine: { states: RaionState[]; stale: boolean } | null;
 }
 
 const Swatch = ({ fill, stroke, dashed }: { fill: string; stroke: string; dashed?: boolean }) => (
   <span className="legend__swatch" style={{ background: fill, borderColor: stroke, borderStyle: dashed ? 'dashed' : undefined }} />
 );
 
+const UaSwatch = ({ kind }: { kind: keyof typeof UKRAINE }) => (
+  <Swatch
+    fill={`repeating-linear-gradient(-45deg,${UKRAINE[kind].fill} 0 ${kind === 'red' ? 5 : 3}px,color-mix(in srgb,${UKRAINE[kind].fill} 30%,transparent) 0 8px)`}
+    stroke={UKRAINE[kind].stroke}
+    dashed={kind === 'stale'}
+  />
+);
+
 /** Only what is on the map now, named after the warning when there is just one. */
-export function Legend({ snap, sourceOf, coverage, planned, regional, stations, shapes, gauges }: Props) {
+export function Legend({ snap, sourceOf, coverage, planned, regional, stations, shapes, gauges, ukraine }: Props) {
   const infos = [...coverage.values()];
   const kinds = new Set(planned.values());
   const weather = (state: string) => {
@@ -29,6 +40,7 @@ export function Legend({ snap, sourceOf, coverage, planned, regional, stations, 
     return titles.size === 1 ? ([...titles][0] ?? 'Pogoda') : 'Ostrzeżenia pogodowe';
   };
   const has = (cat: string) => infos.some((i) => !i.staleOnly && !i.threat && i.categories.includes(cat));
+  const abroad = (level: string) => !!ukraine && !ukraine.stale && ukraine.states.some((s) => s.level === level);
   const rows = [
     infos.some((i) => i.threat) && { text: 'Zagrożenie z powietrza', mark: <Swatch {...THREAT} /> },
     has('rcb') && { text: 'Alert RCB', mark: <Swatch {...COLORS.rcb} /> },
@@ -44,6 +56,10 @@ export function Legend({ snap, sourceOf, coverage, planned, regional, stations, 
     regional.size > 0 && { text: 'Rzeki: liczba ostrzeżeń w województwie, nie w każdym powiecie', mark: <Swatch fill={REGIONAL_FILL} stroke={COLORS.hydro.stroke} /> },
     stations.some((s) => !s.alarm) && { text: 'Stacja GIOŚ: poziom informowania', mark: <span className="station-pin station-pin--dot" /> },
     stations.some((s) => s.alarm) && { text: 'Stacja GIOŚ: poziom alarmowy', mark: <span className="station-pin station-pin--dot station-pin--alarm" /> },
+    abroad('red') && { text: 'Ukraina: alarm, poziom czerwony', mark: <UaSwatch kind="red" /> },
+    abroad('yellow') && { text: 'Ukraina: alarm, poziom żółty', mark: <UaSwatch kind="yellow" /> },
+    !!ukraine && !ukraine.stale && ukraine.states.some((s) => s.partial) && { text: 'Ukraina: linia przerywana, alarm w części rejonu', mark: <Swatch fill="transparent" stroke="var(--ink-3)" dashed /> },
+    !!ukraine?.stale && ukraine.states.length > 0 && { text: 'Ukraina: ostatnie znane alarmy, dane nieaktualne', mark: <UaSwatch kind="stale" /> },
   ].filter((r) => !!r);
   if (!rows.length) return null;
   return (

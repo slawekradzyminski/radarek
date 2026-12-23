@@ -53,25 +53,16 @@ function StationList({ cards, county, ctx, onSelect }: Omit<Props, 'current'>) {
 /** Measurements at GIOŚ stations: apart from alerts, because they describe a past day at one place. */
 export function StationSection({ cards, county, current: read, ctx, onSelect }: Props) {
   if (!cards.length) {
-    return <p className="fold__empty">{read ? `GIOŚ nie zgłosił nowych przekroczeń${county ? ' na stacjach w tym powiecie' : ''}.` : 'Nie mamy aktualnego odczytu powiadomień GIOŚ.'}</p>;
+    return <p className="fold__empty">{read ? `GIOŚ nie ostrzega teraz o złym powietrzu${county ? ' w tym powiecie' : ''}. Wcześniejsze powiadomienia są w Historii.` : 'Nie mamy aktualnego odczytu powiadomień GIOŚ.'}</p>;
   }
-  const current = cards.filter((c) => c.coversNow);
-  const earlier = cards.filter((c) => !c.coversNow);
-  const list = { county, ctx, onSelect };
   return (
     <section id="air" aria-label="Jakość powietrza">
-      <StationList cards={current} {...list} />
+      <StationList cards={cards} county={county} ctx={ctx} onSelect={onSelect} />
       <details className="regional__note">
         <summary>To pomiar z jednej stacji, nie prognoza</summary>
         GIOŚ powiadamia, że stacja zmierzyła przekroczenie, zwykle dla poprzedniej doby. To nie jest bieżący pomiar ani prognoza, a wynik
         jednej stacji nie opisuje {county ? 'całego powiatu' : 'całych powiatów'}. Dane GIOŚ są niezweryfikowane i mogą się zmienić.
       </details>
-      {earlier.length > 0 && (
-        <details className="card__more station-earlier">
-          <summary>Wcześniejsze powiadomienia · {earlier.length}</summary>
-          <StationList cards={earlier} {...list} />
-        </details>
-      )}
     </section>
   );
 }

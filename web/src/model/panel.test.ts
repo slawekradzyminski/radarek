@@ -40,10 +40,10 @@ describe('panel model', () => {
   });
   it('the tooltip of a county with only hydro does not say "no alerts" alone', () => {
     expect(tooltipLines(snap, [meteo, hydro], '1001', all)).toEqual([
-      'Brak alertów dla powiatu w podłączonych źródłach',
+      'Brak alertów w tym powiecie',
       '1 ostrzeżenie hydrologiczne w województwie',
     ]);
-    expect(tooltipLines(snap, [meteo, hydro], '1001', new Set(['meteo']))).toEqual(['Brak alertów dla powiatu w podłączonych źródłach']);
+    expect(tooltipLines(snap, [meteo, hydro], '1001', new Set(['meteo']))).toEqual(['Brak alertów w tym powiecie']);
   });
   it.each([[1, 'ostrzeżenie hydrologiczne'], [3, 'ostrzeżenia hydrologiczne'], [5, 'ostrzeżeń hydrologicznych'], [12, 'ostrzeżeń hydrologicznych'], [22, 'ostrzeżenia hydrologiczne']])(
     '%i %s',
@@ -64,7 +64,7 @@ describe('the tooltip names what the colours mean', () => {
     const s: Snapshot = { ...snap, alerts: [flood], by_area: { '10': [{ key: 'h', covers_now: true, revisions: [1] }] } };
     const lines = (code: string) => tooltipLines(s, [hydro], code, new Set(['hydro']), new Map([['Z', area]]), at);
     expect(lines('1001')).toEqual(['Rzeki, w powiecie lub jego części:', 'Wezbranie · do jutra, 09:00 · stopień 2']);
-    expect(lines('1002')).toEqual(['Brak alertów dla powiatu w podłączonych źródłach']);
+    expect(lines('1002')).toEqual(['Brak alertów w tym powiecie']);
   });
 });
 
@@ -92,6 +92,14 @@ describe('phase 5: a measurement at a station is not an alert for the county', (
     expect(coverage(withAir, sources, kinds).get('1061')).toMatchObject({ count: 1, categories: ['meteo'] });
     expect(coverage(withAir, sources, new Set(['air'])).size).toBe(0);
     expect(tooltipLines(withAir, sources, '1061', kinds)).toContain('1 powiadomienie o jakości powietrza');
+  });
+  it('a past notice is left to the history', () => {
+    const past: Snapshot = { ...withAir, alerts: [...snap.alerts, { ...measured, state: 'expired' }] };
+    expect(panelModel(past, sources, null).stations).toEqual([]);
+  });
+  it('the tooltip claims no alerts only with a fresh read', () => {
+    const status = { id: 'imgw-meteo', state: 'stale' as const, last_check: null, last_success: null, last_error: null, alert_count: 0 };
+    expect(tooltipLines({ ...snap, sources: [status] }, sources, '1262', kinds)).toEqual(['Nie mamy aktualnych danych o alertach']);
   });
   it('one pin per station, only for current notices of the shown kinds', () => {
     const o3: Alert = { ...measured, key: 'b', measurement: { ...measured.measurement!, pollutant: 'O3' } };

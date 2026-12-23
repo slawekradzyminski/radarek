@@ -107,7 +107,8 @@ test('the map names the warnings, the neighbours and the sea', async ({ page, is
   // A name that would be cut off at the edge is left out.
   const cut = await page.locator('.land-label').evaluateAll((els) => {
     const map = document.querySelector('#map')!.getBoundingClientRect();
-    return els.filter((e) => e.getBoundingClientRect().left < map.left || e.getBoundingClientRect().right > map.right).map((e) => e.textContent);
+    // The button of the layer stands in for the name of Ukraine.
+    return els.filter((e) => e.getClientRects().length).filter((e) => e.getBoundingClientRect().left < map.left || e.getBoundingClientRect().right > map.right).map((e) => e.textContent);
   });
   expect(cut).toEqual([]);
   await expect(page.locator('#regional')).toContainText('Woda w rzece się podnosi');

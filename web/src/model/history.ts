@@ -1,10 +1,10 @@
 // The history view: what happened on a day, and the map as it stood at a
 // moment. Built from the last form of each alert, which carries its versions.
 
-import { isRegionalAlert, isStationAlert } from './alerts';
-import { formatDay } from './format';
-import { describeRevision, isOpenEnded, revisionMoment } from './wording';
-import type { Alert, AlertState, Snapshot, Source } from '../types';
+import { isRegionalAlert } from './alerts';
+import { formatDateTime, formatDay, plural } from './format';
+import { isOpenEnded, revisionMoment } from './wording';
+import type { Alert, AlertState, HistoryEntry, Snapshot, Source } from '../types';
 
 export interface HistoryFile {
   since: string;
@@ -19,6 +19,8 @@ export interface HistoryEvent {
   /** The issuer gave the day without an hour. */
   dateOnly: boolean;
   alert: Alert;
+  /** Where it was in force after this change. */
+  areas: string[];
   text: string;
 }
 
@@ -46,7 +48,45 @@ export function endOfDay(day: string, now: Date): string {
 const about = (a: Alert, areas: string[], code: string | null, sources: Source[]) =>
   !code || areas.includes(code) || (isRegionalAlert(a, sources) && areas.includes(code.slice(0, 2)));
 
-/** Everything issued, changed or ended up to now, newest first. */
+/** More areas than this are counted instead. */
+const NAMED = 3;
+
+/**
+ * One change in plain words: what it means for the reader, not every field.
+ * The full list of changes is on the alert's card.
+ */
+function eventText(a: Alert, i: number, src: Source, nameOf: (code: string) => string): string {
+  const h: HistoryEntry = a.history[i];
+  const until = fieldAt(a, i, 'valid_until');
+  if (i === 0 || !h.change) {
+    const what = a.exercise ? 'Zapowiedź treningu syren' : a.measurement ? 'Nowe powiadomienie' : src.category === 'rcb' ? 'Nowy alert' : 'Nowe ostrzeżenie';
+    // An end we assumed, and that of a past measurement, are not the issuer's.
+    if (a.measurement || a.end_assumed) return what;
+    return until ? `${what}, do ${formatDateTime(until)}` : isOpenEnded(src) ? `${what}, do odwołania` : what;
+  }
+  if (h.status === 'cancelled') return 'Odwołane';
+  if (h.status === 'withdrawn') return 'Wydawca już tego nie podaje, ale nie ogłosił odwołania';
+  const { added, removed, status_from, fields = [] } = h.change;
+  const places = (codes: string[]) => (codes.length <= NAMED ? codes.map(nameOf).join(', ') : `${codes.length} ${plural(codes.length, 'obszar', 'obszary', 'obszarów')}`);
+  const out: string[] = [];
+  if (status_from === 'withdrawn') out.push('Wydawca znów to podaje');
+  const end = fields.find((f) => f.field === 'valid_until');
+  if (end && !a.end_assumed) {
+    if (!end.to) out.push(isOpenEnded(src) ? 'Przedłużone do odwołania' : 'Wydawca usunął termin końca');
+    else out.push(`${end.from && Date.parse(end.to) > Date.parse(end.from) ? 'Przedłużone do' : end.from ? 'Skrócone do' : 'Koniec'} ${formatDateTime(end.to)}`);
+  }
+  const level = fields.find((f) => f.field === 'level');
+  if (level?.from && level.to) out.push(`Stopień zmieniony z ${level.from} na ${level.to}`);
+  if (added.length) out.push(`Dodano: ${places(added)}`);
+  if (removed.length) out.push(`Usunięto: ${places(removed)}`);
+  if (out.length) return out.join('. ');
+  const start = fields.find((f) => f.field === 'valid_from');
+  // A reissue often starts at its own publication: only a start still ahead is news.
+  if (start?.to && Date.parse(start.to) - Date.parse(h.time) > 3_600_000) return `Zacznie się ${formatDateTime(start.to)}`;
+  return a.measurement ? 'Poprawiony pomiar' : 'Zaktualizowane';
+}
+
+/** Everything issued, changed or called off up to now, newest first. A term that simply ran out is not an event: its end is in the line that set it. */
 export function historyEvents(
   file: HistoryFile,
   sources: Source[],
@@ -63,13 +103,8 @@ export function historyEvents(
       const touched = [...h.areas, ...(h.change?.removed ?? [])];
       if (!about(a, touched, code, sources)) return;
       const { at, seen } = revisionMoment(h, a.history[i - 1]);
-      out.push({ id: `${a.key}/${h.revision}`, at, dateOnly: !!h.date_only && !seen, alert: a, text: describeRevision(h, nameOf, i === 0, isOpenEnded(src)) });
+      out.push({ id: `${a.key}/${h.revision}`, at, dateOnly: !!h.date_only && !seen, alert: a, areas: h.areas, text: eventText(a, i, src, nameOf) });
     });
-    // An end the issuer never gave, and the display end of a measurement, are ours: not events.
-    const closed = a.state === 'cancelled' || a.state === 'withdrawn';
-    if (a.valid_until && !closed && !a.end_assumed && !isStationAlert(a) && about(a, a.areas, code, sources)) {
-      out.push({ id: `${a.key}/end`, at: a.valid_until, dateOnly: false, alert: a, text: a.exercise ? 'Koniec ćwiczeń' : 'Koniec terminu' });
-    }
   }
   return out.filter((e) => Date.parse(e.at) <= now.getTime()).sort((x, y) => y.at.localeCompare(x.at) || y.id.localeCompare(x.id));
 }

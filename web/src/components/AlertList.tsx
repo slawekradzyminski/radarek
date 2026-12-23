@@ -7,7 +7,6 @@ import { hasProblem, sourceHealthText } from '../model/wording';
 import type { AreaInfo, DemoData, Snapshot } from '../types';
 import type { Gauge } from '../model/gauges';
 import { AlertCard, type CardContext } from './AlertCard';
-import { Attribution } from './Attribution';
 import { GaugeSection } from './GaugeSection';
 import { RegionalSection } from './RegionalSection';
 import { StationSection } from './StationSection';
@@ -109,7 +108,7 @@ export function AlertList({ data, snap, model, shown, area, ctx, open, onOpen, o
             : unmeasured
               ? 'brak stacji w powiecie'
               : isCurrent(air.id)
-                ? 'brak powiadomień'
+                ? 'brak ostrzeżeń'
                 : 'brak aktualnych danych'
       }
       open={open.has('air')}
@@ -152,9 +151,14 @@ export function AlertList({ data, snap, model, shown, area, ctx, open, onOpen, o
         )}
       </div>
       {sirensUrl && (
-        <a className="siren-link" href={sirensUrl}>
-          <strong>Słyszysz syrenę?</strong> <span>Sprawdź dlaczego</span>
-        </a>
+        <>
+          <a className="siren-link" href={sirensUrl}>
+            <strong>Słyszysz syrenę?</strong> <span>Sprawdź dlaczego</span>
+          </a>
+          <a className="shelter-link" href="/schronienie">
+            <strong>Gdzie się schronić?</strong> <span>Znajdź najbliższy punkt</span>
+          </a>
+        </>
       )}
       {later.length > 0 && (
         <section className="later" aria-labelledby="later">
@@ -166,7 +170,7 @@ export function AlertList({ data, snap, model, shown, area, ctx, open, onOpen, o
       <details className="sources" id="sources">
         <summary>
           <span className={`dot${failing ? ' dot--warn' : ''}`} />
-          {failing ? `Kłopot z odczytem: ${failing} z ${snap.sources.length} źródeł` : 'Wszystkie źródła odczytane'}
+          {failing ? `Kłopot z odczytem: ${failing} z ${snap.sources.length} źródeł` : 'Wszystkie źródła działają'}
         </summary>
         {snap.sources.map((x) => (
           <div key={x.id}>
@@ -175,7 +179,6 @@ export function AlertList({ data, snap, model, shown, area, ctx, open, onOpen, o
           </div>
         ))}
       </details>
-      {LIVE && <Attribution sources={data.sources} />}
     </>
   );
 }

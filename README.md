@@ -39,7 +39,9 @@ Strona to React 19 z Vite i Leaflet (`web/src`):
 - `hooks/` — odświeżanie danych i dopasowanie do telefonu,
 - `model/` — czysta logika z testami Vitest: wybór alertów (`alerts`), odpowiedź na górze strony (`answer`), teksty (`wording`, `format`, `errors`), wyszukiwarka, postarzanie danych według zegara (`ageing`) i porównanie wersji (`wordDiff`).
 
-Gwiazdka przy nazwie powiatu zapamiętuje go w `localStorage` tej przeglądarki, a Radarek otwiera się potem na nim. Wybór nie jest wysyłany na serwer.
+Gwiazdka przy nazwie powiatu zapamiętuje go w `localStorage` tej przeglądarki, a Radarek otwiera się potem na nim. Zapamiętany wybór zostaje w przeglądarce, ale nazwa miejsca jest też w adresie strony, a ten widzą serwer i statystyki odwiedzin.
+
+Odwiedziny liczy Cloudflare Web Analytics, bez plików cookie. Skrypt dodaje sam Cloudflare (ustawienie konta, także dla odwiedzających z UE), więc nie ma go w tym repozytorium.
 
 Strona jest ciemna, gdy system używa trybu ciemnego. Przycisk w nagłówku zmienia to dla tej przeglądarki (też w `localStorage`), a powrót do trybu systemu znów za nim podąża. Kolory obu trybów, także na mapie, są zmiennymi na początku `web/src/style.css`.
 
@@ -106,13 +108,27 @@ Uproszczone granice PRG (GUGiK) leżą w `web/public/geo/`. Pochodzenie, datę i
 
 `rzeki.json` (BDOO, GUGiK), `obszary-hydro.json` (IMGW-PIB) i tło `sasiedzi.json` (Natural Earth) leżą obok granic i są opisane w tym samym pliku. Odświeżenie: `npm --prefix web run rzeki` (pobiera ok. 130 MB), `npm --prefix web run obszary-hydro` i `npm --prefix web run sasiedzi`.
 
+### Rejony Ukrainy
+
+`npm --prefix web run grafika` rysuje `web/public/og.png`, obrazek widoczny przy udostępnionym linku. Celowo nie ma na nim żadnych ostrzeżeń.
+
+`rejony-ua.json` to granice 17 rejonów przy Polsce z danych OCHA (CC BY 3.0 IGO). Odświeżenie: `npm --prefix web run rejony-ua` (pobiera ok. 67 MB).
+
+## Alarmy na Ukrainie
+
+Warstwa mapy z danymi [alerts.in.ua](https://alerts.in.ua/), włączana przyciskiem. Zasady: [`docs/przetwarzanie-danych.md`](docs/przetwarzanie-danych.md#alarmy-na-ukrainie). Token jest sekretem Workera `ALERTS_IN_UA_TOKEN` i trzeba go dodać przed wdrożeniem. Lokalnie `vite preview` czyta go z pliku `web/.env`, który jest poza repozytorium. Plik dla `npm run dev` tworzy, z tokenem w zmiennej środowiskowej:
+
+```bash
+node web/scripts/ukraine-read.mjs data/ukraina/alarmy.json
+```
+
 ## Ostrzeżenia IMGW meteo i hydro
 
 https://radarek.pl pokazuje [ostrzeżenia meteorologiczne](https://danepubliczne.imgw.pl/api/data/warningsmeteo) i [hydrologiczne](https://danepubliczne.imgw.pl/api/data/warningshydro) IMGW-PIB. Źródłem pochodzenia danych jest Instytut Meteorologii i Gospodarki Wodnej – Państwowy Instytut Badawczy. Dane Instytutu Meteorologii i Gospodarki Wodnej – Państwowego Instytutu Badawczego zostały przetworzone. Sposób przetwarzania opisuje [`docs/przetwarzanie-danych.md`](docs/przetwarzanie-danych.md).
 
 ### Wdrożenie
 
-Strona to Worker Cloudflare: pliki statyczne z buildu Vite oraz kod z [`web/worker/index.ts`](web/worker/index.ts). Co 10 minut cron czyta listy IMGW, a dwa razy na godzinę także listę GIOŚ. Adapter w Rust, skompilowany do WebAssembly ([`wasm/`](wasm/)), przetwarza odpowiedź, a Worker zapisuje stan i plik dla strony w KV. Strona czyta ten plik pod `/data/imgw.json`, a 14-dniową historię pod `/data/history.json`. Komunikaty wojewodów o syrenach są osobno pod `/data/syreny.json`, a stany wody pod `/data/wodowskazy.json`. Konfiguracja: [`web/cloudflare.config.ts`](web/cloudflare.config.ts). Adresy: radarek.pl, www.radarek.pl i https://radarek-demo.slawomir-radzyminski.workers.dev. Strefa radarek.pl jest w Cloudflare (serwery nazw `adele.ns.cloudflare.com` i `damian.ns.cloudflare.com`). Poczta zostaje w OVH: rekordy MX i SPF są przepisane do strefy ręcznie.
+Strona to Worker Cloudflare: pliki statyczne z buildu Vite oraz kod z [`web/worker/index.ts`](web/worker/index.ts). Co 10 minut cron czyta listy IMGW, a dwa razy na godzinę także listę GIOŚ. Adapter w Rust, skompilowany do WebAssembly ([`wasm/`](wasm/)), przetwarza odpowiedź, a Worker zapisuje stan i plik dla strony w KV. Strona czyta ten plik pod `/data/imgw.json`, a 14-dniową historię pod `/data/history.json`. Komunikaty wojewodów o syrenach są osobno pod `/data/syreny.json`, a stany wody pod `/data/wodowskazy.json`. Drugi cron co minutę czyta alarmy na Ukrainie i zapisuje je pod `/data/alarmy-ua.json`. Konfiguracja: [`web/cloudflare.config.ts`](web/cloudflare.config.ts). Adresy: radarek.pl, www.radarek.pl i https://radarek-demo.slawomir-radzyminski.workers.dev. Strefa radarek.pl jest w Cloudflare (serwery nazw `adele.ns.cloudflare.com` i `damian.ns.cloudflare.com`). Poczta zostaje w OVH: rekordy MX i SPF są przepisane do strefy ręcznie.
 
 Wdrożenie wymaga `cf auth login` oraz rustup z celem `wasm32-unknown-unknown`:
 
@@ -182,7 +198,7 @@ Zasady adaptera:
 - **Obszary.** Kody TERYT są sprawdzane z granicami PRG. Kod spoza PRG jest raportowany jako nieprzypisany, nigdy zgadywany.
 - **Odrzucanie odpowiedzi.** Odpowiedź jest odrzucana w całości i zapisywana jako nieudane sprawdzenie, gdy: zwróci HTTP 500, minie limit czasu (20 s), JSON jest uszkodzony, kod nie jest czterocyfrowym TERYT, odpowiedź jest starsza niż znana wersja albo czas publikacji wypada po czasie sprawdzenia. Strona pokazuje wtedy ostatni poprawny zestaw, a po 90 minutach bez udanego odczytu oznacza go jako nieaktualny.
 - **Hydro.** Adapter [`importer/src/imgw_hydro.rs`](importer/src/imgw_hydro.rs) korzysta z tych samych reguł wersji, znikania i odrzucania co meteo, ale każde źródło ma własne sprawdzenia i status. Ostrzeżenie rozpoznaje po numerze i biurze prognoz, bo feed nie ma `id`. Obszarem jest województwo z opisem zlewni, a kody zlewni trafiają na stronę w polu `parts`. Data `9999-12-31` oznacza „do odwołania”.
-- **Znikające ostrzeżenia.** Ostrzeżenie, które znika z listy przed końcem terminu, dostaje stan „zniknęło z listy wydawcy”. To nie jest ani odwołanie, ani upływ terminu. Ostrzeżenie, które znika po terminie, po prostu wygasa. Poprawna pusta lista to inny przypadek niż brak danych.
+- **Znikające ostrzeżenia.** Ostrzeżenie, które znika z listy przed końcem terminu, dostaje dopisek „Wydawca już tego nie podaje”. To nie jest ani odwołanie, ani upływ terminu. Ostrzeżenie, które znika po terminie, po prostu wygasa. Poprawna pusta lista to inny przypadek niż brak danych.
 
 Testy na fikcyjnych odpowiedziach w kształcie API są w [`importer/tests/imgw.rs`](importer/tests/imgw.rs) i [`importer/tests/imgw_hydro.rs`](importer/tests/imgw_hydro.rs), a same odpowiedzi w [`examples/imgw/`](examples/imgw/) i [`examples/imgw-hydro/`](examples/imgw-hydro/).
 
@@ -202,7 +218,7 @@ python3 -I scripts/gios/stations.py
 
 Testy na fikcyjnych odpowiedziach ([`examples/gios/`](examples/gios/)) są w [`importer/tests/gios.rs`](importer/tests/gios.rs).
 
-Ocena pozostałych źródeł, m.in. pożarów lasów i zagrożeń z powietrza: [`docs/zrodla-etap-5.md`](docs/zrodla-etap-5.md).
+Ocena pozostałych źródeł, m.in. pożarów lasów i zagrożeń z powietrza: [`docs/zrodla-etap-5.md`](docs/zrodla-etap-5.md). Porzucona próba strony o wodzie: [`docs/proba-woda.md`](docs/proba-woda.md).
 
 ## Źródła do sprawdzenia
 

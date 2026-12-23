@@ -1,15 +1,17 @@
 # Etap 5: ocena kolejnych źródeł
 
-Stan sprawdzony 21 grudnia 2026. Nowa warstwa trafia na mapę dopiero wtedy, gdy znamy jej pochodzenie, warunki publikacji, zakres oraz zasady aktualizacji i odwołań.
+Stan sprawdzony 21 grudnia 2026, a RSO, GDDKiA, zakazy wstępu i woda 22 grudnia. Nowa warstwa trafia na mapę dopiero wtedy, gdy znamy jej pochodzenie, warunki publikacji, zakres oraz zasady aktualizacji i odwołań.
 
 | Źródło | Decyzja | Powód |
 |---|---|---|
 | GIOŚ, jakość powietrza | **podłączone** | otwarta licencja, publiczne API, znana stacja i powiat |
 | Lasy Państwowe / IBL, zagrożenie pożarowe lasów | **odłożone** | zgłoszenie do BDL wysłane 21.12.2026, czekamy na odpowiedź, a sezon jest zamknięty |
 | Alert RCB, zagrożenia z powietrza | **podłączone w fazie 7** | brak API, ale artykuły podają powiaty i godziny w stałym układzie |
-| alerts.in.ua, alarmy w Ukrainie | **czekamy na token** | wniosek wysłany 21.12.2026, dane przez API dotyczą terytorium Ukrainy |
-| Regionalny System Ostrzegania | **niepodłączone** | dawny adres XML nie działa, nie znaleziono innego |
-| GDDKiA, utrudnienia na drogach | **niepodłączone** | licencja CC0, ale serwer z danymi nie odpowiada |
+| alerts.in.ua, alarmy na Ukrainie | **działa od 23.12.2026** | odczyt co minutę, [ocena niżej](#alertsinua-alarmy-na-ukrainie) |
+| Regionalny System Ostrzegania | **podłączone na `/syreny`** | działa eksport XML, na razie używamy tylko komunikatów o syrenach |
+| GDDKiA, utrudnienia na drogach | **czeka na decyzję** | znane warunki ponownego użycia, ale dostęp wymaga rejestracji i certyfikatu |
+| Lasy Państwowe, zakazy wstępu | **odłożone** | jest RSS, ale bez granic, a każdy wpis ma przyczynę „inne przyczyny” |
+| Sanepidy, woda do spożycia | **porzucone 22.12.2026** | lista tytułów nie daje odpowiedzi, [opis próby](proba-woda.md) |
 | PAA, moc dawki promieniowania | **poza zakresem** | pomiary bez ostrzeżeń, warunki niesprawdzone |
 
 ## GIOŚ, jakość powietrza
@@ -38,10 +40,21 @@ Stan sprawdzony 21 grudnia 2026. Nowa warstwa trafia na mapę dopiero wtedy, gdy
 - **Treningi syren** są osobno, poza mapą i licznikiem alertów.
 - **Ograniczenia.** Czytamy listę co 10 minut, a gov.pl może podać kopię sprzed 10 minut. Alert o ataku trwa czasem krócej. Radarek nie zastępuje SMS-a od RCB. Zmiana układu artykułu przeniesie alerty na listę bez obszaru.
 
+## alerts.in.ua, alarmy na Ukrainie
+
+Sprawdzone 23 grudnia 2026.
+
+- **Pochodzenie.** Wolontariacki serwis [alerts.in.ua](https://alerts.in.ua/), [dokumentacja API](https://devs.alerts.in.ua/). Alarmy ogłaszają władze ukraińskie, a serwis je zbiera.
+- **Warunki.** Osobisty token, 8–10 zapytań na minutę z jednego adresu IP, dla publicznego serwisu wyłącznie przez własny serwer. Dokumentacja nie mówi, jak podpisać źródło, więc podajemy nazwę i link. API nie wolno używać w infrastrukturze krytycznej.
+- **Zakres.** Alarmy ogłaszane są głównie dla rejonów, rzadziej dla obwodów, gmin (hromad) i miast. Każdy ma poziom: czerwony lub żółty. Rodzaj zagrożenia jest osobnym polem i często go brakuje. Pole `location_oblast_uid` przy rejonie powtarza numer rejonu, więc obwód bierzemy z własnej listy.
+- **Polska.** Według [raportu serwisu](https://api.alerts.in.ua/v3/alerts/active.md) polskie alerty pochodzą z RCB i dotyczą województw. Czytamy RCB sami, dla powiatów, więc ich nie bierzemy.
+- **Porównanie z RCB (nie publikujemy).** Od 24 listopada do 22 grudnia 2026 alarm w obwodzie wołyńskim lub lwowskim trwał przez około 7% czasu. Podczas takiego alarmu wyszło 28 z 29 odczytanych komunikatów RCB o ataku lub zagrożeniu, zwykle około 24 minut po jego początku. W drugą stronę: z 91 okresów alarmu komunikat RCB z podaną godziną wyszedł podczas 22. Próba jest mała, komunikaty z jednej nocy zależą od siebie, a wpisy RCB bez godziny pominęliśmy. To nie pozwala przewidywać polskich alertów.
+
 ## Pozostałe
 
-- **RSO.** Adres `komunikaty.tvp.pl` z plikami XML zwraca 404. [Strona MSWiA](https://www.gov.pl/web/mswia/regionalny-system-ostrzegania) nie podaje zamiennika.
-- **GDDKiA.** [Zbiór 2752](https://dane.gov.pl/pl/dataset/2752) jest na licencji CC0 1.0. Serwer `archiwum.gddkia.gov.pl` nie odpowiedział w dwóch próbach. Dane dotyczą dróg krajowych, nie ostrzeżeń dla powiatu.
+- **RSO.** [Eksport XML](https://komunikaty.tvp.pl/komunikatyxml/wszystkie/wszystkie/0?_format=xml) działa, a jego warunki opisuje [przetwarzanie danych](przetwarzanie-danych.md). W odczycie z 22.12 były 73 komunikaty, głównie susza i jakość powietrza, które częściowo powtarzają IMGW i GIOŚ.
+- **GDDKiA.** Dawny serwer `archiwum.gddkia.gov.pl` nadal nie odpowiada. Bieżące zdarzenia z dróg krajowych podaje [Krajowy Punkt Dostępowy](https://kpd.gddkia.gov.pl/index.php/pl/metadane-datex/) w DATEX II przez SOAP, po rejestracji i z certyfikatem klienta. [Warunki](https://kpd.gddkia.gov.pl/index.php/pl/warunki-ponownego-wykorzystania-danych) wymagają nazwy źródła, daty i godziny pobrania oraz informacji o przetworzeniu. Samych danych nie widzieliśmy.
+- **Zakazy wstępu do lasów.** [RSS](https://zakazywstepu.bdl.lasy.gov.pl/zakazy/Home/GetProhibitionsRSS) miał 22.12 51 zakazów z leśnictwem, numerami oddziałów i terminem. Usługa mapowa z granicami odpowiada nam HTTP 403. Warto sprawdzić ponownie w sezonie pożarowym.
 - **PAA.** Usługa WFS zwróciła 72 stacje z mocą dawki. To pomiary, a ich interpretacja jako zagrożenia należałaby do nas, więc ich nie dodajemy.
 
 ## Granice zlewni dla ostrzeżeń hydrologicznych

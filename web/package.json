@@ -17,8 +17,10 @@
     "dane": "node scripts/imgw-data.mjs",
     "schronienie": "node scripts/shelters.mjs",
     "adresy": "node scripts/teryt.mjs",
+    "grafika": "node scripts/og-image.mjs",
     "rzeki": "node scripts/rivers.mjs",
     "sasiedzi": "node scripts/neighbours.mjs",
+    "rejony-ua": "node scripts/raions.mjs",
     "obszary-hydro": "node scripts/hydro-areas.mjs"
   },
   "dependencies": {

@@ -158,6 +158,12 @@ test.describe('phase 8: why do the sirens sound', () => {
     await expect(page).toHaveURL(/pl\/zakopane$|:4173\/zakopane$/);
     await expect(page.locator('h1')).toHaveText('powiat tatrzański');
     await expect(page).toHaveTitle('Zakopane, powiat tatrzański: ostrzeżenia i alerty · Radarek');
+    // A shared link names the place too, and its picture exists.
+    const shared = await (await request.get('/syreny/zakopane')).text();
+    expect(shared).toContain('<meta property="og:title" content="Dlaczego wyją syreny? Zakopane, powiat tatrzański · Radarek"');
+    expect(shared).toContain('<meta property="og:url" content="https://radarek.pl/syreny/zakopane"');
+    expect((await request.get('/og.png')).headers()['content-type']).toBe('image/png');
+    expect((await request.get('/sitemap.xml')).status()).toBe(200);
     // An older link is rewritten to the name.
     await page.goto('/?powiat=1202');
     await expect(page).toHaveURL(/\/powiat-brzeski-malopolskie$/);
@@ -169,6 +175,7 @@ test.describe('phase 8: why do the sirens sound', () => {
 
   test('the map page leads here with the county, and nothing overflows', async ({ page }) => {
     await open(page, '/?powiat=1261', rso([]));
+    await expect(page.locator('.shelter-link')).toHaveAttribute('href', '/schronienie');
     await page.locator('.siren-link').click();
     await expect(page).toHaveURL(/\/syreny\/krakow$/);
     await expect(page.locator('h1')).toHaveText('Dlaczego wyją syreny?');

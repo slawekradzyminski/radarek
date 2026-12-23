@@ -22,7 +22,7 @@ const THREAT = 'Zagrożenie atakiem z powietrza';
 it('a threat from the air goes first, before other RCB alerts, only in its counties', () => {
   const s = snap([alert('w', 'r', ['0662'], { title: 'Silny wiatr' }), alert('t', 'r', ['0662'], { title: THREAT })]);
   expect(answer(s, '0662')).toMatchObject({ tone: 'alarm', cards: [{ alert: { key: 't' } }, { alert: { key: 'w' } }] });
-  expect(answer(s, '0201')).toMatchObject({ tone: 'calm', title: 'Brak alertów o zagrożeniu z powietrza' });
+  expect(answer(s, '0201')).toMatchObject({ tone: 'calm', title: 'Brak alertów' });
   expect(answer(snap([alert('u', 'r', ['0662'], { title: 'Atak powietrzny na Ukrainę' })]), '0662').tone).toBe('watch');
 });
 
@@ -33,11 +33,23 @@ it('"no alerts" needs a fresh read of RCB and no alert of unknown area', () => {
   expect(answer(s, null).tone).toBe('alarm');
 });
 
-it('names the weather, and claims none only with a fresh read', () => {
+it('names the weather, and claims none only with a fresh read and nothing severe below', () => {
   const fog = alert('f', 'm', ['0201'], { title: 'Gęsta mgła', state: 'upcoming', valid_from: '2026-12-22T15:00:00Z' });
   expect(answer(snap([fog]), '0201').text).toBe('Zapowiedź: gęsta mgła od dziś, 16:00.');
-  expect(answer(snap([]), null).text).toBe('Nie ma też ostrzeżeń pogodowych.');
-  expect(answer(snap([], ['m']), null).text).toBe('');
+  expect(answer(snap([]), null)).toMatchObject({ title: 'Brak alertów', text: 'Nie ma alertów RCB ani ostrzeżeń pogodowych.' });
+  expect(answer(snap([], ['m']), null)).toMatchObject({ title: 'Brak alertów RCB', text: 'Nie mamy aktualnych ostrzeżeń pogodowych.' });
+  expect(answer(snap([{ ...fog, state: 'active' }]), '0201')).toMatchObject({ title: 'Brak alertów RCB', text: 'Obowiązuje ostrzeżenie pogodowe: gęsta mgła.' });
+  expect(answer(snap([alert('h', 'h', ['02'], { level: '3' })]), '0201')).toMatchObject({ title: 'Brak alertów RCB', text: expect.stringContaining('najwyższego stopnia') });
+});
+
+it('names a river warning, but not a drought', () => {
+  const high = alert('h', 'h', ['02'], { title: 'Gwałtowne wzrosty stanów wody', level: '1' });
+  const drought = alert('d', 'h', ['02'], { title: 'Susza hydrologiczna', level: '-1' });
+  const s = snap([high, drought]);
+  expect(answer(s, null)).toMatchObject({ title: 'Brak alertów RCB', text: 'Nie ma ostrzeżeń pogodowych. W części kraju obowiązuje ostrzeżenie hydrologiczne: gwałtowne wzrosty stanów wody.' });
+  expect(answer(s, '0201').text).toBe('Nie ma ostrzeżeń pogodowych. W województwie obowiązuje ostrzeżenie hydrologiczne: gwałtowne wzrosty stanów wody.');
+  expect(answer(s, '0662').title).toBe('Brak alertów');
+  expect(answer(snap([drought]), null).title).toBe('Brak alertów');
 });
 
 it('the map: a threat has its own colour, an exercise wins over a warning to come, rivers only at the highest level', () => {

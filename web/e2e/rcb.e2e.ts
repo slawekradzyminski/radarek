@@ -47,7 +47,7 @@ test.describe('phase 7: Alert RCB', () => {
 
   test('an article that was not understood is announced in every county', async ({ page }) => {
     await page.goto('/?powiat=0201');
-    await expect(page.locator('.answer__title')).toHaveText('Jest alert RCB, którego obszaru nie rozpoznaliśmy');
+    await expect(page.locator('.answer__title')).toHaveText('Jest alert RCB, ale nie wiemy, czy dotyczy tego miejsca');
     await page.locator('#unplaced').click();
     await expect(page.locator('.card', { hasText: 'Komunikat testowy bez zdania o odbiorcach' })).toBeVisible();
   });

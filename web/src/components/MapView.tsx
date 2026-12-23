@@ -1,14 +1,31 @@
 import L from 'leaflet';
 import { useEffect, useImperativeHandle, useRef, type Ref } from 'react';
-import { BASE_FILL, BASE_STROKE, COLORS, HYDRO_SHAPES, PLANNED, REGION_STROKE, REGIONAL_FILL, RIVER, THREAT } from '../app/config';
+import { BASE_FILL, BASE_STROKE, COLORS, HYDRO_SHAPES, PLANNED, REGION_STROKE, REGIONAL_FILL, RIVER, THREAT, UKRAINE } from '../app/config';
 import type { CoverageInfo, Planned, StationPin } from '../model/alerts';
 import { gaugeState, type Gauge } from '../model/gauges';
 import type { HydroGeo, HydroShape } from '../model/hydro';
 import { fitting, type Box, type WarningLabel } from '../model/mapLabels';
+import { RAIONS } from '../model/raions';
+import type { RaionState } from '../model/ukraine';
 import type { AreaInfo } from '../types';
-import { MapSources } from './MapSources';
 
 const POLAND_BOUNDS = L.latLngBounds([49.0, 14.1], [54.85, 24.15]);
+
+/** Poland with the Volyn, Lviv and Zakarpattia oblasts. */
+const WITH_UKRAINE = L.latLngBounds([47.7, 14.1], [54.85, 26.15]);
+
+/** Where the left edge of the button goes: around Lviv, clear of the Polish border. */
+const UKRAINE_BUTTON: L.LatLngTuple = [49.7, 23.6];
+
+/** The raions of three Ukrainian oblasts and the alarms in them. */
+export interface UkraineOnMap {
+  geo: RaionGeo | null;
+  states: RaionState[];
+  /** The last check is too old to say what is in force. */
+  stale: boolean;
+  picked: string | null;
+}
+export type RaionGeo = GeoJSON.FeatureCollection<GeoJSON.Geometry, { uid: string; lx: number; ly: number }>;
 
 export interface MapHandle {
   fitPoland(): void;
@@ -23,6 +40,8 @@ export type Land = GeoJSON.FeatureCollection<GeoJSON.Geometry, { name: string; s
 
 /** Below this zoom the pins lose their text. */
 const CLOSE = 7.5;
+/** From this zoom the raions under an alarm are named. */
+const RAION_NAMES = 6.75;
 /** From this zoom the counties are named. */
 const NAMES = 8;
 
@@ -47,6 +66,11 @@ interface Props {
   rivers: Rivers | null;
   /** River gauges over a threshold. */
   gauges: Gauge[];
+  /** Null while the layer is off. */
+  ukraine: UkraineOnMap | null;
+  onRaion: (uid: string) => void;
+  /** Turns the layer on; null hides the button, when the layer is on or not offered. */
+  onUkraine: (() => void) | null;
   selected: string | null;
   phone: boolean;
   /** Tooltip lines for a county; called when the tooltip opens. */
@@ -67,7 +91,7 @@ function fillFor(info: CoverageInfo): string {
  * The county map. Leaflet owns its DOM; React passes in what to show and the
  * effects below apply it. Layers are built once per boundary file.
  */
-export function MapView({ ref, counties, voivodeships, coverage, planned, regional, stations, shapes, hydroGeo, land, warnings, rivers, gauges, selected, phone, tooltip, onSelect }: Props) {
+export function MapView({ ref, counties, voivodeships, coverage, planned, regional, stations, shapes, hydroGeo, land, warnings, rivers, gauges, ukraine, onRaion, onUkraine, selected, phone, tooltip, onSelect }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const layers = useRef(new Map<string, L.Path>());
@@ -78,8 +102,8 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
   // move it in the DOM under the pointer, and the browser may then drop the click.
   const outline = useRef<L.Polygon | null>(null);
   // Latest props for Leaflet callbacks, which are bound once.
-  const latest = useRef({ coverage, planned, regional, selected, phone, tooltip, onSelect });
-  latest.current = { coverage, planned, regional, selected, phone, tooltip, onSelect };
+  const latest = useRef({ coverage, planned, regional, selected, phone, tooltip, onSelect, onRaion, wide: !!ukraine });
+  latest.current = { coverage, planned, regional, selected, phone, tooltip, onSelect, onRaion, wide: !!ukraine };
   // Until the person moves the map, a resize keeps the intended framing.
   const framing = useRef({ ready: false, userMoved: false });
 
@@ -101,11 +125,17 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
   };
 
   const fitPoland = (animate = false) => {
-    const pad: L.FitBoundsOptions = { padding: latest.current.phone ? [4, 4] : [24, 24] };
+    const bounds = latest.current.wide ? WITH_UKRAINE : POLAND_BOUNDS;
+    const edge = latest.current.phone ? 4 : 24;
+    // The panel of the layer lies over the left of a wide map: keep Poland beside it.
+    const beside = latest.current.wide && !latest.current.phone && (map.current?.getSize().x ?? 0) >= 800;
+    // A phone has no room east of Poland: a little to the left, the button fits.
+    const right = latest.current.phone && !latest.current.wide ? 56 : edge;
+    const pad: L.FitBoundsOptions = { paddingTopLeft: [beside ? 324 : edge, edge], paddingBottomRight: [right, edge] };
     // Flying also when animated: fitBounds in the middle of a flight to a
     // county is lost, and the map stays close.
-    if (animate) map.current?.flyToBounds(POLAND_BOUNDS, { ...pad, duration: 0.4 });
-    else map.current?.fitBounds(POLAND_BOUNDS, { ...pad, animate: false });
+    if (animate) map.current?.flyToBounds(bounds, { ...pad, duration: 0.4 });
+    else map.current?.fitBounds(bounds, { ...pad, animate: false });
   };
 
   const focusArea = (code: string, animate = true) => {
@@ -144,10 +174,10 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
     });
     map.current = m;
     // Above the counties, below the pins; a click goes through to the county.
-    for (const [name, z] of [['land', 390], ['land-names', 391], ['hydro', 405], ['rivers', 410], ['veil', 415]] as const) {
+    for (const [name, z] of [['land', 390], ['ukraine', 390], ['land-names', 391], ['hydro', 405], ['rivers', 410], ['veil', 415]] as const) {
       const pane = m.createPane(name);
       pane.style.zIndex = String(z);
-      pane.style.pointerEvents = 'none';
+      if (name !== 'ukraine') pane.style.pointerEvents = 'none';
     }
     L.control.zoom({ position: 'topright', zoomInTitle: 'Przybliż', zoomOutTitle: 'Oddal' }).addTo(m);
 
@@ -347,7 +377,7 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
         };
         const at = [geometry.coordinates, ...(p.near ? [p.near] : [])].find(fits);
         if (!at) continue;
-        const icon = L.divIcon({ className: '', html: `<span class="land-label${p.sea ? ' land-label--sea' : ''}">${esc(p.name)}</span>`, iconSize: [0, 0] });
+        const icon = L.divIcon({ className: '', html: `<span class="land-label${p.sea ? ' land-label--sea' : ''}" data-name="${esc(p.name)}">${esc(p.name)}</span>`, iconSize: [0, 0] });
         L.marker([at[1], at[0]], { icon, pane: 'land-names', interactive: false, keyboard: false }).addTo(names);
       }
     };
@@ -359,6 +389,99 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
       names.remove();
     };
   }, [land, counties, voivodeships]);
+
+  // Raions of Ukraine: under the counties, so the Polish border stays ours.
+  const raionGeo = ukraine?.geo ?? null;
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !raionGeo || !ukraine) return;
+    const byUid = new Map(ukraine.states.map((s) => [s.uid, s]));
+    const nameOf = (uid: string) => RAIONS.find((r) => r.uid === uid)!.name;
+    const group = L.layerGroup().addTo(m);
+    const layer = L.geoJSON(raionGeo, {
+      pane: 'ukraine',
+      style: (f) => {
+        const { uid } = f!.properties as { uid: string };
+        const s = byUid.get(uid);
+        const kind = s && (ukraine.stale ? 'stale' : s.level);
+        const picked = uid === ukraine.picked;
+        return {
+          className: `raion raion-${uid}${kind ? ` raion--${kind}` : ''}`,
+          fillColor: kind ? `url(#p-ua-${kind})` : 'var(--map-base)',
+          fillOpacity: kind ? (s!.partial ? 0.45 : 1) : 0.55,
+          color: picked ? 'var(--ink)' : kind ? UKRAINE[kind].stroke : 'var(--map-abroad-line)',
+          weight: picked ? 3 : kind ? 1.4 : 0.8,
+          dashArray: !picked && kind && (ukraine.stale || s!.partial) ? '4 3' : undefined,
+        };
+      },
+      onEachFeature: (f, path) => {
+        const { uid } = f.properties as { uid: string };
+        path.bindTooltip(`Ukraina, ${esc(nameOf(uid))}`, { sticky: true, direction: 'top', offset: [0, -8], className: 'area-tip', opacity: 1 });
+        path.on('click', () => latest.current.onRaion(uid));
+      },
+    }).addTo(m);
+    // As with the counties: the list in the panel is the way in by keyboard.
+    layer.eachLayer((path) => (path as L.Path).getElement()?.setAttribute('tabindex', '-1'));
+    layer.eachLayer((path) => {
+      const { uid } = (path as unknown as { feature: { properties: { uid: string } } }).feature.properties;
+      if (byUid.has(uid)) (path as L.Path).bringToFront();
+    });
+    layer.eachLayer((path) => {
+      if ((path as unknown as { feature: { properties: { uid: string } } }).feature.properties.uid === ukraine.picked) (path as L.Path).bringToFront();
+    });
+    const names = () => {
+      group.clearLayers();
+      if (m.getZoom() < RAION_NAMES) return;
+      for (const { properties: p } of raionGeo.features) {
+        if (!byUid.has(p.uid)) continue;
+        const icon = L.divIcon({ className: '', html: `<span class="land-label raion-label">${esc(nameOf(p.uid).replace(/^rejon /, ''))}</span>`, iconSize: [0, 0] });
+        L.marker([p.ly, p.lx], { icon, pane: 'land-names', interactive: false, keyboard: false }).addTo(group);
+      }
+    };
+    names();
+    m.on('zoomend', names);
+    return () => {
+      m.off('zoomend', names);
+      layer.remove();
+      group.remove();
+    };
+  }, [raionGeo, ukraine, counties, voivodeships]);
+
+  // The layer widens the view; without it the map goes back to its place.
+  const wide = !!ukraine;
+  const wasWide = useRef(wide);
+  useEffect(() => {
+    if (wasWide.current === wide) return;
+    wasWide.current = wide;
+    if (!wide && latest.current.selected) focusArea(latest.current.selected);
+    else fitPoland(true);
+  }, [wide]);
+
+  // The button of the layer lies on Ukraine; when that is out of view, at the edge towards it.
+  const uaButton = useRef<HTMLButtonElement>(null);
+  const offered = !!onUkraine;
+  useEffect(() => {
+    const m = map.current;
+    // The name of the country would lie under the button, or over the alarms of its raions.
+    m?.getContainer().classList.toggle('map--ukraine', offered || wide);
+    const button = uaButton.current;
+    if (!m || !button) return;
+    const place = () => {
+      const { x: width, y: height } = m.getSize();
+      const [w, h] = [button.offsetWidth, button.offsetHeight];
+      const at = m.latLngToContainerPoint(UKRAINE_BUTTON);
+      // Below the zoom buttons in the corner.
+      const top = latest.current.phone ? 8 : 112;
+      const x = Math.max(8, Math.min(at.x, width - w - 8));
+      // A phone's map ends at the border: there the free corner is under Przemyśl.
+      const low = height - h - 8;
+      const y = latest.current.phone && !latest.current.selected ? low : Math.max(top, Math.min(at.y - h / 2, low));
+      button.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+    };
+    place();
+    m.on('move zoom resize', place);
+    return () => void m.off('move zoom resize', place);
+  }, [offered, wide, phone, counties, voivodeships]);
 
   // Close to a county, the rest of the map steps back.
   useEffect(() => {
@@ -433,7 +556,13 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
   return (
     <div className="map-frame">
       <div id="map" ref={el} role="region" aria-label="Mapa powiatów Polski. Kliknij powiat, aby zobaczyć alerty, albo znajdź go wyszukiwarką." />
-      <MapSources />
+      {onUkraine && (
+        <button type="button" className="ua-toggle" id="ua-toggle" ref={uaButton} onClick={onUkraine}>
+          <span className="ua__flag" aria-hidden="true" /> Alarmy
+          <br />
+          na Ukrainie
+        </button>
+      )}
     </div>
   );
 }

@@ -36,5 +36,14 @@ else {
   console.log(`gauges: ${stations.length} stations, last success ${silent} min ago${last_error ? `, last error ${last_error}` : ''}`);
   if (silent > 90 || last_error?.startsWith('invalid_response')) problems.push(`gauges: last success ${silent} min ago, ${last_error ?? 'no error'}`);
 }
+const alarms = await fetch(new URL('/data/alarmy-ua.json', url), { signal: AbortSignal.timeout(20_000) });
+if (!alarms.ok) problems.push(`ukraine: HTTP ${alarms.status}`);
+else {
+  const { last_success, last_error, alarms: list } = await alarms.json();
+  const silent = minutes(last_success);
+  console.log(`ukraine: ${list.length} alarms, last success ${silent} min ago${last_error ? `, last error ${last_error}` : ''}`);
+  // The page calls it out of date after 3 minutes; a short break of the source needs no person.
+  if (silent > 30 || last_error?.startsWith('invalid_response')) problems.push(`ukraine: last success ${silent} min ago, ${last_error ?? 'no error'}`);
+}
 for (const p of problems) console.error(`::error::${p}`);
 process.exitCode = problems.length ? 1 : 0;

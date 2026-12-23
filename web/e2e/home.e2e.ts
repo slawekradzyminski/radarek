@@ -43,3 +43,11 @@ test.describe('stage 6: the remembered county', () => {
     await expect(page.locator('h1')).toHaveText('Tarnów');
   });
 });
+
+test('every page says where to write', async ({ page }) => {
+  for (const path of ['/', '/syreny', '/schronienie']) {
+    await page.goto(path);
+    await expect(page.locator('.contact').getByRole('link', { name: 'kontakt@radarek.pl' })).toHaveAttribute('href', 'mailto:kontakt@radarek.pl');
+    await expect(page.locator('#statystyki')).toContainText('Cloudflare Web Analytics');
+  }
+});

@@ -1,8 +1,9 @@
 // The first thing the page says about a place: is there an RCB alert in force,
 // and if not, which weather to expect. Fixed rules; never "you are safe".
 
-import { isAirThreat, isAirWatch, type AreaCard } from './alerts';
+import { isAirThreat, isAirWatch, isSevere, type AreaCard } from './alerts';
 import { relativeTime } from './brief';
+import { isDrought } from './hydro';
 import type { PanelModel } from './panel';
 import type { Snapshot, Source } from '../types';
 
@@ -36,25 +37,35 @@ export function answerFor(model: PanelModel, snap: Snapshot, sources: Source[], 
     return { tone: rcb.every((c) => isAirWatch(c.alert)) ? 'watch' : 'alarm', cards, title: '', text: '' };
   }
   if (!sources.some((s) => s.category === 'rcb')) {
-    return { tone: 'unknown', cards: [], title: 'Nie mamy danych z Alertów RCB', text: 'Nie wiemy, czy jest alert o zagrożeniu z powietrza.' };
+    return { tone: 'unknown', cards: [], title: 'Nie wiemy, czy są alerty', text: 'Nie mamy danych z Alertów RCB. Sprawdź na stronie RCB.' };
   }
   if (!current('rcb')) {
-    return { tone: 'unknown', cards: [], title: 'Nie wiemy, czy jest alert o zagrożeniu z powietrza', text: 'Nie mamy aktualnego odczytu Alertów RCB. Sprawdź bezpośrednio u wydawcy.' };
+    return { tone: 'unknown', cards: [], title: 'Nie wiemy, czy są alerty', text: 'Nie udało się ostatnio odczytać Alertów RCB. Sprawdź na stronie RCB.' };
   }
   if (county && unplacedRcb(snap, sources).length) {
-    return { tone: 'unknown', cards: [], title: 'Jest alert RCB, którego obszaru nie rozpoznaliśmy', text: 'Może dotyczyć także tego miejsca. Przeczytaj jego treść.' };
+    return { tone: 'unknown', cards: [], title: 'Jest alert RCB, ale nie wiemy, czy dotyczy tego miejsca', text: 'Przeczytaj jego treść.' };
   }
   const weather = model.own.filter((c) => category(c.alert.source) === 'meteo');
   const active = names(weather.filter((c) => c.coversNow));
   const upcoming = weather.filter((c) => c.alert.state === 'upcoming');
   const start = upcoming.length === 1 && upcoming[0].alert.valid_from;
   const ahead = names(upcoming) && `${names(upcoming)}${start ? ` od ${relativeTime(start, now)}` : ''}`;
+  const weatherRead = current('meteo');
+  const severe = [...model.regional, ...model.stations].some((c) => c.coversNow && isSevere(c.alert));
+  // Drought lasts for months and calls for nothing today, so it stays in its list.
+  const rivers = names(model.regional.filter((c) => c.coversNow && !isDrought(c.alert)));
+  // A plain "no alerts" only when nothing below contradicts it.
+  const none = !active && weatherRead && !severe && !rivers;
   const text = [
-    active && `${county ? 'Obowiązuje' : 'Obowiązuje w części kraju'}: ${active}.`,
+    active && `${county ? 'Obowiązuje ostrzeżenie pogodowe' : 'W części kraju obowiązuje ostrzeżenie pogodowe'}: ${active}.`,
     ahead && `Zapowiedź: ${ahead}.`,
-    !active && !ahead && current('meteo') && 'Nie ma też ostrzeżeń pogodowych.',
+    !active && !ahead && weatherRead && (none ? 'Nie ma alertów RCB ani ostrzeżeń pogodowych.' : 'Nie ma ostrzeżeń pogodowych.'),
+    !weatherRead && 'Nie mamy aktualnych ostrzeżeń pogodowych.',
+    // Issued for the voivodeship: it may not reach the county.
+    rivers && `${county ? 'W województwie' : 'W części kraju'} obowiązuje ostrzeżenie hydrologiczne: ${rivers}.`,
+    severe && 'Jest ostrzeżenie najwyższego stopnia, zobacz niżej.',
   ].filter(Boolean);
-  return { tone: 'calm', cards: [], title: 'Brak alertów o zagrożeniu z powietrza', text: text.join(' ') };
+  return { tone: 'calm', cards: [], title: none ? 'Brak alertów' : 'Brak alertów RCB', text: text.join(' ') };
 }
 
 /** RCB alerts in force whose area our rules did not recognise: a county must not look free of them. */

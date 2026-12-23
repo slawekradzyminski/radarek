@@ -51,3 +51,10 @@
 - **Przetworzenie:** [`web/scripts/neighbours.mjs`](../../scripts/neighbours.mjs). Zostaje ląd od wschodniej Anglii po Ukrainę i od Bułgarii po południową Finlandię, uproszczone z dokładnością do około 700 m, bez wysp mniejszych niż 40 km²,
   i polskie nazwy. Zalewy, które Natural Earth zalicza do jezior (warstwa `ne_10m_lakes`), wycinamy z lądu. Morze to tło mapy. Położenie podpisów ustaliliśmy sami. Polskiego wybrzeża i granic Polski z tego źródła nie rysujemy, bo nasze są z PRG. Granice sąsiadów przedłużamy do najbliższego punktu granicy z PRG.
 - **Warunki:** domena publiczna.
+
+# Rejony Ukrainy — `rejony-ua.json`
+
+- **Źródło:** OCHA, [Ukraine - Subnational Administrative Boundaries](https://data.humdata.org/dataset/cod-ab-ukr), na podstawie danych przedsiębiorstwa „Kartographia”, wydanie z 11 listopada 2026.
+- **Data pobrania:** 23 grudnia 2026, 17 rejonów obwodów wołyńskiego, lwowskiego i zakarpackiego.
+- **Przetworzenie:** [`web/scripts/raions.mjs`](../../scripts/raions.mjs). Kształty są uproszczone z dokładnością do około 500 m i 0,001°. Rejon łączymy z numerem z alerts.in.ua po ukraińskiej nazwie w obwodzie. Polskie nazwy są w [`web/src/model/raions.ts`](../../src/model/raions.ts). Granicę Polski rysujemy z PRG, nad rejonami.
+- **Warunki:** [CC BY 3.0 IGO](https://creativecommons.org/licenses/by/3.0/igo/), z podaniem źródła i informacją o zmianach.

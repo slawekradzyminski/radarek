@@ -28,7 +28,7 @@ Przetwarzanie wykonuje adapter w Rust: [`importer/src/imgw.rs`](../importer/src/
 2. **Obszar.** Kody TERYT z pola `teryt` łączymy z granicami powiatów i miast na prawach powiatu z Państwowego Rejestru Granic (GUGiK). Granice upraszczamy do wyświetlenia, a sposób opisuje [`web/public/geo/ZRODLO.md`](../web/public/geo/ZRODLO.md). Kod, którego nie ma w PRG, pokazujemy jako nieprzypisany. Nie zgadujemy obszaru na podstawie nazwy.
 3. **Wersje.** IMGW nie numeruje wersji ostrzeżeń. Nową wersję zapisujemy, gdy pod tym samym `id` zmieni się którekolwiek pole. Ostrzeżenia hydrologiczne nie mają `id`, więc rozpoznajemy je po numerze nadanym przez biuro prognoz razem z nazwą tego biura. Ta sama odpowiedź pobrana ponownie niczego nie dodaje. Historia zmian na karcie („dodano”, „usunięto”, „stopień 1 → 3”, „zmieniono treść”) jest naszym porównaniem kolejnych odczytów, nie komunikatem IMGW. Gdy zmieni się treść, „Pokaż zmiany w treści” zaznacza słowa dodane i usunięte względem poprzedniej wersji. To mechaniczne porównanie słowo po słowie, bez AI i bez interpretacji, więc każdą zmianę można sprawdzić w obu wersjach tekstu. Przy każdej wersji zapisujemy czas odczytu, w którym ją zobaczyliśmy. Gdy wydawca zmienił ostrzeżenie bez nowego czasu publikacji, historia podaje godzinę naszego odczytu i to zaznacza. Plik strony zawiera stan z kilku ostatnich odczytów. Stan wcześniejszego odczytu przepisujemy z poprzedniego pliku bez zmian, a liczymy od nowa tylko najnowszy. Wybrany na zegarze wcześniejszy odczyt pokazuje więc to, co strona pokazała w tamtej chwili. Nie zmieniają tego późniejsze odczyty, usuwanie danych starszych niż 48 godzin ani zmiana formatu stanu.
    Ostrzeżenia hydrologiczne nie mają kodów TERYT. IMGW podaje województwo, opis i kody zlewni rzek, a zlewnia może przecinać kilka powiatów. Kody łączymy z obszarami z mapy [hydro.imgw.pl](https://hydro.imgw.pl/), a sposób opisuje [`ZRODLO.md`](../web/public/geo/ZRODLO.md). Na mapie zaznaczamy te obszary: wezbrania i wzrosty wody innym kolorem niż suszę. Ostrzeżenie dotyczy powiatu, gdy IMGW wymienia go przy obszarze albo gdy obszar zajmuje co najmniej 1% powiatu (lub co najmniej 1% obszaru leży w powiecie). Może obejmować tylko część powiatu. Pozostałe ostrzeżenia z województwa są na osobnej liście. Gdy choć jednego kodu nie znamy, nie zgadujemy: zaznaczamy całe województwo i piszemy, że nie wiadomo, czy ostrzeżenie obejmuje powiat. Liczba ostrzeżeń w nagłówku listy dotyczy całego województwa. Nazwę województwa łączymy z kodem TERYT województwa. Nazwa spoza listy 16 województw zostaje nieprzypisana.
-4. **Znikanie z listy.** Ostrzeżenie, które zniknie z listy przed końcem terminu, oznaczamy jako „zniknęło z listy wydawcy”. IMGW nie podaje przyczyny, więc nie nazywamy tego odwołaniem. Ostrzeżenie, które znika po terminie, oznaczamy jako zakończone. Gdy ostrzeżenie wróci na listę, porównujemy je z ostatnią wersją opublikowaną przez IMGW. Starsza kopia z opóźnionej odpowiedzi jest odrzucana.
+4. **Znikanie z listy.** Ostrzeżenie, które zniknie z listy przed końcem terminu, oznaczamy dopiskiem „Wydawca już tego nie podaje”. IMGW nie podaje przyczyny, więc nie nazywamy tego odwołaniem. Ostrzeżenie, które znika po terminie, oznaczamy jako zakończone. Gdy ostrzeżenie wróci na listę, porównujemy je z ostatnią wersją opublikowaną przez IMGW. Starsza kopia z opóźnionej odpowiedzi jest odrzucana.
 5. **Stan na teraz.** Ostrzeżenie przed `obowiazuje_od` oznaczamy jako zaplanowane, a po `obowiazuje_do` jako zakończone. W ostrzeżeniach hydrologicznych IMGW wpisuje `9999-12-31` jako koniec ostrzeżenia obowiązującego do odwołania. Pokazujemy to jako „Do odwołania”. Na mapie liczą się tylko ostrzeżenia obowiązujące. Otwarta strona przelicza to według zegara przeglądarki także między odczytami ([`web/src/model/ageing.ts`](../web/src/model/ageing.ts), funkcja `atNow`). Ostrzeżenie po terminie przestaje więc obowiązywać, nawet gdy nowy plik jeszcze nie przyszedł.
 
 ## Wodowskazy IMGW
@@ -38,6 +38,18 @@ Kod: [`web/worker/gauges.ts`](../web/worker/gauges.ts). Co 10 minut pobieramy `h
 1. **Co pokazujemy.** Stan wody w centymetrach i jego porównanie ze stanem ostrzegawczym i alarmowym tego wodowskazu. Stan równy progowi traktujemy jako osiągnięty. To pomiar, a nie ostrzeżenie, więc nie wliczamy go do liczby ostrzeżeń.
 2. **Które stacje.** Tylko te, które mają współrzędne, oba progi i pomiar z ostatnich 6 godzin. Dla kraju wymieniamy wodowskazy powyżej progu, a dla powiatu wszystkie w jego uproszczonych granicach. Wodowskaz na brzegu morza, do 3 km od narysowanego lądu, przypisujemy do najbliższego powiatu. Wodowskaz na rzece granicznej może więc trafić do sąsiedniego powiatu.
 3. **Błędy.** Nieudany odczyt nie zmienia danych. Każdy pomiar ma własną godzinę i znika po 6 godzinach. Gdy nie mamy żadnego odczytu, piszemy, że nie znamy stanów wody.
+
+## Alarmy na Ukrainie
+
+Kod: [`web/worker/ukraine.ts`](../web/worker/ukraine.ts), [`web/src/model/ukraine.ts`](../web/src/model/ukraine.ts). Osobny cron co minutę pobiera `https://api.alerts.in.ua/v1/alerts/active.json`. Nie uruchamia pozostałych źródeł. Token jest tylko w Workerze.
+
+1. **Co to jest.** Warstwa mapy, którą włącza użytkownik, dla 17 rejonów obwodów wołyńskiego, lwowskiego i zakarpackiego. To nie są ostrzeżenia dla Polski: nie wliczamy ich do alertów i nie przypisujemy do powiatów.
+2. **Miejsce.** Alarm dla obwodu zaznacza wszystkie jego rejony. Alarm dla gminy lub miasta zaznacza rejon słabiej, z dopiskiem „część rejonu”. Miejsca spoza naszej listy pokazujemy słownie i nie zgadujemy ich położenia.
+3. **Poziom i zagrożenie.** Kolor to poziom podany przez źródło, a brak poziomu oznacza czerwony, tak jak w alerts.in.ua. Rodzaj zagrożenia podajemy tylko z pola `threat_type`. Gdy go nie ma, piszemy, że źródło go nie podało.
+4. **Świeżość.** Po 3 minutach bez udanego sprawdzenia oznaczamy alarmy jako nieaktualne i nie piszemy, jak długo trwają. Po godzinie przestajemy je pokazywać i mówimy, że nie wiemy. Wiek danych liczymy według zegara serwera.
+5. **Błędy.** Nieudany odczyt, niepełna lista, alarm, którego nie umiemy odczytać, albo lista starsza od zapisanej nie zmieniają alarmów. Kończy je tylko poprawna pełna lista bez nich.
+6. **Zapytania.** Wysyłamy `If-Modified-Since`, a odpowiedź 304 potwierdza zapisane dane. Co 10 minut pobieramy całą listę, bo nagłówek ma dokładność do sekundy.
+7. **Opóźnienie.** Odczyt jest co minutę, KV może pokazać zmianę po kolejnej minucie lub później, a otwarta strona pyta co 30 sekund, gdy warstwa jest włączona. Alarm widać więc zwykle po 1–3 minutach.
 
 ## Jakość powietrza GIOŚ
 
@@ -66,7 +78,7 @@ Przykłady testowe są fikcyjne: [`examples/rcb/`](../examples/rcb/), [`importer
 
 Kolejność na stronie wynika ze stałych reguł, bez oceny treści:
 
-1. Na górze jest obowiązujący Alert RCB, najpierw o zagrożeniu z powietrza. „Brak alertów o zagrożeniu z powietrza” piszemy tylko wtedy, gdy mamy aktualny odczyt RCB i nie ma alertu, którego obszaru nie rozpoznaliśmy. Bez tego piszemy, że nie wiemy.
+1. Na górze jest obowiązujący Alert RCB, najpierw o zagrożeniu z powietrza. „Brak alertów” piszemy tylko wtedy, gdy mamy aktualne odczyty RCB i ostrzeżeń pogodowych, żaden alert ani ostrzeżenie pogodowe nie obowiązuje nie ma ostrzeżeń hydrologicznych innych niż susza ani powiadomień o alarmowym poziomie zanieczyszczenia powietrza. Gdy spełniony jest tylko warunek dla RCB, piszemy „Brak alertów RCB”. Bez aktualnego odczytu RCB albo z alertem, którego obszaru nie rozpoznaliśmy, piszemy, że nie wiemy. Ostrzeżenie hydrologiczne wymieniamy pod nagłówkiem z dopiskiem, że dotyczy województwa lub części kraju. Suszy tam nie ma: trwa miesiącami, więc jest tylko w części o rzekach. „Ostatnie sprawdzenie” to godzina najstarszego odczytu poza GIOŚ, który czytamy rzadziej. Godziny wszystkich źródeł są na liście pod spodem.
 2. Dalej są ostrzeżenia pogodowe, od najwyższego stopnia, zapowiedzi i treningi syren. Zapowiedzi są na mapie jaśniejsze niż obowiązujące ostrzeżenia.
 3. Na mapie podpisujemy pokolorowane obszary nazwą ostrzeżenia. Sąsiednie obszary z tą samą nazwą mają jeden podpis. Gdy podpisy by się zasłaniały, zostaje ważniejszy. Krótkie wyjaśnienia nazw ostrzeżeń hydrologicznych są nasze, a treść pod nimi pochodzi od IMGW.
 4. Rzeki i jakość powietrza czekają zwinięte w części „Mniej pilne”. Na mapie pojawiają się po rozwinięciu listy. Najwyższy stopień, czyli 3 w skali hydrologicznej IMGW i poziom alarmowy GIOŚ, jest od razu na liście i na mapie.
@@ -90,7 +102,7 @@ Strona [`/syreny`](https://radarek.pl/syreny) łączy dwa źródła: treningi i 
 
 Wyszukiwarka zna też gminy (nazwy z PRG). Wybór gminy otwiera jej powiat, bo RCB podaje powiaty.
 
-Wybrane miejsce jest w adresie strony, np. `/powiat-prudnicki` albo `/syreny/zakopane`, więc serwer dostaje je przy otwarciu takiego linku. Powtarzające się nazwy mają dopisek: powiat dostaje województwo (`/powiat-brzeski-malopolskie`), a gmina powiat (`/tarnow-powiat-tarnowski`). Starsze linki z `?powiat=` nadal działają.
+Wybrane miejsce jest w adresie strony, np. `/powiat-prudnicki` albo `/syreny/zakopane`, więc serwer dostaje je przy otwarciu takiego linku. Adres strony trafia też do statystyk odwiedzin (Cloudflare Web Analytics, bez plików cookie). Powtarzające się nazwy mają dopisek: powiat dostaje województwo (`/powiat-brzeski-malopolskie`), a gmina powiat (`/tarnow-powiat-tarnowski`). Starsze linki z `?powiat=` nadal działają.
 
 ## Strona o punktach schronienia
 
@@ -121,11 +133,12 @@ W Cloudflare KV trzymamy stan adaptera, czyli odczyty i wersje ostrzeżeń z ost
 Osobny plik `/data/history.json` zawiera alerty z ostatnich 14 dni w ich ostatniej znanej postaci, razem z wersjami ([`web/worker/history.ts`](../web/worker/history.ts)). Alert znika z niego 14 dni po zakończeniu lub odwołaniu. Zakładka „Historia” odtwarza z niego listę zmian w danym dniu i mapę z wybranej chwili. Zasady:
 
 - Godzina zmiany to czas podany przez wydawcę. Gdy wydawca zmienił ostrzeżenie bez nowego czasu publikacji, jest to godzina naszego odczytu. Mapa z przeszłości pokazuje więc stan według wydawcy, a nie to, co strona wyświetlała w tamtej chwili.
-- „Koniec terminu” wpisujemy tylko wtedy, gdy koniec podał wydawca. Przy alertach RCB bez końca i pomiarach GIOŚ tego nie robimy.
+- Lista pokazuje wydanie, zmianę i odwołanie. Upływu terminu nie wpisujemy osobno, bo termin jest w pozycji, która go ustaliła. Podajemy go tylko wtedy, gdy podał go wydawca.
+- Zmianę opisujemy krótko, na przykład „Przedłużone do…”. Pełna lista zmian jest na karcie ostrzeżenia, dopóki widać ją w zakładce „Teraz”.
 - Wybrane ostrzeżenie, które w danej chwili jeszcze nie obowiązywało, jest na mapie z dopiskiem „Zapowiedź”.
 - Zapis zaczął się 21 grudnia 2026. Wcześniejsze dni są oznaczone jako brak zapisu. Historia nie podaje przerw w działaniu źródeł.
 
-Zakładka „Teraz” nie pokazuje ostrzeżeń, których termin minął. Zostają w „Historii”. Tak samo jest z zakończonymi treningami syren. Odwołane ostrzeżenia są w obu miejscach.
+Zakładka „Teraz” nie pokazuje ostrzeżeń, których termin minął. Zostają w „Historii”. Tak samo jest z zakończonymi treningami syren i wcześniejszymi powiadomieniami GIOŚ. Odwołane ostrzeżenia są w obu miejscach.
 
 ## Wycofanie błędnej wersji
 

@@ -26,6 +26,12 @@ const localImgw = (): Plugin => ({
       res.setHeader('content-type', 'application/json');
       res.end(body ?? JSON.stringify({ error: 'Brak data/imgw/wodowskazy.json: uruchom node web/scripts/gauges-read.mjs data/imgw/wodowskazy.json' }));
     });
+    server.middlewares.use('/data/alarmy-ua.json', async (_req, res) => {
+      const body = await readFile(new URL('../data/ukraina/alarmy.json', import.meta.url)).catch(() => null);
+      res.statusCode = body ? 200 : 503;
+      res.setHeader('content-type', 'application/json');
+      res.end(body ?? JSON.stringify({ error: 'Brak data/ukraina/alarmy.json: uruchom node web/scripts/ukraine-read.mjs data/ukraina/alarmy.json' }));
+    });
     server.middlewares.use('/data/imgw.json', async (_req, res) => {
       try {
         const body = await readFile(new URL('../data/imgw/view.json', import.meta.url));

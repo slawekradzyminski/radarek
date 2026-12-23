@@ -45,7 +45,7 @@ test('a day lists its changes, newest first, in Polish time', async ({ page }) =
   await openDay(page);
   await expect(page.locator('.past__title')).toHaveText('Sobota, 19 grudnia');
   await expect(page.locator('.past__list time')).toHaveText(['17:41', '17:28', '12:10', '09:30']);
-  await expect(page.locator('.past__list li').first()).toContainText('Odwołano');
+  await expect(page.locator('.past__list li').first()).toContainText('Odwołane');
   // Fourteen days, and those before the record began are not shown as quiet.
   await expect(page.locator('.past__days button')).toHaveCount(14);
   await expect(page.getByRole('button', { name: 'Czwartek, 17 grudnia: brak zapisu' })).toBeDisabled();
@@ -54,20 +54,20 @@ test('a day lists its changes, newest first, in Polish time', async ({ page }) =
 test('a picked change puts the map back to its moment, and "Wróć do teraz" returns', async ({ page, isMobile }) => {
   await page.goto('/');
   await openDay(page);
-  const rcb = page.locator('#filters button', { hasText: 'Alert RCB' });
+  const legend = page.locator('.stage');
   await page.locator('.past__list button').nth(1).click();
   await expect(page.locator('#past-moment')).toContainText('19 grudnia');
   await expect(page.locator('#past-moment')).toContainText('17:28');
-  await expect(rcb).toContainText('1');
+  await expect(legend).toContainText('Zagrożenie z powietrza');
   // On a phone the page goes back up to the map.
   if (isMobile) await expect(page.locator('#map')).toBeInViewport({ ratio: 0.9 });
   await page.locator('.past__list button').first().click();
   await expect(page.locator('#past-moment')).toContainText('17:41');
-  await expect(rcb).toContainText('0');
+  await expect(legend).not.toContainText('Zagrożenie z powietrza');
   // Issued at 09:30 for 11:00: drawn, and said to be only announced.
   await page.locator('.past__list button').last().click();
   await expect(page.locator('#past-moment')).toContainText('Zapowiedź, od 19 grudnia 11:00');
-  await expect(page.locator('#filters button', { hasText: 'Pogoda' })).toContainText('1');
+  await expect(page.locator('#legend')).toContainText('Silny wiatr');
   await page.getByRole('button', { name: 'Wróć do teraz' }).click();
   await expect(page.locator('#past-moment')).toHaveCount(0);
   await expect(page.locator('h1')).toHaveText('Teraz w Polsce');
@@ -81,7 +81,7 @@ test('a county shows its own history, and the filters apply', async ({ page }) =
   await openDay(page);
   await expect(page.locator('.past__list li')).toHaveCount(1);
   await page.locator('[data-day="2026-12-18"]').click();
-  await expect(page.locator('#history')).toContainText('Tego dnia nie było zmian dla tego powiatu.');
+  await expect(page.locator('#history')).toContainText('Tego dnia nie było nowych alertów ani zmian w tym powiecie.');
 });
 
 test('a history that cannot be read says so and leaves the present working', async ({ page }) => {

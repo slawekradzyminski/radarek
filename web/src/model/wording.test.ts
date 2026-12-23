@@ -16,12 +16,12 @@ describe('withdrawn alerts', () => {
   const name = (c: string) => c;
   it('read as gone from the list, not as cancelled or expired', () => {
     const a = { ...at('10:30').alerts[0], state: 'withdrawn' } as Alert;
-    expect(stateLabel(a)).toBe('Zniknęło z listy wydawcy przed końcem terminu');
+    expect(stateLabel(a)).toBe('Wydawca już tego nie podaje');
   });
   it('describe disappearing and coming back in the history', () => {
     const h = at('10:30').alerts[0].history[0];
     const gone = { ...h, status: 'withdrawn', change: { added: [], removed: [], status_from: 'active', text_changed: false } } as typeof h;
-    expect(describeRevision(gone, name, false)).toBe('Zniknęło z listy wydawcy (bez odwołania)');
+    expect(describeRevision(gone, name, false)).toBe('Wydawca już tego nie podaje, ale nie ogłosił odwołania');
     const back = { ...h, status: 'updated', change: { added: [], removed: [], status_from: 'withdrawn', text_changed: false } } as typeof h;
     expect(describeRevision(back, name, false)).toBe('Ponownie na liście wydawcy');
   });

@@ -4,6 +4,7 @@
  * runs the Rust adapter (compiled to WebAssembly from /wasm) and keeps the
  * adapter state, the page's data file and 48 h of earlier versions in KV
  * (worker/refresh.ts); scripts/imgw-data.mjs lists and rolls back versions.
+ * A second cron reads the alarms in Ukraine every minute (worker/ukraine.ts).
  * Requests for the data file are answered from KV; everything else is a
  * static asset.
  */
@@ -16,10 +17,14 @@ import { placePage } from './places';
 import { readRcb } from './rcb';
 import { SIRENS_KEY, refreshSirens } from './rso';
 import { VIEW_KEY, refresh, type ProcessOut } from './refresh';
+import { jobFor } from './schedule';
+import { ALARMS_KEY, KV_CACHE, refreshAlarms } from './ukraine';
 
 interface Env {
   ASSETS: Fetcher;
   RADAREK: KVNamespace;
+  /** Secret; without it the layer of alarms in Ukraine has no data. */
+  ALERTS_IN_UA_TOKEN?: string;
 }
 
 interface Core {
@@ -91,13 +96,23 @@ export default {
         headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=60' },
       });
     }
+    if (url.pathname === '/data/alarmy-ua.json') {
+      const alarms = await env.RADAREK.get(ALARMS_KEY, KV_CACHE);
+      if (!alarms) return Response.json({ error: 'no_data_yet: the alarms in Ukraine have not been read yet' }, { status: 503, headers: { 'cache-control': 'no-store' } });
+      // Not cached: three minutes without a check already make it out of date.
+      return new Response(alarms, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+    }
     const alias = aliasOf(url.pathname);
     // Not permanent: browsers would remember it after the page moves.
     if (alias) return new Response(null, { status: 302, headers: { location: alias + url.search, 'cache-control': 'no-store' } });
     return (await placePage(url, env.ASSETS)) ?? env.ASSETS.fetch(request);
   },
 
-  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+  async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    if (jobFor(controller.cron) === 'alarms') {
+      ctx.waitUntil(refreshAlarms(env.RADAREK, env.ALERTS_IN_UA_TOKEN, new Date()));
+      return;
+    }
     ctx.waitUntil(cycle(env));
     // Apart from the adapter's sources: its failure or a rollback does not touch the other.
     ctx.waitUntil(refreshSirens(env.RADAREK, new Date()));
