@@ -34,7 +34,7 @@ it('reads the articles of the last three Polish days, over as many pages as need
 
 it('one unread article fails the whole read, so no alert seems to have been taken down', async () => {
   const { fetcher } = site({ komunikaty: entry('22.12.2026', 'a') + entry('22.12.2026', 'b') + entry('01.12.2026', 'c'), a: article('A'), b: 500 });
-  expect(await readRcb(URL, at, fetcher)).toEqual({ failed: 'http: HTTP 500' });
+  expect(await readRcb(URL, at, fetcher)).toEqual({ failed: 'http: HTTP 500 (/web/rcb/b, 2 tries)' });
 });
 
 it('a page that is not the list is a failure, a list with nothing recent is not', async () => {
@@ -51,5 +51,34 @@ it('takes titles and bodies as they are', () => {
 
 it('slow pages together have one time limit, so the other sources are not lost', async () => {
   const slow = (() => new Promise(() => {})) as unknown as typeof fetch;
-  expect(await readRcb(URL, at, slow, 20)).toEqual({ failed: 'timeout: no answer within 0.02 s' });
+  expect(await readRcb(URL, at, slow, 20)).toEqual({ failed: 'timeout: not all pages within 0.02 s (waiting for /web/rcb/komunikaty)' });
+});
+
+/** Answers from the list in turn; null hangs until the reader gives up. */
+function inTurn(...answers: (string | number | null)[]) {
+  let asked = 0;
+  const fetcher = ((_: string, init: RequestInit) => {
+    const a = answers[asked++];
+    if (a === null) return new Promise((_, fail) => init.signal!.addEventListener('abort', () => fail(init.signal!.reason)));
+    return Promise.resolve(typeof a === 'number' ? new Response('', { status: a }) : new Response(a));
+  }) as unknown as typeof fetch;
+  return { fetcher, asked: () => asked };
+}
+
+it('asks once more for a page that hung or failed on the server', async () => {
+  const list = entry('01.12.2026', 'c');
+  for (const first of [null, 503]) {
+    const s = inTurn(first, list);
+    expect(await readRcb(URL, at, s.fetcher, 5000, 20)).toEqual({ body: '{"articles":[]}' });
+    expect(s.asked()).toBe(2);
+  }
+});
+
+it('names the page that hung twice, and does not repeat a request that was refused', async () => {
+  const hung = inTurn(null, null);
+  expect(await readRcb(URL, at, hung.fetcher, 5000, 20)).toEqual({ failed: 'timeout: no answer within 0.02 s (/web/rcb/komunikaty, 2 tries)' });
+  expect(hung.asked()).toBe(2);
+  const refused = inTurn(429);
+  expect(await readRcb(URL, at, refused.fetcher)).toEqual({ failed: 'http: HTTP 429 (/web/rcb/komunikaty)' });
+  expect(refused.asked()).toBe(1);
 });

@@ -25,3 +25,7 @@ describe('backend error codes become Polish on the page', () => {
     expect(errorText('invalid_response: W1: empty text')).not.toMatch(/empty|text|W1/);
   });
 });
+
+it('an HTTP status keeps its Polish text when the error names the page', () => {
+  expect(errorText('http: HTTP 503 (/web/rcb/komunikaty, 2 tries)')).toBe('błąd serwera źródła, HTTP 503');
+});

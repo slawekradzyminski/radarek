@@ -22,7 +22,7 @@ export function loadErrorText(file: 'data' | 'map', coded: string | null): strin
 
 /** Polish text for a backend error; unknown codes get a generic phrase. */
 export function errorText(error: string): string {
-  const http = /^(?:http: )?(HTTP \d{3})$/.exec(error.trim());
+  const http = /^(?:http: )?(HTTP \d{3})(?: \(.*\))?$/.exec(error.trim());
   if (http) return `błąd serwera źródła, ${http[1]}`;
   const code = /^([a-z_]+):/.exec(error)?.[1];
   return (code && PHRASES[code]) ?? 'odpowiedź odrzucona';
