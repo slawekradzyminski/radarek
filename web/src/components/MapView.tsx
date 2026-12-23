@@ -368,6 +368,7 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
     const layer = L.geoJSON(land, {
       pane: 'land',
       interactive: false,
+      ...({ smoothFactor: SMOOTH } as L.PolylineOptions),
       style: (f) =>
         f!.geometry.type === 'MultiLineString'
           ? { className: 'land-border', color: 'var(--map-abroad-line)', weight: f!.properties.name === 'granice' ? 1.4 : 0.8, fill: false }

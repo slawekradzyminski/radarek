@@ -2,11 +2,13 @@
 // counties so that the Baltic and the neighbours can be told apart. Source:
 // Natural Earth 1:10m, public domain, in its variant with borders as Poland
 // recognises them.
+// Poland and its waters come from scripts/prg/fetch.sh, so run that first.
 //   node scripts/neighbours.mjs [WORK_DIR]     about 5 MB, needs curl and unzip
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import mapshaper from 'mapshaper';
 
 const NAME = 'ne_10m_admin_0_countries_pol';
@@ -67,19 +69,35 @@ for (const [file, url] of [['ne.zip', URL_], ['lakes.zip', LAKES]]) {
 const lagoons = join(work, 'lagoons.json');
 await mapshaper.runCommands(`-i "${join(work, 'ne_10m_lakes.shp')}" -clip bbox=${BBOX} -filter "featurecla === 'Alkaline Lake'" -o "${lagoons}" format=geojson`);
 const shp = join(work, `${NAME}.shp`);
-// The land is one shape under everything. Poland stays in it, to fill the gaps
-// between two sources of borders, but its own border is drawn from PRG only:
-// a second line beside it would look like a mistake.
 const POLAND = 'Polska';
-const out = await mapshaper.applyCommands(
-  `-i "${shp}" -clip bbox=${BBOX} -each "name=NAME_PL" -filter-fields name -erase "${lagoons}" -filter-islands min-area=40km2 -simplify dp interval=700 keep-shapes -clean ` +
-    `-lines + name=lines each="a = A.name, b = B ? B.name : ''" ` +
-    `-o target=lines lines.json format=geojson precision=0.002 ` +
-    `-dissolve target=1 + name=land -o target=land land.json format=geojson precision=0.002`,
+// The map has the spit in one piece; at Baltiysk ships pass through it, and
+// without the strait Kaliningrad would seem joined to Poland that way too.
+const STRAIT = { type: 'Polygon', coordinates: [[[19.868, 54.655], [19.878, 54.661], [19.922, 54.633], [19.912, 54.627], [19.868, 54.655]]] };
+writeFileSync(join(work, 'strait.json'), JSON.stringify(STRAIT));
+const poland = fileURLToPath(new URL('../public/geo/wojewodztwa.geojson', import.meta.url));
+const waters = fileURLToPath(new URL('../../scripts/prg/morze.geojson', import.meta.url));
+const run = (cmd) => mapshaper.runCommands(cmd.replaceAll('@', `${work}/`));
+// Poland is cut out as PRG has it, with its waters. What this map counts as
+// Poland beyond that goes to the neighbours, or there would be gaps along the border.
+await run(
+  `-i "${shp}" -clip bbox=${BBOX} -each "name=NAME_PL" -filter-fields name -erase "${lagoons}" -erase "@strait.json" -filter-islands min-area=40km2 -clean ` +
+    `-smooth 1km -simplify dp interval=300 keep-shapes -clean -o "@countries.json" format=geojson`,
 );
-const features = (file) => JSON.parse(out[file]).features ?? JSON.parse(out[file]).geometries.map((geometry) => ({ properties: {}, geometry }));
+await run(`-i "${poland}" -dissolve -o "@poland.json" format=geojson geojson-type=FeatureCollection`);
+await run(`-i "@countries.json" -erase "@poland.json" -erase "${waters}" -filter-islands min-area=0.3km2 -o "@around.json" format=geojson`);
+// Under Poland itself, away from its coast, the land goes on: no seam along the border.
+await run(`-i "${waters}" -buffer 2km -o "@shore.json" format=geojson`);
+await run(`-i "@poland.json" -erase "@shore.json" -o "@under.json" format=geojson geojson-type=FeatureCollection`);
+await run(`-i "@around.json" "@under.json" combine-files -merge-layers target=* force -dissolve -simplify dp interval=30 keep-shapes -o "@land.json" format=geojson geojson-type=FeatureCollection precision=0.0005`);
+await run(`-i "@countries.json" -lines each="a = A.name, b = B ? B.name : ''" -o "@lines.json" format=geojson precision=0.001`);
+// The coast is the edge of the land, except along Poland, which has its own line.
+await run(`-i "@poland.json" "${waters}" combine-files -merge-layers target=* force -dissolve -buffer 80m -o "@ours.json" format=geojson`);
+await run(`-i "@land.json" -lines -erase "@ours.json" -o "@coast.json" format=geojson geojson-type=FeatureCollection precision=0.0005`);
+
+const features = (file) => JSON.parse(readFileSync(join(work, file), 'utf8')).features;
+const parts = ({ geometry: g }) => (g.type === 'LineString' ? [g.coordinates] : g.coordinates);
 const ofPoland = ({ properties: p }) => p.a === POLAND || p.b === POLAND;
-const pieces = features('lines.json').flatMap((f) => (f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.coordinates).map((line) => ({ ...f, line })));
+const pieces = features('lines.json').flatMap((f) => parts(f).map((line) => ({ ...f, line })));
 const names = new Set(pieces.flatMap((f) => [f.properties.a, f.properties.b]));
 for (const name of [POLAND, ...LABELS.map((l) => l[0])]) if (!names.has(name)) throw new Error(`no country ${name}: have the names or the lines changed?`);
 
@@ -96,12 +114,12 @@ const reach = (end) => {
 const borders = pieces.filter((f) => !ofPoland(f) && f.properties.b).map(({ line }) => [...reach(line[0]).reverse(), ...line, ...reach(line.at(-1))]);
 if (joined < 6) throw new Error(`only ${joined} borders reach Poland, expected at least 6`);
 
-// The coast has a line too, as Poland's has; the edge of the cut-out has none.
+// The edge of the cut-out has no line.
 const [west, south, east, north] = BBOX.split(',').map(Number);
 const onEdge = ([x, y]) => x <= west || x >= east || y <= south || y >= north;
-const coast = pieces
-  .filter((f) => !ofPoland(f) && !f.properties.b)
-  .flatMap(({ line }) => line.slice(1).reduce((parts, p, i) => (onEdge(p) && onEdge(line[i]) ? [...parts, [p]] : (parts.at(-1).push(p), parts)), [[line[0]]]))
+const coast = features('coast.json')
+  .flatMap(parts)
+  .flatMap((line) => line.slice(1).reduce((out, p, i) => (onEdge(p) && onEdge(line[i]) ? [...out, [p]] : (out.at(-1).push(p), out)), [[line[0]]]))
   .filter((part) => part.length > 1);
 
 const label = (sea) => ([name, at, near]) => ({ type: 'Feature', properties: { name, sea, near }, geometry: { type: 'Point', coordinates: at } });

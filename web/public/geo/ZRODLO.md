@@ -11,8 +11,8 @@
      `label` (nazwa do wyświetlenia), `kind` (`county` lub `city` dla kodów 61–79), `version` (`WERSJA_OD`).
   2. `sea.py` — morze z BDOO 2026 (warstwa `OT_PTWP_A`, „woda morska”), wycięte z powiatów. PRG zalicza do nich wody
      Zatoki Gdańskiej i zalewów, przez co znikał Hel. Wysp mniejszych niż 1 km² nie rysujemy.
-  3. mapshaper — wygładzenie granic z tolerancją 1,5 km (wspólna granica raz dla obu powiatów), usunięcie
-     zbędnych punktów z dokładnością do 60 m, czyszczenie topologii, reprojekcja do WGS 84, punkt wewnętrzny `lx`/`ly` na licznik alertów
+  3. mapshaper — wygładzenie granic na lądzie z tolerancją 1,5 km, a linii brzegu i wysp 300 m (wspólna granica
+     raz dla obu powiatów), usunięcie zbędnych punktów z dokładnością do 60 m, czyszczenie topologii, reprojekcja do WGS 84, punkt wewnętrzny `lx`/`ly` na licznik alertów
      (powiat tarnowski otacza Tarnów, więc środek ramki leżałby w mieście), dokładność 0,0001°.
   4. `wojewodztwa.geojson` — 16 województw powstałych przez scalenie jednostek po dwóch pierwszych cyfrach TERYT.
 - **Gminy:** `gminy.json` to nazwy gmin i kod powiatu, w którym leżą, bez granic. Służą tylko wyszukiwarce.
@@ -48,8 +48,8 @@
 - **Źródło:** Natural Earth 1:10 mln, `https://naciscdn.org/naturalearth/10m/cultural/ne_10m_admin_0_countries_pol.zip`
   (wariant z granicami uznawanymi przez Polskę).
 - **Data pobrania:** 22 grudnia 2026.
-- **Przetworzenie:** [`web/scripts/neighbours.mjs`](../../scripts/neighbours.mjs). Zostaje ląd od wschodniej Anglii po Ukrainę i od Bułgarii po południową Finlandię, uproszczone z dokładnością do około 700 m, bez wysp mniejszych niż 40 km²,
-  i polskie nazwy. Zalewy, które Natural Earth zalicza do jezior (warstwa `ne_10m_lakes`), wycinamy z lądu. Morze to tło mapy. Położenie podpisów ustaliliśmy sami. Polskiego wybrzeża i granic Polski z tego źródła nie rysujemy, bo nasze są z PRG. Granice sąsiadów przedłużamy do najbliższego punktu granicy z PRG.
+- **Przetworzenie:** [`web/scripts/neighbours.mjs`](../../scripts/neighbours.mjs). Zostaje ląd od wschodniej Anglii po Ukrainę i od Bułgarii po południową Finlandię, wygładzone z tolerancją 1 km, bez wysp mniejszych niż 40 km²,
+  i polskie nazwy. Zalewy, które Natural Earth zalicza do jezior (warstwa `ne_10m_lakes`), wycinamy z lądu. Morze to tło mapy. Położenie podpisów ustaliliśmy sami. Polskiego wybrzeża i granic Polski z tego źródła nie rysujemy, bo nasze są z PRG. Obszar Polski i jej wody (`scripts/prg/morze.geojson`, z BDOO i PRG) wycinamy z tego lądu, żeby nie wystawał spod naszego wybrzeża. Cieśninę Pilawską, której w źródle nie ma, dodaliśmy sami; jej szerokość na mapie jest umowna. Granice sąsiadów przedłużamy do najbliższego punktu granicy z PRG.
 - **Warunki:** domena publiczna.
 
 # Rejony Ukrainy — `rejony-ua.json`
