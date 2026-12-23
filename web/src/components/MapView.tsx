@@ -4,7 +4,7 @@ import { BASE_FILL, BASE_STROKE, COLORS, HYDRO_SHAPES, PLANNED, REGION_STROKE, R
 import type { CoverageInfo, Planned, StationPin } from '../model/alerts';
 import { gaugeState, type Gauge } from '../model/gauges';
 import type { HydroGeo, HydroShape } from '../model/hydro';
-import { fitting, type Box, type WarningLabel } from '../model/mapLabels';
+import { beside, citiesAt, clearest, fitting, type Box, type WarningLabel } from '../model/mapLabels';
 import { RAIONS } from '../model/raions';
 import type { RaionState } from '../model/ukraine';
 import type { AreaInfo } from '../types';
@@ -42,6 +42,8 @@ export type Land = GeoJSON.FeatureCollection<GeoJSON.Geometry, { name: string; s
 const CLOSE = 7.5;
 /** From this zoom the raions under an alarm are named. */
 const RAION_NAMES = 6.75;
+/** Leaflet thins out each shape on its own; at its default of 1 the curves get corners. */
+const SMOOTH = 0.4;
 /** From this zoom the counties are named. */
 const NAMES = 8;
 
@@ -79,6 +81,12 @@ interface Props {
 }
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/** The rings of a county, of one part or more. */
+function ringsOf(shape: L.Polygon): L.LatLng[][] {
+  const parts = shape.getLatLngs() as L.LatLng[][] | L.LatLng[][][];
+  return (Array.isArray(parts[0]?.[0]) ? parts.flat(1) : parts) as L.LatLng[][];
+}
 
 function fillFor(info: CoverageInfo): string {
   if (info.threat && !info.staleOnly) return THREAT.fill;
@@ -183,6 +191,7 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
 
     layers.current.clear();
     L.geoJSON(counties, {
+      ...({ smoothFactor: SMOOTH } as L.PolylineOptions),
       style: (f) => ({ color: BASE_STROKE, weight: 0.7, fillColor: BASE_FILL, fillOpacity: 1, className: `area area-${(f?.properties as AreaInfo).teryt}` }),
       onEachFeature: (f, layer) => {
         const a = f.properties as AreaInfo;
@@ -211,7 +220,8 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
     regions.current.clear();
     L.geoJSON(voivodeships, {
       interactive: false,
-      style: () => ({ color: REGION_STROKE, weight: 1.4, fill: false }),
+      ...({ smoothFactor: SMOOTH } as L.PolylineOptions),
+      style: () => ({ color: REGION_STROKE, weight: 1.1, fill: false }),
       onEachFeature: (f, layer) => regions.current.set((f.properties as { woj: string }).woj, layer as L.Polygon),
     }).addTo(m);
 
@@ -283,10 +293,11 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
     const byCode = new Map(counties.features.map((f) => [f.properties.teryt, f.properties]));
     for (const [code, info] of coverage) {
       const a = byCode.get(code);
-      if (!a) continue;
+      // The colour already says "one"; the number is for more.
+      if (!a || info.count < 2) continue;
       const icon = L.divIcon({
         className: '',
-        html: `<span class="count-pin${info.count === 1 ? ' count-pin--one' : ''}${info.staleOnly ? ' count-pin--stale' : ''}" aria-hidden="true">${info.count}</span>`,
+        html: `<span class="count-pin${info.staleOnly ? ' count-pin--stale' : ''}" aria-hidden="true">${info.count}</span>`,
         iconSize: [26, 26],
         iconAnchor: [13, 13],
       });
@@ -294,7 +305,7 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
     }
     for (const [code, layer] of regions.current) {
       const info = regional.get(code);
-      layer.setStyle(info ? { color: COLORS.hydro.stroke, weight: 1.8, dashArray: info.stale ? '4 3' : undefined } : { color: REGION_STROKE, weight: 1.4, dashArray: undefined });
+      layer.setStyle(info ? { color: COLORS.hydro.stroke, weight: 1.8, dashArray: info.stale ? '4 3' : undefined } : { color: REGION_STROKE, weight: 1.1, dashArray: undefined });
       if (!info) continue;
       const icon = L.divIcon({
         className: '',
@@ -493,10 +504,8 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
     const m = map.current;
     const shape = selected ? (layers.current.get(selected) as L.Polygon | undefined) : undefined;
     if (!m || !shape) return;
-    const rings = (shape.getLatLngs() as L.LatLng[][][] | L.LatLng[][]).flat(1) as (L.LatLng[] | L.LatLng)[];
-    const holes = (Array.isArray(rings[0]) ? rings : (shape.getLatLngs() as L.LatLng[][])) as L.LatLng[][];
     const world: L.LatLngTuple[] = [[30, -20], [30, 60], [70, 60], [70, -20]];
-    const veil = L.polygon([world, ...holes], { pane: 'veil', interactive: false, stroke: false, fillColor: 'var(--map-veil)', fillOpacity: 1, className: 'focus-veil' }).addTo(m);
+    const veil = L.polygon([world, ...ringsOf(shape)], { pane: 'veil', interactive: false, stroke: false, fillColor: 'var(--map-veil)', fillOpacity: 1, className: 'focus-veil' }).addTo(m);
     // The border again, above the rivers and areas that cross it.
     const border = L.polygon(shape.getLatLngs() as L.LatLng[][], { pane: 'veil', interactive: false, fill: false, color: 'var(--ink)', weight: 3, className: 'focus-border' }).addTo(m);
     return () => {
@@ -505,46 +514,118 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
     };
   }, [selected, counties, voivodeships]);
 
-  // Names, the most important first; one that would cover another waits for a closer zoom.
+  // Names, the most important first; one that would cover another, a number, a
+  // button or the border of the selected county waits for a closer zoom.
   useEffect(() => {
     const m = map.current;
     if (!m) return;
     const group = L.layerGroup().addTo(m);
     const pen = document.createElement('canvas').getContext('2d')!;
+    const areas = new Map(counties.features.map((f) => [f.properties.teryt, f.properties]));
+    const hydro = new Map((hydroGeo?.features ?? []).filter((f) => shapes.has(f.properties.code)).map((f) => [f.properties.code, L.geoJSON(f).getBounds()]));
+    const boundsOf = (code: string) => (layers.current.get(code) as L.Polygon | undefined)?.getBounds() ?? hydro.get(code);
     type Name = Box & { at: L.LatLngTuple; html: string };
+    /** The middle of a label, from the point it is about. */
+    const moved = (dx: number, dy: number) => `transform:translate(calc(-50% + ${Math.round(dx)}px),calc(-50% + ${Math.round(dy)}px))`;
+
     const draw = () => {
       group.clearLayers();
       const zoom = m.getZoom();
+      const size = m.getSize();
+      const view = { x: 2, y: 2, w: size.x - 4, h: size.y - 4 };
+      const widthOf = (text: string, px: number) => {
+        pen.font = `600 ${px}px "Inter Variable", Inter, sans-serif`;
+        return pen.measureText(text).width;
+      };
+      const boxOf = (b: L.LatLngBounds): Box => {
+        const [p, q] = [m.latLngToContainerPoint(b.getNorthWest()), m.latLngToContainerPoint(b.getSouthEast())];
+        return { x: p.x, y: p.y, w: q.x - p.x, h: q.y - p.y };
+      };
+      const around = (at: L.LatLngExpression, w: number, h: number): Box => {
+        const p = m.latLngToContainerPoint(at);
+        return { x: p.x - w / 2, y: p.y - h / 2, w, h };
+      };
+
+      const taken: Box[] = [];
+      for (const [code, info] of coverage) if (info.count > 1 && areas.has(code)) taken.push(around([areas.get(code)!.ly, areas.get(code)!.lx], 28, 28));
+      for (const code of regional.keys()) if (regions.current.has(code)) taken.push(around(regions.current.get(code)!.getCenter(), 32, 28));
+      const frame = m.getContainer().getBoundingClientRect();
+      for (const el of [m.getContainer().querySelector('.leaflet-control-zoom'), uaButton.current]) {
+        const r = el?.getBoundingClientRect();
+        if (r) taken.push({ x: r.x - frame.x - 4, y: r.y - frame.y - 4, w: r.width + 8, h: r.height + 8 });
+      }
+      const mine = zoom >= NAMES && selected ? areas.get(selected) : undefined;
+      if (mine) {
+        for (const line of ringsOf(layers.current.get(mine.teryt) as L.Polygon)) {
+          const points = line.map((p) => m.latLngToContainerPoint(p));
+          points.forEach((p, i) => {
+            const q = points[(i + 1) % points.length];
+            const steps = Math.max(1, Math.ceil(p.distanceTo(q) / 6));
+            for (let k = 0; k < steps; k++) taken.push({ x: p.x + ((q.x - p.x) * k) / steps - 3, y: p.y + ((q.y - p.y) * k) / steps - 3, w: 6, h: 6 });
+          });
+        }
+      }
+
       const names: Name[][] = [];
-      // `spots`: how far below its point a name may go, with the class for it.
-      const add = (at: L.LatLngTuple, text: string, size: number, h: number, spots: [number, string][]) => {
-        pen.font = `600 ${size}px "Inter Variable", Inter, sans-serif`;
-        const p = m.project(at, zoom);
-        const w = pen.measureText(text).width + 8;
-        names.push(spots.map(([dy, name]) => ({ at, html: `<span class="${name}">${esc(text)}</span>`, x: p.x - w / 2, y: p.y + dy - h / 2, w, h })));
+      const label = (at: L.LatLngTuple, text: string, name: string, b: Box, extra = ''): Name => {
+        const p = m.latLngToContainerPoint(at);
+        const [dx, dy] = [b.x + b.w / 2 - p.x, b.y + b.h / 2 - p.y];
+        return { ...b, at, html: `${extra}<span class="${name}" style="${moved(dx, dy)}">${esc(text)}</span>` };
       };
       const county = (a: AreaInfo) => {
-        const city = a.kind === 'city';
-        const text = city ? a.label : a.label.replace(/^powiat /, 'pow. ');
-        const kind = `${city ? ' area-label--city' : ''}${a.teryt === selected ? ' area-label--selected' : ''}`;
-        add([a.ly, a.lx], text, a.teryt === selected ? 14 : 11, 15, [[city ? -20 : 20, `area-label${kind}`]]);
+        const at: L.LatLngTuple = [a.ly, a.lx];
+        const own = a === mine;
+        const text = a.kind === 'city' ? a.label : a.label.replace(/^powiat /, 'pow. ');
+        const box = around(at, widthOf(text, own ? 14 : 11) + 8, own ? 18 : 15);
+        const spots = [0, 24, -24].map((dy) => ({ ...box, y: box.y + dy }));
+        if (own) spots.push(...beside(boxOf(boundsOf(a.teryt)!), box.w, box.h, [], 6));
+        names.push(spots.map((b) => label(at, text, `area-label${a.kind === 'city' ? ' area-label--city' : ''}${own ? ' area-label--selected' : ''}`, b)));
       };
-      const all = counties.features.map((f) => f.properties);
-      const mine = zoom >= NAMES && all.find((a) => a.teryt === selected);
+
       if (mine) county(mine);
-      // On one or two areas the name would hide them, so it goes below.
-      const beside: [number, string][] = [[26, 'warning-label warning-label--below'], [-26, 'warning-label warning-label--above']];
-      for (const w of warnings) add([w.lat, w.lon], w.text, 13, 22, w.size < 3 ? beside : [[0, 'warning-label'], ...beside]);
-      if (zoom >= NAMES) for (const city of [true, false]) for (const a of all) if (a !== mine && (a.kind === 'city') === city) county(a);
-      for (const n of fitting(names)) L.marker(n.at, { icon: L.divIcon({ className: '', html: n.html, iconSize: [0, 0] }), interactive: false, keyboard: false, zIndexOffset: 500 }).addTo(group);
+      const coloured = [...coverage.keys(), ...planned.keys()].flatMap((code) => boundsOf(code) ?? []).map(boxOf);
+      for (const w of warnings) {
+        const at: L.LatLngTuple = [w.lat, w.lon];
+        const [width, height] = [widthOf(w.text, 13) + 20, 24];
+        const on = around(at, width, height);
+        const all = w.codes.map(boundsOf).filter((b) => b !== undefined);
+        const area = boxOf(all.reduce((sum, b) => sum.extend(b), L.latLngBounds(at, at)));
+        const over = [0, 28, -28].map((dy) => label(at, w.text, 'warning-label', { ...on, y: on.y + dy }));
+        // On a small area the name would hide the colour it explains: it goes beside, with a line.
+        const next = beside(area, width, height, coloured).map((b) => {
+          const p = m.latLngToContainerPoint(at);
+          const end = [Math.max(b.x, Math.min(p.x, b.x + b.w)) - p.x, Math.max(b.y, Math.min(p.y, b.y + b.h)) - p.y];
+          const line = `<svg class="label-line" width="1" height="1" aria-hidden="true"><line x2="${Math.round(end[0])}" y2="${Math.round(end[1])}" /><circle r="2.5" /></svg>`;
+          return label(at, w.text, 'warning-label', b, line);
+        });
+        names.push(area.w >= 2 * width && area.h >= 3 * height ? over : [...next, ...over]);
+      }
+      if (zoom >= NAMES) for (const city of [true, false]) for (const a of areas.values()) if (a !== mine && (a.kind === 'city') === city) county(a);
+      if (zoom < NAMES)
+        for (const a of citiesAt(zoom).flatMap((code) => areas.get(code) ?? [])) {
+          const at: L.LatLngTuple = [a.ly, a.lx];
+          const p = m.latLngToContainerPoint(at);
+          const w = widthOf(a.label, 11) + 4;
+          // Each box holds the dot too; the text is its part beside the dot.
+          const spot = (box: Box, dx: number, dy: number): Name => ({ ...box, at, html: `<span class="city-dot"></span><span class="area-label area-label--far" style="${moved(dx, dy)}">${esc(a.label)}</span>` });
+          const spots = [
+            spot({ x: p.x - 4, y: p.y - 8, w: w + 10, h: 16 }, w / 2 + 5, 0),
+            spot({ x: p.x - w - 6, y: p.y - 8, w: w + 10, h: 16 }, -w / 2 - 5, 0),
+            spot({ x: p.x - w / 2, y: p.y - 18, w, h: 22 }, 0, -11),
+            spot({ x: p.x - w / 2, y: p.y - 4, w, h: 22 }, 0, 11),
+          ];
+          names.push(clearest(spots, coloured));
+        }
+      for (const n of fitting(names, taken, view)) L.marker(n.at, { icon: L.divIcon({ className: '', html: n.html, iconSize: [0, 0] }), interactive: false, keyboard: false, zIndexOffset: 500 }).addTo(group);
     };
     draw();
-    m.on('zoomend', draw);
+    // Also after a move: a name cut off at the edge gives way, one that came into view appears.
+    m.on('moveend resize', draw);
     return () => {
-      m.off('zoomend', draw);
+      m.off('moveend resize', draw);
       group.remove();
     };
-  }, [warnings, selected, counties, voivodeships]);
+  }, [warnings, coverage, planned, regional, shapes, hydroGeo, selected, offered, phone, counties, voivodeships]);
 
   // The phone layout changes the paddings: frame the map again.
   const wasPhone = useRef(phone);

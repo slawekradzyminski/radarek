@@ -450,7 +450,7 @@ test.describe('review 5', () => {
   });
 });
 
-test('a warning for many counties folds its list, and far out its "1" does not cover the colour', async ({ page }) => {
+test('a warning for many counties folds its list, and no "1" covers the colour', async ({ page }) => {
   const data = JSON.parse(view);
   const snap = data.snapshots.at(-1);
   const alert = snap.alerts[0];
@@ -460,7 +460,8 @@ test('a warning for many counties folds its list, and far out its "1" does not c
   await page.route('**/data/imgw.json', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) }));
   await page.goto('/');
   await expect(page.locator('#cards .facts summary', { hasText: '14 powiatów' })).toHaveCount(1);
-  await expect(page.locator('.count-pin--one').first()).toBeHidden();
+  await expect(page.locator('.warning-label').first()).toBeVisible();
+  await expect(page.locator('.count-pin')).toHaveCount(0);
 });
 
 test.describe('review 6', () => {

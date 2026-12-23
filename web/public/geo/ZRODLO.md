@@ -11,8 +11,8 @@
      `label` (nazwa do wyświetlenia), `kind` (`county` lub `city` dla kodów 61–79), `version` (`WERSJA_OD`).
   2. `sea.py` — morze z BDOO 2026 (warstwa `OT_PTWP_A`, „woda morska”), wycięte z powiatów. PRG zalicza do nich wody
      Zatoki Gdańskiej i zalewów, przez co znikał Hel. Wysp mniejszych niż 1 km² nie rysujemy.
-  3. mapshaper — reprojekcja do WGS 84, uproszczenie Visvalingama (ważone) do 1,5% wierzchołków
-     z zachowaniem kształtów, czyszczenie topologii, punkt wewnętrzny `lx`/`ly` na licznik alertów
+  3. mapshaper — wygładzenie granic z tolerancją 1,5 km (wspólna granica raz dla obu powiatów), usunięcie
+     zbędnych punktów z dokładnością do 60 m, czyszczenie topologii, reprojekcja do WGS 84, punkt wewnętrzny `lx`/`ly` na licznik alertów
      (powiat tarnowski otacza Tarnów, więc środek ramki leżałby w mieście), dokładność 0,0001°.
   4. `wojewodztwa.geojson` — 16 województw powstałych przez scalenie jednostek po dwóch pierwszych cyfrach TERYT.
 - **Gminy:** `gminy.json` to nazwy gmin i kod powiatu, w którym leżą, bez granic. Służą tylko wyszukiwarce.

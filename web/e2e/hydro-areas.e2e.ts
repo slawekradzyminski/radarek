@@ -114,6 +114,18 @@ test('the map names the warnings, the neighbours and the sea', async ({ page, is
   await expect(page.locator('#regional')).toContainText('Woda w rzece się podnosi');
 });
 
+test('far out the map names cities, and no name covers another or a button', async ({ page, isMobile }) => {
+  await open(page, '/');
+  await expect(page.locator('.area-label--far', { hasText: 'Warszawa' })).toHaveCount(1);
+  if (isMobile) expect(await page.locator('.area-label--far').count()).toBeLessThanOrEqual(6);
+  else await expect(page.locator('.area-label--far', { hasText: 'Szczecin' })).toHaveCount(1);
+  const overlaps = await page.locator('.area-label, .warning-label, .region-pin, .count-pin, .leaflet-control-zoom, #ua-toggle').evaluateAll((els) => {
+    const boxes = els.map((e) => ({ text: e.textContent, r: e.getBoundingClientRect() }));
+    return boxes.flatMap(({ text, r: a }, i) => boxes.slice(i + 1).filter(({ r: b }) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom).map((b) => `${text} / ${b.text}`));
+  });
+  expect(overlaps).toEqual([]);
+});
+
 test('a selected county stands out and no two names overlap', async ({ page }) => {
   await open(page, '/?powiat=2413');
   await expect(page.locator('.area-label--selected')).toHaveText('pow. tarnogórski');

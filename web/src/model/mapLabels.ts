@@ -21,6 +21,8 @@ export interface WarningLabel {
   /** How many areas it names; the larger group keeps its label when two collide. */
   size: number;
   minor: boolean;
+  /** The areas it names. */
+  codes: string[];
 }
 
 /** Areas further apart than this (about 60 km) get a label each. */
@@ -45,7 +47,7 @@ export function warningLabels(spots: Spot[]): WarningLabel[] {
     const lon = group.reduce((n, s) => n + s.lon, 0) / group.length;
     const off = (s: Spot) => Math.hypot(s.lat - lat, (s.lon - lon) * 0.62);
     const middle = group.reduce((best, s) => (off(s) < off(best) ? s : best));
-    out.push({ text: start.text, lat: middle.lat, lon: middle.lon, size: group.length, minor: !!start.minor });
+    out.push({ text: start.text, lat: middle.lat, lon: middle.lon, size: group.length, minor: !!start.minor, codes: group.map((s) => s.code) });
   }
   return out.sort((a, b) => Number(a.minor) - Number(b.minor) || b.size - a.size);
 }
@@ -113,16 +115,45 @@ export interface Box {
 }
 
 const overlap = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+const inside = (a: Box, b: Box) => a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w && a.y + a.h <= b.y + b.h;
 
 /**
  * Places names one by one, the most important first. Each comes with the spots
- * it may take, the best first; one with no free spot is left out.
+ * it may take, the best first; one with no free spot is left out. Nothing goes
+ * on what is `taken` already, nor over the edge of the `view`.
  */
-export function fitting<T extends Box>(names: T[][]): T[] {
+export function fitting<T extends Box>(names: T[][], taken: Box[] = [], view?: Box): T[] {
   const kept: T[] = [];
   for (const spots of names) {
-    const free = spots.find((b) => !kept.some((k) => overlap(b, k)));
+    const free = spots.find((b) => (!view || inside(b, view)) && !taken.some((k) => overlap(b, k)) && !kept.some((k) => overlap(b, k)));
     if (free) kept.push(free);
   }
   return kept;
 }
+
+/** Spots that cover fewer of the `coloured` areas first; otherwise in the order given. */
+export function clearest<T extends Box>(spots: T[], coloured: Box[]): T[] {
+  const covers = (b: Box) => coloured.filter((c) => overlap(b, c)).length;
+  return spots
+    .map((b) => ({ b, n: covers(b) }))
+    .sort((p, q) => p.n - q.n)
+    .map(({ b }) => b);
+}
+
+/** Boxes of a label next to an area, with a gap. */
+export function beside(area: Box, w: number, h: number, coloured: Box[] = [], gap = 12): Box[] {
+  const [cx, cy] = [area.x + area.w / 2 - w / 2, area.y + area.h / 2 - h / 2];
+  const [left, right, up, down] = [area.x - gap - w, area.x + area.w + gap, area.y - gap - h, area.y + area.h + gap];
+  const spots = [[right, cy], [left, cy], [cx, down], [cx, up], [right, down], [left, down], [right, up], [left, up]];
+  return clearest(spots.map(([x, y]) => ({ x, y, w, h })), coloured);
+}
+
+/** Cities for orientation on the map of the whole country, by TERYT, the most useful first. */
+const CITIES = [
+  '1465', '1261', '2261', '0264', '3064', '0663', // Warszawa, Kraków, Gdańsk, Wrocław, Poznań, Lublin
+  '3262', '1061', '2061', '2469', '1863', '2862', '0461', '2661', '1661', '0862', // Szczecin, Łódź, Białystok, Katowice, Rzeszów, Olsztyn, Bydgoszcz, Kielce, Opole, Zielona Góra
+  '3261', '2063', '2464', '0463', '1463', '0861', '1262', '0662', '3061', '2263', '1462', '0261', // Koszalin, Suwałki, Częstochowa, Toruń, Radom, Gorzów, Nowy Sącz, Chełm, Kalisz, Słupsk, Płock, Jelenia Góra
+];
+
+/** How many of them have room: a phone shows the country at a zoom under 6. */
+export const citiesAt = (zoom: number): string[] => CITIES.slice(0, zoom < 6 ? 6 : zoom < 7 ? 16 : undefined);

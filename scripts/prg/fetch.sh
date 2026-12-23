@@ -38,14 +38,20 @@ for woj in 22 28 32; do
 done
 python3 -I "$ROOT/scripts/prg/sea.py" "${water[@]}" >"$WORK/sea-2180.geojson"
 
-# 1.5% of vertices (weighted Visvalingam) keeps county shapes recognisable at
-# zoom 6–10 while the file stays near 700 kB (about 185 kB gzipped).
+# Smoothing with a 1.5 km tolerance, in metres and once for each shared border.
+# Thinning the points alone kept the sharpest ones, and the borders had teeth.
+# More than this breaks the Vistula Spit. The first pass (40 m) only makes the
+# work lighter. The file is about 700 kB.
 "$MAPSHAPER" -i "$WORK/powiaty-2180.geojson" \
+  -proj init=EPSG:2180 \
   -erase "$WORK/sea-2180.geojson" \
-  -proj wgs84 init=EPSG:2180 \
   -filter-islands min-area=1km2 \
-  -simplify 1.5% weighted keep-shapes \
+  -simplify dp interval=40 keep-shapes \
   -clean \
+  -smooth 1.5km \
+  -simplify dp interval=60 keep-shapes \
+  -clean \
+  -proj wgs84 \
   -each 'lx = +this.innerX.toFixed(4), ly = +this.innerY.toFixed(4)' \
   -o "$OUT/powiaty.geojson" precision=0.0001 \
   -each 'woj = teryt.slice(0, 2)' \
@@ -58,4 +64,5 @@ curl -fsS -m 300 -o "$WORK/gminy.gml" \
   "$WFS?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=ms:A03_Granice_gmin&PROPERTYNAME=JPT_KOD_JE,JPT_NAZWA_"
 python3 -I "$ROOT/scripts/prg/gminy.py" "$WORK/gminy.gml" "$OUT/powiaty.geojson" >"$OUT/gminy.json"
 
-echo "Done. Update web/public/geo/ZRODLO.md with today's date if the data changed."
+# rzeki.json and sasiedzi.json follow this outline.
+echo "Done. Run scripts/rivers.mjs and scripts/neighbours.mjs in web/ next. Update web/public/geo/ZRODLO.md with today's date if the data changed."

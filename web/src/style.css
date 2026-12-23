@@ -257,22 +257,25 @@ a { color: var(--focus); }
   border: 2px solid var(--on-ink); box-shadow: 0 2px 6px rgba(15, 23, 42, .35); pointer-events: none;
   font-variant-numeric: tabular-nums;
 }
-/* Centred on the count pin: a county's name below it, a city's above, as the two often share a place. */
+/* Names are centred on their point; the map moves them off numbers, borders and each other. */
 .area-label {
-  display: inline-block;
+  position: absolute; top: 0; left: 0;
   font: 500 11px/1.2 'Inter Variable', Inter, sans-serif; color: var(--ink-3); white-space: nowrap;
   text-shadow: 0 0 3px var(--map-base), 0 0 3px var(--map-base), 0 0 3px var(--map-base); pointer-events: none;
-  transform: translate(-50%, 14px); text-align: center;
+  text-align: center;
 }
-.area-label--city { color: #1e293b; font-weight: 600; transform: translate(-50%, calc(-100% - 13px)); }
+.area-label--city { color: #1e293b; font-weight: 600; }
 .area-label--selected { color: var(--ink); font-size: 14px; font-weight: 700; }
+.area-label--far { color: var(--ink-2); }
+.city-dot { position: absolute; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: var(--ink-3); box-shadow: 0 0 0 1.5px var(--map-base); }
+.label-line { position: absolute; top: 0; left: 0; overflow: visible; pointer-events: none; filter: drop-shadow(0 0 1px var(--map-base)) drop-shadow(0 0 1px var(--map-base)); }
+.label-line line { stroke: var(--ink); stroke-width: 1.25; }
+.label-line circle { fill: var(--ink); }
 /* What the colour under it means. */
 .warning-label {
-  display: inline-block; transform: translate(-50%, -50%); padding: 3px 8px; border-radius: 6px; white-space: nowrap; pointer-events: none;
+  position: absolute; top: 0; left: 0; padding: 3px 8px; border-radius: 6px; white-space: nowrap; pointer-events: none;
   background: var(--card); color: var(--ink); border: 1px solid var(--edge); font: 600 13px/1.2 'Inter Variable', Inter, sans-serif;
 }
-.warning-label--below { transform: translate(-50%, 15px); }
-.warning-label--above { transform: translate(-50%, calc(-100% - 15px)); }
 .land-label { display: inline-block; transform: translate(-50%, -50%); white-space: nowrap; font: 500 12px/1.2 'Inter Variable', Inter, sans-serif; color: var(--ink-3); }
 .land-label--sea { font-style: italic; }
 .map--far .focus-veil, .map--far .focus-border { display: none; }
@@ -545,9 +548,6 @@ details[open] > .card__head::after { transform: rotate(-135deg); margin-top: 10p
 .station-row .is-alarm { color: var(--danger); font-weight: 700; }
 .history--days li { grid-template-columns: 84px minmax(0, 1fr); }
 .history__seen { color: var(--ink-3); font-size: 12px; }
-/* Far out, the colour already says "one alert"; 80 pins with "1" would hide it. */
-.map--far .count-pin--one { display: none; }
-
 /* History. */
 .past { padding-top: 16px; }
 .past__days { display: flex; gap: 3px; }
