@@ -15,11 +15,15 @@ export default defineConfig({
     previewUrls: true,
     entrypoint,
     workersDev: true,
+    // Warsaw. The sources are Polish, and gov.pl did not answer the cron from wherever
+    // it ran (worker/schedule.ts). Placement moves fetch() only, and never the assets.
+    placement: { region: 'gcp:europe-central2' },
     domains: ['radarek.pl', 'www.radarek.pl'],
     assets: { runWorkerFirst: ['/data/imgw.json', '/data/history.json', '/data/syreny.json', '/data/wodowskazy.json', '/data/alarmy-ua.json'] },
     env: {
       ASSETS: bindings.assets(),
       RADAREK: bindings.kv({ id: '573479bc0f68421f916db889748f7bca' }),
+      SELF: bindings.worker({ worker: 'radarek-demo' }),
       ALERTS_IN_UA_TOKEN: bindings.secret(),
     },
     triggers: [triggers.scheduled({ schedule: SOURCES_CRON }), triggers.scheduled({ schedule: ALARMS_CRON })],

@@ -17,12 +17,14 @@ import { placePage } from './places';
 import { readRcb } from './rcb';
 import { SIRENS_KEY, refreshSirens } from './rso';
 import { VIEW_KEY, refresh, type ProcessOut } from './refresh';
-import { jobFor } from './schedule';
+import { RUN_SOURCES, isSourcesRun, jobFor } from './schedule';
 import { ALARMS_KEY, KV_CACHE, refreshAlarms } from './ukraine';
 
 interface Env {
   ASSETS: Fetcher;
   RADAREK: KVNamespace;
+  /** This Worker again: a call through it runs near Poland (worker/schedule.ts). */
+  SELF: Fetcher;
   /** Secret; without it the layer of alarms in Ukraine has no data. */
   ALERTS_IN_UA_TOKEN?: string;
 }
@@ -60,8 +62,18 @@ async function cycle(env: Env, at = new Date()): Promise<void> {
   console.log(JSON.stringify({ at: at.toISOString(), ...out }));
 }
 
+/** All the sources of the 10-minute cron. One that fails does not stop the others. */
+async function runSources(env: Env): Promise<Response> {
+  const at = new Date();
+  // Apart from the adapter's sources: its failure or a rollback does not touch the other.
+  const runs = await Promise.allSettled([cycle(env, at), refreshSirens(env.RADAREK, at), refreshGauges(env.RADAREK, at)]);
+  const errors = runs.flatMap((r) => (r.status === 'rejected' ? [String(r.reason)] : []));
+  return Response.json({ errors }, { status: errors.length ? 500 : 200 });
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
+    if (isSourcesRun(request)) return runSources(env);
     const url = new URL(request.url);
     if (url.pathname === '/data/imgw.json') {
       const view = await env.RADAREK.get(VIEW_KEY);
@@ -113,9 +125,10 @@ export default {
       ctx.waitUntil(refreshAlarms(env.RADAREK, env.ALERTS_IN_UA_TOKEN, new Date()));
       return;
     }
-    ctx.waitUntil(cycle(env));
-    // Apart from the adapter's sources: its failure or a rollback does not touch the other.
-    ctx.waitUntil(refreshSirens(env.RADAREK, new Date()));
-    ctx.waitUntil(refreshGauges(env.RADAREK, new Date()));
+    const r = await env.SELF.fetch(RUN_SOURCES, { method: 'POST' });
+    const ran = `sources run ${r.headers.get('cf-placement') ?? 'without placement'}: HTTP ${r.status} ${await r.text()}`;
+    // Thrown, so that the cron shows as failed.
+    if (!r.ok) throw new Error(ran);
+    console.log(ran);
   },
 } satisfies ExportedHandler<Env>;
