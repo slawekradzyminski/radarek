@@ -78,6 +78,11 @@ body.page { line-height: 1.5; }
   .sirens-home { grid-area: home; }
 }
 
+@media (pointer: coarse) {
+  .siren__body a, .sirens-home a { display: inline-flex; align-items: center; min-height: 44px; }
+  .sirens-home { gap: 0; }
+}
+
 .siren-map { margin: 0; }
 .siren-map--wait { aspect-ratio: 632 / 600; }
 .siren-map svg { display: block; width: 100%; max-height: 640px; }

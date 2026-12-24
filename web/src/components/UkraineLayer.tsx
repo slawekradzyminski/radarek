@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { UkraineData } from '../hooks/useUkraine';
 import { agoText, formatTime } from '../model/format';
 import { OBLASTS, RAIONS } from '../model/raions';
@@ -42,13 +42,26 @@ export function UkraineLayer({ onClose, data, noShapes, states, picked, onPick }
   // The button that opened the panel is gone, so the keyboard goes on from here.
   const close = useRef<HTMLButtonElement>(null);
   useEffect(() => close.current!.focus({ preventScroll: true }), []);
+  // The list and a raion replace each other, and the pressed button goes with
+  // them: go on from the raion's name, and on the way back from its row.
+  const panel = useRef<HTMLElement>(null);
+  const before = useRef(picked);
+  useLayoutEffect(() => {
+    const was = before.current;
+    if (was === picked) return;
+    before.current = picked;
+    if (document.activeElement !== document.body) return;
+    const next = panel.current!.querySelector<HTMLElement>(picked ? 'h2' : `[data-raion="${was}"]`);
+    // A raion can also be picked on the map: the page must not jump away from it.
+    (next ?? close.current!).focus({ preventScroll: !!picked });
+  }, [picked]);
   const fresh = uaFreshness(file, now);
   const known = fresh === 'fresh';
   const raion = RAIONS.find((r) => r.uid === picked);
   const state = states.find((s) => s.uid === picked);
   const unplaced = fresh === 'gone' ? [] : (file?.alarms.filter((a) => !a.raions.length) ?? []);
   return (
-    <section className="ua__panel" id="ua-panel" aria-label="Alarmy na Ukrainie przy granicy z Polską">
+    <section className="ua__panel" id="ua-panel" aria-label="Alarmy na Ukrainie przy granicy z Polską" ref={panel}>
       <div className="ua__head">
         <span className="ua__flag" aria-hidden="true" />
         <strong>Alarmy na Ukrainie</strong>
@@ -68,7 +81,7 @@ export function UkraineLayer({ onClose, data, noShapes, states, picked, onPick }
       {noShapes && <p>Nie udało się wczytać granic rejonów, więc nie ma ich na mapie. Wyłącz i włącz warstwę, aby spróbować ponownie.</p>}
       {raion ? (
         <>
-          <h2>{capital(raion.name)}</h2>
+          <h2 tabIndex={-1}>{capital(raion.name)}</h2>
           <p className="ua__where">{OBLASTS[raion.oblast].name}</p>
           {fresh !== 'gone' &&
             (state ? (
@@ -91,7 +104,7 @@ export function UkraineLayer({ onClose, data, noShapes, states, picked, onPick }
               <ul className="ua__list">
                 {states.map((s) => (
                   <li key={s.uid}>
-                    <button type="button" onClick={() => onPick(s.uid)}>
+                    <button type="button" data-raion={s.uid} onClick={() => onPick(s.uid)}>
                       <span className={`ua__mark ua__mark--${known ? s.level : 'stale'}`} aria-hidden="true" />
                       <span>
                         <strong>{capital(s.name)}</strong>

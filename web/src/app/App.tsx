@@ -175,13 +175,15 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
   // the place is often gone, so the keyboard goes on from the new heading.
   const page = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLElement>(null);
-  const before = useRef(selected);
+  // The same goes for the history and back, only the page stays where it is.
+  const before = useRef({ selected, historyOpen });
   useLayoutEffect(() => {
-    if (before.current === selected) return;
-    before.current = selected;
-    window.scrollTo(0, 0);
+    const was = before.current;
+    if (was.selected === selected && was.historyOpen === historyOpen) return;
+    before.current = { selected, historyOpen };
+    if (was.selected !== selected) window.scrollTo(0, 0);
     if (document.activeElement === document.body) page.current!.querySelector('h1')!.focus({ preventScroll: true });
-  }, [selected]);
+  }, [selected, historyOpen]);
 
   const select = (code: string | null, fly: boolean, named: { label: string; slug: string } | null = null) => {
     setSelected(code);
@@ -243,8 +245,8 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
 
   return (
     <>
-      <a className="skip" href="#cards">
-        Przejdź do listy alertów
+      <a className="skip" href="#list">
+        {historyOpen ? 'Przejdź do historii' : 'Przejdź do listy alertów'}
       </a>
       <div className="layout" ref={page}>
         <div className="head">
@@ -333,7 +335,7 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
           <Legend snap={shown} sourceOf={sourceOf} coverage={cov} planned={planned} regional={regionalCov} stations={stations} shapes={shapes} gauges={highGauges} ukraine={ukraine} />
         </main>
 
-        <div className="list" id="list">
+        <div className="list" id="list" tabIndex={-1}>
           {historyOpen ? (
             <HistoryView
               file={historyFile}

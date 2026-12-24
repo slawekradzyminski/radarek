@@ -222,6 +222,7 @@ a { color: var(--focus); }
 .ua__flag { display: inline-block; flex: none; width: 20px; height: 14px; border-radius: 2px; background: linear-gradient(#0057b7 50%, #ffd700 50%); }
 .ua__panel { position: absolute; top: 12px; left: 12px; z-index: 900; width: 300px; max-height: min(420px, calc(100dvh - 240px)); overflow-y: auto; padding: 12px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); font-size: 15px; }
 .ua__panel h2 { margin: 8px 0 0; font-size: 18px; }
+.ua__panel h2:focus { outline: none; }
 .ua__panel p { margin: 8px 0; }
 .ua__panel .ua__where { margin-top: 0; color: var(--ink-3); }
 .ua__panel .ua__check { margin-top: 0; color: var(--ink-3); font-size: 14px; }
@@ -577,6 +578,13 @@ details[open] > .card__head::after { transform: rotate(-135deg); margin-top: 10p
 .past__swatch--hydro { background: var(--hydro); }
 .past__swatch--air { background: var(--air); }
 .past__swatch--exercise { background: var(--drill); }
+
+/* ---------- a finger needs more room than a mouse ---------- */
+@media (pointer: coarse) {
+  :is(.card__more, .diff, .regional__note, .processing) > summary { min-height: 44px; padding-block: 13px; }
+  .card__links { align-items: center; }
+  .card__links a { display: inline-flex; align-items: center; min-height: 44px; }
+}
 
 /* ---------- dark: the few colours with a single use ---------- */
 @media screen {
