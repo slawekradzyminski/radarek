@@ -6,6 +6,9 @@ export default defineConfig({
   testDir: './e2e',
   testMatch: '**/*.e2e.ts',
   fullyParallel: true,
+  // Four browsers finish as fast as Playwright's default (half the cores) with about 40% less
+  // memory, so other local jobs keep running. Override with --workers. CI keeps the default.
+  workers: process.env.CI ? undefined : 4,
   reporter: [['list']],
   use: {
     // E2E_BASE_URL runs the same tests against a deployed demo.
