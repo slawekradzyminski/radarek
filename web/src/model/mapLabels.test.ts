@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { beside, citiesAt, countySpots, fitting, warningLabels, type Spot } from './mapLabels';
+import { beside, besidePoland, citiesAt, countySpots, fitting, warningLabels, type Spot } from './mapLabels';
 import type { Snapshot, Source } from '../types';
 
 const spot = (code: string, lat: number, lon: number, text = 'Gęsta mgła'): Spot => ({ code, text, lat, lon });
@@ -36,6 +36,23 @@ it('a name keeps off what is taken and does not cross the edge', () => {
   const [a, b, c] = [{ x: 0, y: 0, w: 10, h: 10 }, { x: 20, y: 0, w: 10, h: 10 }, { x: 40, y: 0, w: 10, h: 10 }];
   expect(fitting([[a, b, c]], [{ x: 5, y: 5, w: 2, h: 2 }])).toEqual([b]);
   expect(fitting([[c, b]], [], { x: 0, y: 0, w: 45, h: 20 })).toEqual([b]);
+});
+
+// The map beside the panel in windows of 768×1024, 1024×768 and 1440×900, less the legend.
+it.each([[388, 940], [644, 670], [960, 840]])('on a map of %i×%i the button beside Poland covers no county', (w, h) => {
+  const geo = JSON.parse(readFileSync(new URL('../../public/geo/powiaty.geojson', import.meta.url), 'utf8')) as GeoJSON.FeatureCollection<GeoJSON.Polygon | GeoJSON.MultiPolygon>;
+  const mercator = (lat: number) => Math.asinh(Math.tan((lat * Math.PI) / 180)) * (180 / Math.PI);
+  // As fitPoland does: the bounds of Poland, an edge of 24 px, zoom in quarters.
+  const [west, east, south, north] = [14.1, 24.15, mercator(49), mercator(54.85)];
+  const zoom = Math.floor(4 * Math.log2(Math.min((w - 48) / (east - west), (h - 48) / (north - south)) * (360 / 256))) / 4;
+  const scale = (256 * 2 ** zoom) / 360;
+  const at = (lon: number, lat: number) => ({ x: w / 2 + (lon - (west + east) / 2) * scale, y: h / 2 - (mercator(lat) - (south + north) / 2) * scale });
+  const button = { w: 114, h: 53 };
+  const { x, y } = besidePoland(at(23.6, 49.7), at(24.15, 49).y, button, { w, h }, 112);
+  expect(x >= 8 && y >= 112 && x + button.w <= w - 8 && y + button.h <= h - 8).toBe(true);
+  const points = geo.features.flatMap(({ geometry: g }) => (g.type === 'Polygon' ? g.coordinates : g.coordinates.flat()).flat());
+  const covered = points.map(([lon, lat]) => at(lon, lat)).filter((p) => p.x >= x && p.x <= x + button.w && p.y >= y && p.y <= y + button.h);
+  expect(covered).toEqual([]);
 });
 
 it('a label goes beside its area, rather not over another coloured one', () => {

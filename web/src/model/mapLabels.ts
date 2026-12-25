@@ -148,6 +148,17 @@ export function beside(area: Box, w: number, h: number, coloured: Box[] = [], ga
   return clearest(spots.map(([x, y]) => ({ x, y, w, h })), coloured);
 }
 
+/**
+ * The top left corner of a button that lies east of Poland, its middle at the
+ * height of `east`. With no room there it goes below `south`, the height of the
+ * southern border, and not over the counties. Always on the map, under `top`.
+ */
+export function besidePoland(east: { x: number; y: number }, south: number, button: { w: number; h: number }, map: { w: number; h: number }, top: number): { x: number; y: number } {
+  const [right, low] = [map.w - button.w - 8, map.h - button.h - 8];
+  const y = east.x > right ? south + 8 : east.y - button.h / 2;
+  return { x: Math.max(8, Math.min(east.x, right)), y: Math.max(top, Math.min(y, low)) };
+}
+
 /** Cities for orientation on the map of the whole country, by TERYT, the most useful first. */
 const CITIES = [
   '1465', '1261', '2261', '0264', '3064', '0663', // Warszawa, Kraków, Gdańsk, Wrocław, Poznań, Lublin

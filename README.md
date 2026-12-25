@@ -100,6 +100,13 @@ npm --prefix web run test:e2e
 
 Testy Rust sprawdzają przebieg zegara, historię widoczną z obszaru B, ponowny import bez duplikatów, konflikt rewizji, nieaktualne źródło, uszkodzony JSON (poprzedni plik wynikowy zostaje) i dopasowanie nazw z [`examples/demo/area-names.json`](examples/demo/area-names.json). Testy strony sprawdzają wyszukiwarkę, karty dla powiatu i filtry. Zasady stanu alertu i źródła są w Rust i na stronie, więc obie strony sprawdzają te same przypadki z [`examples/zasady/stan.json`](examples/zasady/stan.json). Testy E2E (Playwright, Chromium 1254) uruchamiają build produkcyjny w widoku 1440 × 900 i 390 × 844: przebieg zegara, komunikat o alertach ukrytych przez filtr, synchronizację wyszukiwarki z wyborem oraz otwieranie panelu na telefonie kliknięciem, dotykiem, przeciągnięciem i klawiaturą.
 
+Położenie przycisku „Alarmy na Ukrainie” testy sprawdzają też w oknach 768 × 1024 i 1024 × 768.
+
+### Zmiany w wyglądzie
+
+- Po każdej zmianie UI obejrzyj i oceń rendery zmienionych widoków w 390 × 844, 768 × 1024, 1024 × 768 i 1440 × 900. Zielone testy tego nie zastępują. Nic nie może zasłaniać Polski na starcie, ucinać tekstu ani wychodzić poza ekran.
+- Używaj istniejących tokenów (zmiennych CSS) z początku [`web/src/style.css`](web/src/style.css), w obu trybach kolorów. Nowy token dodaj tylko wtedy, gdy żaden obecny nie pasuje, od razu dla trybu jasnego i ciemnego.
+
 ### Granice powiatów
 
 Uproszczone granice PRG (GUGiK) leżą w `web/public/geo/`. Pochodzenie, datę i sposób przetworzenia opisuje [`ZRODLO.md`](web/public/geo/ZRODLO.md). Odświeżenie: `scripts/prg/fetch.sh` (pobiera ok. 60 MB z usługi WFS i ok. 130 MB z BDOO, z którego bierzemy linię brzegową).

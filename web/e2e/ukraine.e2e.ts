@@ -45,28 +45,41 @@ test('the layer is off and unread until asked for, and leaves the Polish alerts 
   await expect(page.locator('#legend')).not.toContainText('Ukraina');
 });
 
+/** The whole button is on the map. */
+const inside = (page: Page) => page.evaluate(() => {
+  const [b, m] = ['#ua-toggle', '#map'].map((s) => document.querySelector(s)!.getBoundingClientRect());
+  return b.left >= m.left && b.right <= m.right && b.top >= m.top && b.bottom <= m.bottom;
+});
+/** How many counties lie under the button. */
+const covered = (page: Page) => page.evaluate(() => {
+  const b = document.querySelector('#ua-toggle')!.getBoundingClientRect();
+  return [...document.querySelectorAll<SVGGeometryElement>('path.area')].filter((p) => {
+    const to = p.getScreenCTM()!.inverse();
+    for (let x = b.left; x <= b.right; x += 6) for (let y = b.top; y <= b.bottom; y += 6) if (p.isPointInFill(new DOMPoint(x, y).matrixTransform(to))) return true;
+    return false;
+  }).length;
+});
+
 test('the button lies beside Poland on the map, and stays in view over another part of it', async ({ page }) => {
   await open(page, () => file(ALARMS));
   await page.clock.runFor(1500);
-  const inside = () => page.evaluate(() => {
-    const [b, m] = ['#ua-toggle', '#map'].map((s) => document.querySelector(s)!.getBoundingClientRect());
-    return b.left >= m.left && b.right <= m.right && b.top >= m.top && b.bottom <= m.bottom;
-  });
-  expect(await inside()).toBe(true);
-  const covered = await page.evaluate(() => {
-    const b = document.querySelector('#ua-toggle')!.getBoundingClientRect();
-    return [...document.querySelectorAll<SVGGeometryElement>('path.area')].filter((p) => {
-      const to = p.getScreenCTM()!.inverse();
-      for (let x = b.left; x <= b.right; x += 6) for (let y = b.top; y <= b.bottom; y += 6) if (p.isPointInFill(new DOMPoint(x, y).matrixTransform(to))) return true;
-      return false;
-    }).length;
-  });
-  expect(covered).toBe(0);
+  expect(await inside(page)).toBe(true);
+  expect(await covered(page)).toBe(0);
   await page.goto('/powiat-klodzki');
   await page.locator('#ua-toggle').waitFor();
   await page.clock.runFor(1500);
-  expect(await inside()).toBe(true);
+  expect(await inside(page)).toBe(true);
 });
+
+for (const [width, height] of [[768, 1024], [1024, 768]])
+  test(`the button covers no county in a window of ${width}×${height}`, async ({ page, isMobile }) => {
+    test.skip(isMobile, 'The size is set here; once is enough.');
+    await page.setViewportSize({ width, height });
+    await open(page, () => file(ALARMS));
+    await page.clock.runFor(1500);
+    expect(await inside(page)).toBe(true);
+    expect(await covered(page)).toBe(0);
+  });
 
 test('the button follows its own width, which changes when the font arrives', async ({ page }) => {
   await open(page, () => file(ALARMS));

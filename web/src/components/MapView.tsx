@@ -4,7 +4,7 @@ import { BASE_FILL, BASE_STROKE, COLORS, HYDRO_SHAPES, PLANNED, REGION_STROKE, R
 import type { CoverageInfo, Planned, StationPin } from '../model/alerts';
 import { gaugeState, type Gauge } from '../model/gauges';
 import type { HydroGeo, HydroShape } from '../model/hydro';
-import { beside, citiesAt, clearest, fitting, type Box, type WarningLabel } from '../model/mapLabels';
+import { beside, besidePoland, citiesAt, clearest, fitting, type Box, type WarningLabel } from '../model/mapLabels';
 import { RAIONS } from '../model/raions';
 import type { RaionState } from '../model/ukraine';
 import type { AreaInfo } from '../types';
@@ -484,10 +484,14 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
       const at = m.latLngToContainerPoint(UKRAINE_BUTTON);
       // Below the zoom buttons in the corner.
       const top = latest.current.phone ? 8 : 112;
-      const x = Math.max(8, Math.min(at.x, width - w - 8));
-      // A phone's map ends at the border: there the free corner is under Przemyśl.
+      const { phone, selected } = latest.current;
       const low = height - h - 8;
-      const y = latest.current.phone && !latest.current.selected ? low : Math.max(top, Math.min(at.y - h / 2, low));
+      // Close to a county all around is Poland: the button stays at the edge towards Ukraine.
+      const south = selected ? at.y - h / 2 - 8 : m.latLngToContainerPoint(POLAND_BOUNDS.getSouthEast()).y;
+      const spot = besidePoland(at, south, { w, h }, { w: width, h: height }, top);
+      const x = spot.x;
+      // A phone's map ends at the border: there the free corner is under Przemyśl.
+      const y = phone && !selected ? low : spot.y;
       button.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
     };
     m.on('move zoom resize', place);
