@@ -16,6 +16,9 @@ export default defineConfig({
     locale: 'pl-PL',
     timezoneId: 'Europe/Warsaw',
     trace: 'retain-on-failure',
+    // Runs against radarek.pl must not count as visits: Cloudflare Web Analytics does not
+    // recognise Playwright as a bot, so its script never loads here.
+    launchOptions: { args: ['--host-resolver-rules=MAP static.cloudflareinsights.com ~NOTFOUND'] },
   },
   projects: [
     {
