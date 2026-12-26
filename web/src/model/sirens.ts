@@ -33,6 +33,9 @@ const RCB = 'rcb-alert';
 const startOf = (a: Alert) => a.valid_from ?? a.issued_at;
 const RSO_STALE_MS = 60 * 60_000;
 
+/** The alert was first read from this very message (importer/src/rcb.rs) and knows its counties. */
+const isCopy = (m: SirenMessage, a: Alert) => a.key.startsWith(`${RCB}/rso-${m.id}/`);
+
 /** An RCB alert this page is about: an exercise or an air threat. */
 const aboutSirens = (a: Alert) => a.source === RCB && (!!a.exercise || isAirThreat(a) || isAirWatch(a));
 
@@ -124,6 +127,7 @@ export function sirenEvents(snap: Snapshot, history: HistoryFile | null, rso: Si
   const messages = rso?.messages ?? [];
   const threatened = threatenedVoivodeships(messages.filter((m) => isValid(m, t)), t);
   for (const m of messages) {
+    if (out.some((e) => e.alert && isCopy(m, e.alert))) continue;
     // RCB names the county and the hours, so its entry stays and takes the message in.
     const same = out.find((e) => e.alert && sameDrill(m, e.alert));
     if (same) {
@@ -186,7 +190,7 @@ export function sirensModel(
     .sort((x, y) => startOf(x).localeCompare(startOf(y)));
 
   // An exercise RCB places in another county, or one already over, is no announcement for here.
-  const elsewhere = (m: SirenMessage) => rcb.some((a) => sameDrill(m, a) && (!here(a) || a.state === 'expired'));
+  const elsewhere = (m: SirenMessage) => rcb.some((a) => isCopy(m, a) || (sameDrill(m, a) && (!here(a) || a.state === 'expired')));
   const regional = (rso?.messages ?? []).filter((m) => (!code || covers(m, code.slice(0, 2))) && isValid(m, t) && !elsewhere(m));
   const threatened = threatenedVoivodeships(regional, t);
   const regionalThreat = code ? threatened.has(code.slice(0, 2)) : threatened.size > 0;

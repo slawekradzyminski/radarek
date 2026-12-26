@@ -375,3 +375,160 @@ fn review71_an_exercise_is_not_in_the_count_of_the_source() {
     assert_eq!(snap.alerts[0].state, AlertState::Active);
     assert_eq!(snap.sources.iter().find(|s| s.id == rcb::SOURCE_ID).unwrap().alert_count, 0);
 }
+
+// ---------- the same alerts in RSO ----------
+
+const EAST_RSO: &str = "Chełm, chełmski, włodawski";
+
+fn rso(id: &str, text: &str, from: &str) -> serde_json::Value {
+    let published = t(from) + chrono::Duration::minutes(2);
+    json!({ "id": id, "text": text, "from": from, "to": "2026-12-19T22:59:00Z", "published": published, "gone_at": null, "voivodeships": ["06"] })
+}
+
+fn both(articles: &[serde_json::Value], rso: &[serde_json::Value]) -> String {
+    json!({ "articles": articles, "rso": rso }).to_string()
+}
+
+fn threat_in_rso() -> serde_json::Value {
+    rso(
+        "7",
+        &format!(
+            "UWAGA! UWAGA! UWAGA! Zagrożenie atakiem z powietrza.\nZnajdź bezpieczne miejsce. DOTYCZY: {EAST_RSO}."
+        ),
+        "2026-12-19T16:31:00Z",
+    )
+}
+
+fn end_in_rso() -> serde_json::Value {
+    rso(
+        "8",
+        &format!("UWAGA! Odwołano zagrożenie atakiem z powietrza. Brak zagrożenia na terenie Polski.\n{EAST_RSO}"),
+        "2026-12-19T16:40:00Z",
+    )
+}
+
+/// (event, state, revisions) of each alert the page would show.
+fn shown(state: &FeedState, at: &str) -> Vec<(String, AlertState, usize)> {
+    let data = page(state, at);
+    data.snapshots.last().unwrap().alerts.iter().map(|a| (a.event.clone(), a.state, a.history.len())).collect()
+}
+
+#[test]
+fn a_threat_is_taken_from_rso_and_stays_one_alert_when_its_article_comes() {
+    let mut state = FeedState::default();
+    let mut read = |articles: &[serde_json::Value], rso: &[serde_json::Value], at: &str| {
+        let r = rcb::apply(&mut state, t(at), Fetch::Body(both(articles, rso)));
+        assert_eq!((&r.rejected, r.skipped.len(), r.withdrawn.len()), (&None, 0, 0), "{r:?}");
+        (r, state.clone())
+    };
+    let (_, state) = read(&[air(1)], &[threat_in_rso()], "2026-12-19T16:34:00Z");
+    let data = page(&state, "2026-12-19T16:34:00Z");
+    let alert = data.snapshots.last().unwrap().alerts.iter().find(|a| a.event == "rso-7/1").unwrap();
+    assert_eq!(alert.areas.len(), 3);
+    assert_eq!(alert.text, "UWAGA! UWAGA! UWAGA! Zagrożenie atakiem z powietrza. Znajdź bezpieczne miejsce.");
+    assert_eq!(alert.url.as_deref(), Some("https://komunikaty.tvp.pl/komunikaty/lubelskie/atak-z-powietrza/0"));
+
+    // The article: its hour and its link, the same alert.
+    let (r, state) = read(&[air(2)], &[threat_in_rso()], "2026-12-19T16:36:00Z");
+    assert!(r.new.is_empty(), "{r:?}");
+    let list = shown(&state, "2026-12-19T16:36:00Z");
+    assert!(list.contains(&("rso-7/1".into(), AlertState::Active, 2)), "{list:?}");
+    let rev = state.revisions.iter().rfind(|r| r.event == "rso-7/1").unwrap();
+    assert_eq!(rev.valid_from, Some(t("2026-12-19T16:28:00Z")));
+    assert!(rev.url.as_deref().unwrap().starts_with("https://www.gov.pl/"));
+    assert_eq!(read(&[air(2)], &[threat_in_rso()], "2026-12-19T16:37:00Z").0.unchanged, 2);
+
+    // The end from RSO, then from the article: cancelled once.
+    let (_, state) = read(&[air(2)], &[threat_in_rso(), end_in_rso()], "2026-12-19T16:43:00Z");
+    let list = shown(&state, "2026-12-19T16:43:00Z");
+    assert!(list.contains(&("rso-7/1".into(), AlertState::Cancelled, 3)), "{list:?}");
+    let (r, state) = read(&[air(3)], &[threat_in_rso(), end_in_rso()], "2026-12-19T16:50:00Z");
+    assert!(r.new.is_empty(), "{r:?}");
+    let ends = state.revisions.iter().filter(|r| r.event == "rso-7/1" && r.status == IssuerStatus::Cancelled);
+    assert!(ends.clone().all(|r| r.time == t("2026-12-19T16:40:00Z")), "{:?}", ends.collect::<Vec<_>>());
+    // In the counties the end was not sent to, the watched attack goes on.
+    let list = shown(&state, "2026-12-19T16:50:00Z");
+    assert_eq!(list.iter().filter(|(_, s, _)| *s == AlertState::Active).count(), 1);
+}
+
+#[test]
+fn an_article_read_first_is_not_doubled_by_rso() {
+    let mut state = FeedState::default();
+    rcb::apply(&mut state, t("2026-12-19T16:30:00Z"), Fetch::Body(both(&[air(2)], &[])));
+    for (list, at) in [
+        (vec![threat_in_rso()], "2026-12-19T16:34:00Z"),
+        // Typed two minutes too early: not a delayed copy of the article.
+        (
+            vec![rso("9", &format!("Zagrożenie atakiem z powietrza. Dotyczy: {EAST_RSO}"), "2026-12-19T16:26:00Z")],
+            "2026-12-19T16:35:00Z",
+        ),
+    ] {
+        let r = rcb::apply(&mut state, t(at), Fetch::Body(both(&[air(2)], &list)));
+        assert_eq!((r.unchanged, r.rejected), (2, None));
+    }
+}
+
+#[test]
+fn a_new_threat_soon_after_an_end_is_not_taken_for_the_old_one() {
+    let again =
+        rso("10", &format!("UWAGA! Zagrożenie atakiem z powietrza. Dotyczy: {EAST_RSO}"), "2026-12-19T16:50:00Z");
+    let p =
+        parse_listing(&both(&[air(3)], &[threat_in_rso(), end_in_rso(), again]), t("2026-12-19T16:53:00Z")).unwrap();
+    let new = p.alerts.iter().find(|a| a.event == "rso-10/1").expect("shown");
+    assert_eq!((new.status, new.areas.len()), (IssuerStatus::Active, 3));
+}
+
+#[test]
+fn a_message_taken_down_is_shown_until_its_own_end() {
+    let mut gone = threat_in_rso();
+    gone["gone_at"] = json!("2026-12-19T17:00:00Z");
+    let p = parse_listing(&both(&[], &[gone]), t("2026-12-19T17:05:00Z")).unwrap();
+    assert_eq!(p.alerts[0].valid_until, Some(t("2026-12-19T22:59:00Z")));
+}
+
+#[test]
+fn one_alert_in_two_voivodeships_is_one_and_an_unread_list_is_left_out() {
+    let mut other = rso("11", "Zagrożenie atakiem z powietrza. Dotyczy: Rzeszów, rzeszowski", "2026-12-19T16:33:00Z");
+    other["voivodeships"] = json!(["18"]);
+    let p = parse_listing(&both(&[], &[threat_in_rso(), other]), t("2026-12-19T16:40:00Z")).unwrap();
+    assert_eq!(p.alerts.iter().map(|a| a.areas.len()).collect::<Vec<_>>(), [5]);
+    for text in [
+        "Zagrożenie atakiem z powietrza. Dotyczy: Chełm, narnijski",
+        "Zagrożenie atakiem z powietrza. Dotyczy: całe województwo",
+        "Zagrożenie atakiem z powietrza.",
+    ] {
+        let p =
+            parse_listing(&both(&[], &[rso("12", text, "2026-12-19T16:33:00Z")]), t("2026-12-19T16:40:00Z")).unwrap();
+        assert_eq!((p.alerts.len(), p.notes.len()), (0, 1), "{text}");
+    }
+    let drill = format!("ĆWICZENIA. Zagrożenie atakiem z powietrza. Dotyczy: {EAST_RSO}");
+    let p = parse_listing(&both(&[], &[rso("13", &drill, "2026-12-19T16:33:00Z")]), t("2026-12-19T16:40:00Z")).unwrap();
+    assert!(p.alerts.is_empty());
+}
+
+#[test]
+fn rso_is_taken_also_when_gov_pl_does_not_answer_and_the_check_still_fails() {
+    let mut state = FeedState::default();
+    rcb::apply(&mut state, t("2026-12-19T16:20:00Z"), Fetch::Body(both(&[air(1)], &[])));
+    let body = json!({ "articles": [air(1)], "rso": [threat_in_rso()], "failed": "http: HTTP 503" }).to_string();
+    let r = rcb::apply(&mut state, t("2026-12-19T16:34:00Z"), Fetch::Body(body));
+    assert_eq!((r.new, r.rejected.as_deref()), (vec!["rso-7/1".to_string()], Some("http: HTTP 503")));
+    let last = state.checks.last().unwrap();
+    assert_eq!((last.ok, last.error.as_deref()), (false, Some("http: HTTP 503")));
+    assert!(shown(&state, "2026-12-19T16:34:00Z").iter().any(|(id, s, _)| id == "rso-7/1" && *s == AlertState::Active));
+}
+
+#[test]
+fn a_letter_of_a_voivode_names_counties_by_voivodeship() {
+    let text = "Szanowni Państwo,\nzgodnie z decyzją dyrektora RCB, do użytkowników sieci telefonii komórkowych w powiatach na terenie województw(a):\nPODKARPACKIEGO: dębicki, Rzeszów, rzeszowski\nwysłano Alert RCB o treści:\nUWAGA! Zagrożenie atakiem z powietrza.\nZnajdź bezpieczne miejsce.\nWiadomość wysłano również w języku angielskim.";
+    let mut m = rso("14", text, "2026-12-19T16:33:00Z");
+    m["voivodeships"] = json!(["18"]);
+    let p = parse_listing(&both(&[], &[m.clone()]), t("2026-12-19T16:40:00Z")).unwrap();
+    assert_eq!(p.alerts.len(), 1, "{:?}", p.notes);
+    assert_eq!(p.alerts[0].text, "UWAGA! Zagrożenie atakiem z powietrza. Znajdź bezpieczne miejsce.");
+    assert_eq!(p.alerts[0].areas, ["1803", "1816", "1863"]);
+    // Counties of another voivodeship than the message is for: not placed.
+    m["voivodeships"] = json!(["06"]);
+    let p = parse_listing(&both(&[], &[m]), t("2026-12-19T16:40:00Z")).unwrap();
+    assert_eq!((p.alerts.len(), p.notes.len()), (0, 1));
+}

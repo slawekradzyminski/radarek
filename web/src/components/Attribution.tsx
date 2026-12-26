@@ -147,8 +147,8 @@ export function Attribution({ sources }: { sources: Source[] }) {
           )}
           {rcb && (
             <li>
-              RCB nie ma API, więc co 10 minut czytamy artykuły z ostatnich trzech dni. Powiaty bierzemy tylko ze zdania „Alert RCB został wysłany do
-              odbiorców na terenie…”, według stałych reguł, bez AI. Gdy czegoś nie rozpoznamy, pokazujemy komunikat bez przypisania do powiatu. Zagrożenie
+              RCB nie ma API, więc co minutę czytamy jego artykuły na gov.pl. Alerty o zagrożeniu z powietrza bierzemy też z komunikatów wojewodów w RSO, gdzie
+              nieraz są wcześniej, i łączymy z artykułem RCB, gdy się pojawi. Powiaty bierzemy tylko z listy podanej w komunikacie, według stałych reguł, bez AI. Gdy czegoś nie rozpoznamy, pokazujemy komunikat bez przypisania do powiatu. Zagrożenie
               z powietrza kończy komunikat RCB o zakończeniu dla danego powiatu, a bez niego nasza zasada: 24 godziny. Pozostałe alerty bez podanej
               godziny końca pokazujemy do końca ostatniego dnia z treści, a jeśli dnia nie ma, do 12:00 następnego dnia. Treningów syren nie liczymy jako
               alertów.

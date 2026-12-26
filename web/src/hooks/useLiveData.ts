@@ -26,7 +26,7 @@ const sameFile = (a: DemoData, b: DemoData) => JSON.stringify(a) === JSON.string
 
 /**
  * The data file and the clock the followed view is aged by. In live mode the
- * clock moves every minute and the file is fetched every 5 minutes and when
+ * clock moves every minute and the file is asked for every minute and when
  * the tab comes back. At most one request runs at a time, so an answer can
  * never arrive after a newer one; a failed request keeps the last data.
  */
@@ -41,7 +41,7 @@ export function useLiveData(initial: DemoData) {
     inFlight.current ??= (async () => {
       lastFetch.current = Date.now();
       try {
-        const next = (await readJson(DATA_URL, { cache: 'no-store', signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })) as DemoData;
+        const next = (await readJson(DATA_URL, { cache: 'no-cache', signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })) as DemoData;
         // Any different file is taken, older ones too: a rollback publishes an earlier check.
         if (!sameFile(next, current.current)) {
           current.current = next;

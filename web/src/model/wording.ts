@@ -128,6 +128,9 @@ export function publishedAt(a: Alert): string {
 }
 
 /** The one rule for a warning dot: no current data, or the newest check failed. */
+/** An alert read from RSO, before RCB has written its article. */
+export const fromRso = (a: Alert) => !!a.url?.startsWith('https://komunikaty.tvp.pl/');
+
 export const hasProblem = (s: SourceStatus) => s.state !== 'current' || !!s.last_error;
 
 export function sourceHealthText(s: SourceStatus, src: Source, now: Date = new Date()): string {

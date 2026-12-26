@@ -102,3 +102,12 @@ it('an exercise announced by RCB and the voivode is one entry, only in its count
   expect(verdict([a], file([m]), '1601')).toBe('none');
   expect(verdict([{ ...a, state: 'expired' }], file([{ ...m, to: '2026-12-22T20:00:00Z' }]), '1610')).toBe('none');
 });
+
+it('an alert read from a message in RSO is not listed twice and is known by county', () => {
+  const a = alert({ key: 'rcb-alert/rso-7/1' });
+  const m = msg('threat', { id: '7' });
+  const events = sirenEvents({ at: fresh, alerts: [a], sources: [] } as unknown as Snapshot, null, file([m]), now);
+  expect(events.map((e) => e.id)).toEqual(['rcb-alert/rso-7/1']);
+  expect(verdict([a], file([m]))).toBe('threat');
+  expect(verdict([a], file([m]), '0601')).toBe('none');
+});

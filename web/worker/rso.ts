@@ -2,7 +2,8 @@
  * Messages of the voivodes about sirens, from the Regional Warning System
  * (RSO, komunikaty.tvp.pl), for the page /syreny. Unlike Alert RCB they name
  * a voivodeship only; the place is in the text. So they are listed with their
- * words and never put on the map or counted as alerts.
+ * words and never put on the map or counted as alerts. The exception are copies
+ * of Alert RCB about air threats, which worker/rcb.ts hands to the adapter.
  */
 import { readFeed, type FetchInput } from './feed.ts';
 
@@ -121,7 +122,13 @@ interface Kv {
   put(key: string, value: string): Promise<void>;
 }
 
-export async function refreshSirens(kv: Kv, at: Date, read: (url: string) => Promise<FetchInput> = (url) => readFeed(url, fetch, 'application/xml')): Promise<void> {
+/** `always`: also when only the time of the check is new. */
+export async function refreshSirens(
+  kv: Kv,
+  at: Date,
+  read: (url: string) => Promise<FetchInput> = (url) => readFeed(url, fetch, 'application/xml'),
+  always = true,
+): Promise<SirenFile> {
   const [all, air, before] = await Promise.all([read(ALL), read(AIR), kv.get(SIRENS_KEY)]);
   let result: { messages: SirenMessage[] } | { failed: string };
   if ('failed' in all) result = all;
@@ -133,7 +140,9 @@ export async function refreshSirens(kv: Kv, at: Date, read: (url: string) => Pro
       result = { failed: `invalid_response: ${(e as Error).message}` };
     }
   }
-  const file = mergeSirens(before ? JSON.parse(before) : null, result, at.toISOString());
-  await kv.put(SIRENS_KEY, JSON.stringify(file));
+  const old: SirenFile | null = before ? JSON.parse(before) : null;
+  const file = mergeSirens(old, result, at.toISOString());
+  if (always || JSON.stringify(old?.messages) !== JSON.stringify(file.messages)) await kv.put(SIRENS_KEY, JSON.stringify(file));
   console.log(JSON.stringify({ rso: file.last_error ?? 'ok', messages: file.messages.length }));
+  return file;
 }

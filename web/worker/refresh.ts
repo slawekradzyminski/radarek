@@ -7,6 +7,7 @@
  *   imgw/archive/<at>     state and view after each successful cycle, kept 48 h
  *   imgw/history          alerts of the last 14 days (worker/history.ts)
  *   imgw/hold             set by a rollback: the cron leaves the data alone
+ *   rcb/read              the alerts as last read (worker/rcb.ts)
  */
 import { FEEDS, type Feed, type FetchInput } from './feed';
 import { HISTORY_KEY, mergeHistory, type HistoryView } from './history';
@@ -71,6 +72,8 @@ export async function refresh(
   deps: Deps,
   at = new Date(),
   clock: () => number = Date.now,
+  /** Out of turn, for a changed alert: without the sources that count our reads. */
+  extra = false,
 ): Promise<Outcome> {
   const started = clock();
   const hold = await kv.get(HOLD_KEY);
@@ -80,7 +83,7 @@ export async function refresh(
   }
   const [rawState, rawView] = await Promise.all([kv.get(STATE_KEY), kv.get(VIEW_KEY)]);
   // All at once; each source keeps its own status, so one failure harms no other.
-  const due = FEEDS.filter((f) => f.due?.(at) ?? true);
+  const due = FEEDS.filter((f) => (f.due ? !extra && f.due(at) : true));
   const reads = Object.fromEntries(await Promise.all(due.map(async (f) => [f.id, await deps.read(f)] as const)));
   const out = await deps.process({
     state: rawState ? JSON.parse(rawState) : null,
@@ -97,7 +100,8 @@ export async function refresh(
     throw new Error(`cycle took over ${MAX_CYCLE_MS / 1000} s; nothing written (a rollback may be under way)`);
   }
   await kv.put(STATE_KEY, JSON.stringify(out.state));
-  await kv.put(VIEW_KEY, JSON.stringify(out.view));
+  // The time names the version, so a page that has it need not take it again.
+  await kv.put(VIEW_KEY, JSON.stringify(out.view), { metadata: { at: at.toISOString() } });
   await keepHistory(kv, out.view as HistoryView, at.toISOString());
   const { applied } = out;
   // A cycle where at least one source was read is a version worth restoring;

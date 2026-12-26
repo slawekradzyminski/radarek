@@ -22,6 +22,11 @@ fn summer_time(t: DateTime<Utc>) -> bool {
     at_one(last_sunday(y, 3)) <= t && t < at_one(last_sunday(y, 10))
 }
 
+/// The clock in Poland.
+pub fn utc_to_warsaw(t: DateTime<Utc>) -> NaiveDateTime {
+    t.naive_utc() + Duration::hours(if summer_time(t) { 2 } else { 1 })
+}
+
 /// Converts a Polish local time to UTC. In the repeated October hour the
 /// earlier (summer time) reading is taken; a time skipped in March is an error.
 pub fn warsaw_to_utc(local: NaiveDateTime) -> Result<DateTime<Utc>, String> {

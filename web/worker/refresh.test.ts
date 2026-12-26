@@ -185,4 +185,14 @@ describe('phase 5: the GIOŚ list, read at most twice an hour', () => {
     const entry = [...kv.data].find(([k]) => k.startsWith(ARCHIVE_PREFIX))![1];
     expect((entry.opts as { metadata: ArchiveMeta }).metadata).toMatchObject({ new: 2, sources: { 'gios-air': 'ok' } });
   });
+
+  it('an extra run for a changed alert does not read GIOŚ out of its turn', async () => {
+    const asked: string[] = [];
+    const d: Deps = { ...deps(ok(4)), read: async (f) => (asked.push(f.id), { body: '[]' }) };
+    const due = new Date('2026-12-21T18:03:00Z');
+    await refresh(memory(), d, due, undefined, true);
+    expect(asked).toEqual(['imgw-meteo', 'imgw-hydro', 'rcb-alert']);
+    await refresh(memory(), d, due);
+    expect(asked.slice(3)).toContain('gios-air');
+  });
 });

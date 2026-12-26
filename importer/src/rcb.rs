@@ -6,13 +6,17 @@
 //! with voivodeships or counties. The Worker reads the list and the recent
 //! articles and hands them over as [`Listing`].
 //!
+//! Voivodes repeat some of these messages in the Regional Warning System (RSO),
+//! often sooner than RCB writes its article. Those about air threats are taken
+//! as further messages, unless an article already has them ([`Rso`]).
+//!
 //! The rules are strict on purpose. An article that is not understood in full
 //! is still shown, with its text, but is not placed in any county.
 
 use crate::areas::VOIVODESHIPS;
 use crate::feed::{Applied, FeedState, Fetch};
 use crate::model::{EventRevision, IssuerStatus, Scope, Source};
-use crate::polish_time::warsaw_to_utc;
+use crate::polish_time::{utc_to_warsaw, warsaw_to_utc};
 use chrono::{DateTime, Datelike, Duration, NaiveDate, NaiveTime, Utc};
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -46,6 +50,28 @@ pub fn source() -> Source {
 #[derive(Debug, Deserialize)]
 pub struct Listing {
     pub articles: Vec<Article>,
+    /// Alert RCB as repeated in RSO, of the last three days.
+    #[serde(default)]
+    pub rso: Vec<Rso>,
+    /// Why gov.pl was not read now: `articles` are then those read before.
+    #[serde(default)]
+    pub failed: Option<String>,
+}
+
+/// A message of a voivode titled "Alert RCB" (web/worker/rso.ts).
+#[derive(Debug, Deserialize)]
+pub struct Rso {
+    pub id: String,
+    pub text: String,
+    /// The hour the voivode typed; near that of the alert.
+    pub from: DateTime<Utc>,
+    pub to: DateTime<Utc>,
+    pub published: DateTime<Utc>,
+    /// Taken off the list before its end.
+    #[serde(default)]
+    pub gone_at: Option<DateTime<Utc>>,
+    /// TERYT codes.
+    pub voivodeships: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -634,7 +660,7 @@ fn revision(article: &Article, id: String, time: DateTime<Utc>, date_only: bool)
         area_notes: BTreeMap::new(),
         area_parts: BTreeMap::new(),
         measurement: None,
-        url: Some(format!("{SITE}{}", article.path)),
+        url: Some(link(article)),
         exercise: false,
         end_assumed: false,
         date_only,
@@ -645,19 +671,189 @@ fn slug(a: &Article) -> &str {
     a.path.rsplit('/').next().unwrap_or(&a.path)
 }
 
+/// Where an article is, or a message in RSO, whose path is already whole.
+fn link(a: &Article) -> String {
+    if a.path.starts_with('/') {
+        format!("{SITE}{}", a.path)
+    } else {
+        a.path.clone()
+    }
+}
+
 /// When a message was sent, whether only its day is known, and what it says.
 type Timed = (DateTime<Utc>, bool, Block);
 
 /// One message about an air threat, with its place among those of all articles.
 struct Message<'a> {
     article: &'a Article,
-    /// Its number in the article, from the oldest; part of the event's id.
-    n: usize,
+    /// The id of the event it may begin.
+    event: String,
+    /// Not shown longer than this.
+    cap: Option<DateTime<Utc>>,
     time: DateTime<Utc>,
     date_only: bool,
     block: Block,
     /// When it is taken into account; differs from `time` if no hour is given.
     order: DateTime<Utc>,
+}
+
+/// The messages of one article, oldest first, or one message from RSO.
+struct Said<'a> {
+    article: &'a Article,
+    messages: Vec<Timed>,
+    /// The id of the event each of them may begin.
+    events: Vec<String>,
+    cap: Option<DateTime<Utc>>,
+}
+
+// ---------- the same alerts in RSO ----------
+
+/// The hours of one message in RSO and in the article differ by minutes.
+const SAME_MESSAGE_MINUTES: i64 = 30;
+
+fn near(a: DateTime<Utc>, b: DateTime<Utc>) -> bool {
+    (a - b).abs() <= Duration::minutes(SAME_MESSAGE_MINUTES)
+}
+
+/// An air threat, or its end, as a voivode repeated it.
+struct Repeated {
+    /// "rso-23640194/1"; the event keeps it when the article comes.
+    event: String,
+    kind: Air,
+    time: DateTime<Utc>,
+    block: Block,
+    voivodeships: Vec<String>,
+    /// Its own end, for one taken down.
+    gone: Option<DateTime<Utc>>,
+}
+
+/// A letter: "…na terenie województw(a):", a line of counties for each
+/// voivodeship ("PODKARPACKIEGO: dębicki, Rzeszów"), "wysłano Alert RCB o
+/// treści:" and the text of the SMS.
+fn letter(whole: &str) -> Result<Option<(String, BTreeSet<String>)>, String> {
+    let lines: Vec<&str> = whole.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    let Some(sent) = lines.iter().position(|l| plain_letters(l).starts_with("wyslano alert rcb o tresci")) else {
+        return Ok(None);
+    };
+    let head = lines[..sent].iter().position(|l| l.ends_with(':')).ok_or("a letter without its counties")?;
+    let mut areas = BTreeSet::new();
+    for line in &lines[head + 1..sent] {
+        let (name, list) = line.split_once(':').ok_or("a line of counties without its voivodeship")?;
+        areas.extend(recipients(&format!("części województwa {} - powiaty: {list}", name.to_lowercase()))?);
+    }
+    if areas.is_empty() {
+        return Err("a letter without its counties".into());
+    }
+    let said = lines[sent + 1..].iter().filter(|l| !plain_letters(l).starts_with("wiadomosc wyslano"));
+    Ok(Some((said.copied().collect::<Vec<_>>().join(" "), areas)))
+}
+
+/// The text of the message and its counties: after "Dotyczy:", on the last
+/// line, or in a letter. Another shape is an error, never a guess.
+fn repeated(r: &Rso) -> Result<Option<Repeated>, String> {
+    if drill(&r.text) {
+        return Ok(None);
+    }
+    let whole = r.text.trim();
+    let (text, areas) = match letter(whole)? {
+        Some(found) => found,
+        None => {
+            // ASCII only, so the places of the letters stay the same.
+            let (text, list) = match whole.to_ascii_lowercase().rfind("dotyczy") {
+                Some(i) => (&whole[..i], &whole[i + "dotyczy".len()..]),
+                None => whole.rsplit_once('\n').ok_or("no list of counties")?,
+            };
+            let list = list.trim_matches([' ', ':', '.', '\n', '\r']);
+            let areas = match r.voivodeships.as_slice() {
+                [v] => {
+                    let (_, name) = VOIVODESHIPS.iter().find(|(code, _)| code == v).ok_or("unknown voivodeship")?;
+                    recipients(&format!("części województwa {name} - powiaty: {list}"))?
+                }
+                _ => recipients(list)?,
+            };
+            (text.to_string(), areas)
+        }
+    };
+    if !r.voivodeships.is_empty() && areas.iter().any(|c| !r.voivodeships.iter().any(|v| c.starts_with(v.as_str()))) {
+        return Err("counties outside the voivodeship of the message".into());
+    }
+    let Some(kind) = air(&text) else { return Ok(None) };
+    // The typed hour, unless it is far from the publication.
+    let time = if r.from <= r.published && r.from > r.published - Duration::hours(1) { r.from } else { r.published };
+    Ok(Some(Repeated {
+        event: format!("rso-{}/1", r.id),
+        kind,
+        time,
+        block: Block { time: None, text: unquote(&text.split_whitespace().collect::<Vec<_>>().join(" ")), areas },
+        voivodeships: r.voivodeships.clone(),
+        gone: r.gone_at.map(|_| r.to),
+    }))
+}
+
+/// Leaves only what the articles do not have yet. An event first known from
+/// RSO keeps its id once its article comes, so it stays one alert.
+fn without_copies(said: &mut [Said], repeated: Vec<Repeated>, known: &BTreeSet<String>) -> Vec<Repeated> {
+    let ends: Vec<(DateTime<Utc>, BTreeSet<String>)> = said
+        .iter()
+        .flat_map(|s| s.messages.iter())
+        .filter(|(_, date_only, b)| !date_only && air(&b.text) == Some(Air::End))
+        .map(|(t, _, b)| (*t, b.areas.clone()))
+        .chain(repeated.iter().filter(|r| r.kind == Air::End).map(|r| (r.time, r.block.areas.clone())))
+        .collect();
+    let mut alone: Vec<Repeated> = Vec::new();
+    for r in repeated {
+        let copied = said
+            .iter_mut()
+            .flat_map(|s| s.messages.iter().zip(s.events.iter_mut()))
+            .filter(|((t, date_only, b), _)| {
+                // A threat after an end is a new one, however soon it comes.
+                let ended = r.kind != Air::End
+                    && ends.iter().any(|(e, areas)| t < e && *e < r.time && !areas.is_disjoint(&r.block.areas));
+                air(&b.text) == Some(r.kind)
+                    && !b.areas.is_disjoint(&r.block.areas)
+                    && (near(*t, r.time) || *date_only && *t <= r.time && r.time < *t + Duration::days(1))
+                    && !ended
+            })
+            .min_by_key(|((t, ..), _)| (*t - r.time).abs());
+        if let Some((_, event)) = copied {
+            if known.contains(&r.event) && !event.starts_with("rso-") {
+                *event = r.event;
+            }
+            continue;
+        }
+        // One alert sent to several voivodeships is there once for each.
+        let other = alone.iter_mut().find(|a| {
+            a.kind == r.kind
+                && (a.time - r.time).abs() <= Duration::minutes(10)
+                && a.block.areas.is_disjoint(&r.block.areas)
+        });
+        match other {
+            Some(a) => {
+                a.block.areas.extend(r.block.areas);
+                a.voivodeships.extend(r.voivodeships);
+                a.gone = a.gone.and_then(|x| r.gone.map(|y| x.max(y)));
+            }
+            None => alone.push(r),
+        }
+    }
+    alone
+}
+
+/// The list of RSO where the message is; it has no page of its own.
+fn rso_article(r: &Repeated) -> Article {
+    let name = match r.voivodeships.as_slice() {
+        [v] => VOIVODESHIPS.iter().find(|(code, _)| code == v).map(|(_, name)| plain_letters(name)),
+        _ => None,
+    };
+    Article {
+        date: utc_to_warsaw(r.time).format("%d.%m.%Y").to_string(),
+        path: format!(
+            "https://komunikaty.tvp.pl/komunikaty/{}/atak-z-powietrza/0",
+            name.unwrap_or_else(|| "wszystkie".into())
+        ),
+        title: "Alert RCB".into(),
+        html: String::new(),
+    }
 }
 
 /// The messages of all the articles in one order of time. An article goes on
@@ -668,23 +864,23 @@ struct Message<'a> {
 /// hour is not earlier than the first one of an older article of that day; a
 /// threat without an hour is taken as late as it can be, so an end from
 /// another article does not close it by a guess.
-fn in_order(articles: Vec<(&Article, Vec<Timed>)>) -> Result<Vec<Message<'_>>, String> {
+fn in_order(articles: Vec<Said<'_>>) -> Result<Vec<Message<'_>>, String> {
     let mut queues: Vec<VecDeque<Message>> = Vec::new();
     let mut begun: BTreeMap<&str, DateTime<Utc>> = BTreeMap::new();
-    for (article, messages) in articles {
+    for Said { article, messages, events, cap } in articles {
         let day_end = local(day(&article.date)? + Duration::days(1), NaiveTime::MIN)?;
         let first_timed = messages.iter().find(|(_, date_only, _)| !date_only).map(|(t, ..)| *t);
         let latest = first_timed.unwrap_or(day_end);
         let earliest = begun.get(article.date.as_str()).copied();
         let mut queue: VecDeque<Message> = VecDeque::new();
-        for (n, (time, date_only, block)) in messages.into_iter().enumerate() {
+        for ((time, date_only, block), event) in messages.into_iter().zip(events) {
             let order = match (date_only, air(&block.text)) {
                 (false, _) => time,
                 (true, Some(Air::Threat)) => latest,
                 (true, _) => earliest.unwrap_or(time).max(time).min(latest),
             };
             let order = queue.back().map_or(order, |m| m.order.max(order));
-            queue.push_back(Message { article, n: n + 1, time, date_only, block, order });
+            queue.push_back(Message { article, event, cap, time, date_only, block, order });
         }
         if let Some(t) = first_timed {
             begun.entry(&article.date).and_modify(|b| *b = t.max(*b)).or_insert(t);
@@ -727,7 +923,8 @@ fn shown_until(m: &Message) -> Result<DateTime<Utc>, String> {
     if m.date_only {
         return local(day(&m.article.date)? + Duration::days(1), NaiveTime::from_hms_opt(12, 0, 0).expect("noon"));
     }
-    Ok(m.time + Duration::hours(AIR_SHOWN_HOURS))
+    let until = m.time + Duration::hours(AIR_SHOWN_HOURS);
+    Ok(m.cap.map_or(until, |c| until.min(c.max(m.time + Duration::minutes(1)))))
 }
 
 /// Takes the next message. In each county the newest one decides: a threat
@@ -769,7 +966,7 @@ fn follow(episodes: &mut Vec<Episode>, m: Message) -> Result<(), String> {
         if e.areas.is_subset(&m.block.areas) {
             // Sent again to all of them: the same alert, for longer.
             e.rev.text = m.block.text.clone();
-            e.rev.url = Some(format!("{SITE}{}", m.article.path));
+            e.rev.url = Some(link(m.article));
             e.rev.valid_until = e.rev.valid_until.max(Some(until));
             renewed = renewed.or(Some(i));
         } else {
@@ -782,7 +979,7 @@ fn follow(episodes: &mut Vec<Episode>, m: Message) -> Result<(), String> {
         episodes[i].areas.extend(fresh);
         return Ok(());
     }
-    let mut rev = revision(m.article, format!("{}/{}", slug(m.article), m.n), m.time, m.date_only);
+    let mut rev = revision(m.article, m.event, m.time, m.date_only);
     rev.title =
         Some(if kind == Air::Threat { "Zagrożenie atakiem z powietrza" } else { "Atak powietrzny na Ukrainę" }.into());
     rev.text = m.block.text;
@@ -897,10 +1094,15 @@ pub struct Parsed {
 
 pub fn parse_listing(body: &str, at: DateTime<Utc>) -> Result<Parsed, String> {
     let listing: Listing = serde_json::from_str(body).map_err(|e| format!("invalid JSON: {e}"))?;
+    parse(&listing, at, &BTreeSet::new())
+}
+
+/// `known`: ids of the events in the state.
+fn parse(listing: &Listing, at: DateTime<Utc>, known: &BTreeSet<String>) -> Result<Parsed, String> {
     let mut out = Parsed::default();
     let mut episodes: Vec<Episode> = Vec::new();
     // Oldest first: an end may come in a later article than its start.
-    let mut air_articles = Vec::new();
+    let mut said: Vec<Said> = Vec::new();
     for article in listing.articles.iter().rev() {
         let published = day(&article.date)?;
         if !article.title.trim().to_lowercase().starts_with("alert rcb") {
@@ -925,7 +1127,12 @@ pub fn parse_listing(body: &str, at: DateTime<Utc>) -> Result<Parsed, String> {
         match read {
             Ok((alerts, timed)) => {
                 out.alerts.extend(alerts);
-                air_articles.extend(timed.map(|t| (article, t)));
+                said.extend(timed.map(|messages| Said {
+                    article,
+                    events: (1..=messages.len()).map(|n| format!("{}/{n}", slug(article))).collect(),
+                    messages,
+                    cap: None,
+                }));
             }
             Err(why) => {
                 out.notes.push(format!("{}: not placed: {why}", slug(article)));
@@ -933,7 +1140,21 @@ pub fn parse_listing(body: &str, at: DateTime<Utc>) -> Result<Parsed, String> {
             }
         }
     }
-    for message in in_order(air_articles)? {
+    let mut in_rso = Vec::new();
+    for r in listing.rso.iter().filter(|r| r.published <= at + Duration::minutes(10)) {
+        match repeated(r) {
+            Ok(found) => in_rso.extend(found),
+            Err(why) => out.notes.push(format!("rso-{}: not placed: {why}", r.id)),
+        }
+    }
+    in_rso.sort_by(|a, b| (a.time, &a.event).cmp(&(b.time, &b.event)));
+    let alone: Vec<(Article, Repeated)> =
+        without_copies(&mut said, in_rso, known).into_iter().map(|r| (rso_article(&r), r)).collect();
+    for (article, r) in &alone {
+        let block = Block { time: None, text: r.block.text.clone(), areas: r.block.areas.clone() };
+        said.push(Said { article, messages: vec![(r.time, false, block)], events: vec![r.event.clone()], cap: r.gone });
+    }
+    for message in in_order(said)? {
         follow(&mut episodes, message)?;
     }
     out.alerts.extend(episodes.into_iter().filter_map(|e| {
@@ -951,28 +1172,62 @@ pub fn parse_listing(body: &str, at: DateTime<Utc>) -> Result<Parsed, String> {
     Ok(out)
 }
 
+/// The hours of RSO and of the article differ a little; that alone is no new
+/// version, and never makes a newer message look like a delayed copy.
+fn settle(rev: &mut EventRevision, prev: &EventRevision) {
+    let cancelled = |r: &EventRevision| r.status == IssuerStatus::Cancelled;
+    if cancelled(rev) != cancelled(prev) || !near(rev.time, prev.time) {
+        return;
+    }
+    let same_end = match (rev.valid_until, prev.valid_until) {
+        (Some(a), Some(b)) => rev.end_assumed && prev.end_assumed && near(a, b),
+        (a, b) => a == b,
+    };
+    if cancelled(rev) || (same_end && rev.areas == prev.areas && rev.text == prev.text) {
+        (rev.time, rev.date_only, rev.valid_until) = (prev.time, prev.date_only, prev.valid_until);
+    } else {
+        rev.time = rev.time.max(prev.time);
+    }
+}
+
 /// Records one check of the RCB articles made at `at`.
 pub fn apply(state: &mut FeedState, at: DateTime<Utc>, fetch: Fetch) -> Applied {
     let mut skipped = Vec::new();
-    let mut known: BTreeMap<String, DateTime<Utc>> = BTreeMap::new();
+    let mut failed = None;
+    // The newest version the issuer published, and the latest time of any.
+    let mut last: BTreeMap<String, (EventRevision, DateTime<Utc>)> = BTreeMap::new();
     for r in state.revisions.iter().filter(|r| r.source == SOURCE_ID && r.status != IssuerStatus::Withdrawn) {
-        let time = known.entry(r.event.clone()).or_insert(r.time);
+        let (newest, time) = last.entry(r.event.clone()).or_insert_with(|| (r.clone(), r.time));
         *time = r.time.max(*time);
+        if r.revision > newest.revision {
+            *newest = r.clone();
+        }
     }
     let applied = state.apply_source(SOURCE_ID, at, fetch, |body| {
-        let mut parsed = parse_listing(body, at)?;
+        let mut listing: Listing = serde_json::from_str(body).map_err(|e| format!("invalid JSON: {e}"))?;
+        failed = listing.failed.take();
+        let mut parsed = parse(&listing, at, &last.keys().cloned().collect())?;
         skipped = parsed.notes;
         for rev in &mut parsed.alerts {
+            let Some((prev, time)) = last.get(&rev.event) else { continue };
             // An article read late may end an alert before its newest version.
             // An end is always taken; an alert back in force with an earlier
             // time is still a delayed copy, which the caller rejects.
             let closed = rev.status == IssuerStatus::Cancelled || rev.valid_until <= Some(rev.time);
-            if let Some(time) = known.get(&rev.event).filter(|t| closed && rev.time < **t) {
+            if closed && rev.time < *time {
                 rev.time = *time;
+            }
+            if !listing.rso.is_empty() {
+                settle(rev, prev);
             }
         }
         Ok(parsed.alerts)
     });
+    if let (Some(error), Some(check), None) = (failed, state.checks.last_mut(), &applied.rejected) {
+        // RSO was taken, but the articles are old: the check of RCB failed.
+        (check.ok, check.error) = (false, Some(error.clone()));
+        return Applied { skipped, rejected: Some(error), ..applied };
+    }
     Applied { skipped, ..applied }
 }
 

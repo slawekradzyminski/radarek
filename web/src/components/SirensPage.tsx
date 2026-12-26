@@ -8,6 +8,7 @@ import { atNow } from '../model/ageing';
 import { placeText } from '../model/brief';
 import { agoText, formatDateTime, formatShortDay, formatTime } from '../model/format';
 import { dayWord, isAbout, marksOf, sirenEvents, sirensModel, type Mark, type SirenEvent, type SirenMessage, type SirensModel, type Verdict, type When } from '../model/sirens';
+import { fromRso } from '../model/wording';
 import { countyPlaces, pageTitle, placePath, VOIVODESHIP_SLUGS, type Place } from '../model/slugs';
 import type { Alert, AreaInfo, DemoData } from '../types';
 import { Search } from './Search';
@@ -102,7 +103,7 @@ function EventRow({ e, now }: { e: SirenEvent; now: Date }) {
             <>
               <p className="siren__text">{alert.text}</p>
               <a href={alert.url ?? 'https://www.gov.pl/web/rcb/komunikaty'} target="_blank" rel="noopener">
-                Oryginał w RCB ↗
+                {fromRso(alert) ? 'Treść w RSO ↗' : 'Oryginał w RCB ↗'}
               </a>
             </>
           )}

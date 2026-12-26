@@ -4,7 +4,7 @@ import { ALARMS_CRON, SOURCES_CRON } from './worker/schedule.ts';
 
 // radarek.pl: the Vite build as static assets plus a Worker that refreshes
 // the IMGW meteo data every 10 minutes and serves it at /data/imgw.json, and
-// the alarms in Ukraine every minute.
+// the alarms in Ukraine, RCB and RSO every minute.
 // The radarek.pl zone lives in Cloudflare; its mail records (OVH MX and SPF)
 // are kept there by hand.
 export default defineConfig({

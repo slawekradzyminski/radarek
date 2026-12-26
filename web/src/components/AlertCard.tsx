@@ -2,6 +2,7 @@ import { isCounty, type AreaCard } from '../model/alerts';
 import { badgeText, basinOf, placeText, timeText, titleText } from '../model/brief';
 import { formatShortDay, formatTime, plural, spansDays } from '../model/format';
 import {
+  fromRso,
   MANY_AREAS,
   describeRevision,
   hasProblem,
@@ -167,7 +168,7 @@ export function AlertCard({ card, ctx, heading, open = false }: Props) {
           {text}
           {urgent && (
             <p className="card__warning">
-              Odczytujemy RCB co 10 minut, więc zmiana lub odwołanie może pojawić się tu z opóźnieniem. Kieruj się SMS-em i poleceniami służb.
+              Odczytujemy RCB i RSO co minutę, ale zmiana lub odwołanie może pojawić się tu z opóźnieniem. Kieruj się SMS-em i poleceniami służb.
             </p>
           )}
           {health && hasProblem(health) && (
@@ -176,7 +177,7 @@ export function AlertCard({ card, ctx, heading, open = false }: Props) {
           <p className="card__links">
             <span className="card__source">{src.name}</span>
             <a href={a.url ?? src.url} target="_blank" rel="noopener">
-              Oryginał u wydawcy ↗
+              {fromRso(a) ? 'Treść w RSO ↗' : 'Oryginał u wydawcy ↗'}
             </a>
           </p>
           <details className="card__more">

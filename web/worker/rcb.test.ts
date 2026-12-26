@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { articleBody, entries, readRcb } from './rcb';
+import { articleBody, copiesIn, entries, readAlerts, readRcb } from './rcb';
+import type { SirenFile, SirenMessage } from './rso';
 
 const URL = 'https://www.gov.pl/web/rcb/komunikaty';
 const entry = (date: string, path: string, title = 'Alert RCB - test') =>
@@ -81,4 +82,47 @@ it('names the page that hung twice, and does not repeat a request that was refus
   const refused = inTurn(429);
   expect(await readRcb(URL, at, refused.fetcher)).toEqual({ failed: 'http: HTTP 429 (/web/rcb/komunikaty)' });
   expect(refused.asked()).toBe(1);
+});
+
+it('an article from before yesterday is not asked for again when we have it', async () => {
+  const { fetcher, asked } = site({ komunikaty: entry('21.12.2026', 'b') + entry('20.12.2026', 'c') + entry('19.12.2026', 'd'), b: article('B') });
+  const kept = { date: '20.12.2026', path: '/web/rcb/c', title: 'Alert RCB - test', html: 'C' };
+  const r = (await readRcb(URL, at, fetcher, undefined, undefined, [kept])) as { body: string };
+  expect(asked).toEqual(['komunikaty', 'b']);
+  expect(JSON.parse(r.body).articles[1]).toEqual(kept);
+});
+
+const message = (id: string, more: Partial<SirenMessage> = {}): SirenMessage => ({
+  id, kind: 'threat', title: 'ALERT RCB - ROZPOCZĘCIE', text: 'x', from: '2026-12-21T20:00:00.000Z', to: '2026-12-21T22:59:00.000Z', published: '2026-12-21T20:02:00.000Z', voivodeships: ['06'], ...more,
+});
+const file = (...messages: SirenMessage[]): SirenFile => ({ since: '', last_check: '', last_success: '', last_error: null, messages });
+
+it('takes from RSO only recent copies of Alert RCB', () => {
+  const list = file(
+    message('1'),
+    message('2', { title: 'Alert RCB', kind: 'end', gone_at: '2026-12-21T21:00:00.000Z' }),
+    message('3', { title: 'Zagrożenie atakiem z powietrza' }),
+    message('4', { kind: 'drill' }),
+    message('5', { published: '2026-12-19T12:00:00.000Z' }),
+  );
+  expect(copiesIn(list, at).map((m) => [m.id, m.gone_at])).toEqual([['1', null], ['2', '2026-12-21T21:00:00.000Z']]);
+});
+
+it('RCB and RSO are one reading, and only a difference counts as a change', async () => {
+  const rcb = async () => ({ body: '{"articles":[]}' });
+  const first = await readAlerts(null, Promise.resolve(file(message('1'))), at, rcb);
+  expect(first.changed).toBe(true);
+  expect((await readAlerts(first.keep, Promise.resolve(file(message('1'))), at, rcb)).changed).toBe(false);
+  expect((await readAlerts(first.keep, Promise.resolve(file(message('1'), message('2'))), at, rcb)).changed).toBe(true);
+});
+
+it('gov.pl down does not hold back RSO; RSO without a file fails the reading', async () => {
+  const kept = { date: '21.12.2026', path: '/web/rcb/a', title: 'Alert RCB', html: 'A' };
+  const before = JSON.stringify({ articles: [kept], rso: [] });
+  const down = async () => ({ failed: 'http: HTTP 503' });
+  const r = await readAlerts(before, Promise.resolve(file(message('1'))), at, down);
+  expect(r.changed).toBe(true);
+  expect(JSON.parse((r.input as { body: string }).body)).toMatchObject({ articles: [kept], rso: [{ id: '1' }], failed: 'http: HTTP 503' });
+  expect(await readAlerts(null, Promise.resolve(file()), at, down)).toMatchObject({ input: { failed: 'http: HTTP 503' }, changed: false });
+  expect(await readAlerts(before, Promise.reject(new Error('KV')), at, down)).toMatchObject({ input: { failed: 'rso: KV' }, changed: false });
 });

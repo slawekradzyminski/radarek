@@ -55,3 +55,15 @@ it('writes one file per cycle, also when the read failed', async () => {
   expect(file.last_error).toMatch(/^invalid_response/);
   expect(file.messages).toHaveLength(1);
 });
+
+it('a run between the regular ones writes only changed messages', async () => {
+  const kv = new Map<string, string>();
+  let writes = 0;
+  const store = { get: async (k: string) => kv.get(k) ?? null, put: async (k: string, v: string) => void (writes++, kv.set(k, v)) };
+  const read = (...items: string[]) => async (url: string) => ({ body: url.includes('atak') ? list() : list(...items) });
+  await refreshSirens(store, new Date('2026-12-22T08:00:00Z'), read(drill));
+  await refreshSirens(store, new Date('2026-12-22T08:01:00Z'), read(drill), false);
+  expect(writes).toBe(1);
+  expect((await refreshSirens(store, new Date('2026-12-22T08:02:00Z'), read(), false)).messages[0].gone_at).toBe('2026-12-22T08:02:00.000Z');
+  expect(writes).toBe(2);
+});

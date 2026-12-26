@@ -14,7 +14,7 @@ Radarek pokazuje ostrzeżenia meteorologiczne IMGW-PIB dla powiatów i miast na 
 
 Worker Cloudflare co 10 minut wysyła po jednym zapytaniu do `https://danepubliczne.imgw.pl/api/data/warningsmeteo` i `https://danepubliczne.imgw.pl/api/data/warningshydro`, wspólne dla wszystkich odwiedzających. Każde źródło ma własny status: błąd jednego nie zmienia danych drugiego. Przeglądarki nie łączą się z IMGW. Odpowiedź, która nie przyjdzie w ciągu 20 sekund, liczy się jako nieudany odczyt. Kod: [`web/worker/feed.ts`](../web/worker/feed.ts) i [`web/worker/index.ts`](../web/worker/index.ts).
 
-Otwarta strona pobiera plik z Workera co 5 minut oraz po powrocie do karty przeglądarki. Naraz trwa najwyżej jedno pobranie, przerywane po 20 sekundach, więc spóźniona odpowiedź nie zastąpi nowszej. Gdy pobranie się nie uda, zostają poprzednie dane.
+Otwarta strona pyta Workera o plik co minutę, a niezmieniony nie jest przesyłany ponownie. Robi to też po powrocie do karty przeglądarki. Naraz trwa najwyżej jedno pobranie, przerywane po 20 sekundach, więc spóźniona odpowiedź nie zastąpi nowszej. Gdy pobranie się nie uda, zostają poprzednie dane.
 
 ## Co pokazujemy bez zmian
 
@@ -64,14 +64,19 @@ Kod: [`importer/src/gios.rs`](../importer/src/gios.rs). Listę `levels/getWarnin
 
 ## Alerty RCB
 
-Kod: [`web/worker/rcb.ts`](../web/worker/rcb.ts) (pobieranie) i [`importer/src/rcb.rs`](../importer/src/rcb.rs) (znaczenie). RCB nie ma API, więc co 10 minut czytamy listę komunikatów na gov.pl i artykuły z ostatnich trzech dni.
+Kod: [`web/worker/rcb.ts`](../web/worker/rcb.ts) (pobieranie) i [`importer/src/rcb.rs`](../importer/src/rcb.rs) (znaczenie). RCB nie ma API, więc co minutę czytamy listę komunikatów na gov.pl i artykuły z dziś i wczoraj, a co 10 minut także te sprzed dwóch dni. Dane zapisujemy, gdy coś się zmieniło, i przy odczycie co 10 minut. Po zmianie czytamy od razu także listy IMGW, żeby zapis był spójny, ale nie GIOŚ, które ogranicza liczbę zapytań.
 
 1. **Całość albo nic.** Gdy nie uda się lista lub choć jeden artykuł, cały odczyt jest nieudany. Pominięty artykuł wyglądałby jak odwołany alert. Lista i artykuły mają razem 20 sekund, żeby wolne gov.pl nie zatrzymało pozostałych źródeł. Na jedną stronę czekamy 6 sekund i po przekroczeniu czasu, błędzie połączenia lub HTTP 5xx pytamy o nią jeszcze raz. Zapisany błąd podaje, która strona zawiodła. Źródła czytamy z serwerów Cloudflare blisko Polski, bo zadanie cykliczne może się uruchomić w dowolnym miejscu sieci.
 2. **Obszar.** Bierzemy go tylko ze zdania „Alert RCB został wysłany do odbiorców na terenie…”. Gdy jakaś nazwa lub układ artykułu są niejasne, pokazujemy treść bez przypisania do powiatu.
 3. **Zagrożenie z powietrza.** W każdym powiecie decyduje najnowsza wiadomość. Wiadomości ze wszystkich artykułów czytamy w kolejności czasu, bo jeden artykuł bywa uzupełniany przez wiele godzin. Zagrożenie zastępuje wcześniejszą informację o ataku na Ukrainę, a komunikat o zakończeniu kończy alert tylko w wymienionych powiatach. Pozostałe zachowują swój tekst, link i termin. Gdy dwa artykuły podają tę samą minutę albo zagrożenie nie ma godziny, nie zgadujemy, że już się skończyło.
 4. **Koniec.** Jeśli RCB go nie podaje, karta mówi to wprost i podaje, do kiedy pokazujemy alert: 24 godziny od ostatniej wiadomości dla danego powiatu przy zagrożeniu z powietrza (gdy nie ma godziny, do 12:00 następnego dnia), koniec ostatniego dnia z treści dla pogody, a bez dnia w treści 12:00 następnego dnia.
 5. **Treningi syren** pokazujemy osobno. Na mapie mają własny kolor, a do liczby alertów ich nie wliczamy. Trening rozpoznajemy po słowach „ćwiczenia” lub „trening” w dowolnym miejscu treści, zanim ocenimy, czy to zagrożenie. Gdy tytuł i treść sobie przeczą, pokazujemy komunikat bez przypisania do powiatu.
-6. **Opóźnienie.** Wiadomość może pojawić się u nas około 20 minut po publikacji na gov.pl. Radarek nie zastępuje SMS-a od RCB.
+6. **Kopie w RSO.** Wojewodowie powtarzają alerty RCB w Regionalnym Systemie Ostrzegania, nieraz wcześniej, niż RCB dopisze je do artykułu. Bierzemy stamtąd tylko komunikaty o tytule zaczynającym się od „Alert RCB”, które mówią o zagrożeniu z powietrza, ataku na Ukrainę albo ich zakończeniu.
+   - Powiaty czytamy z listy po słowie „Dotyczy”, z ostatniego wiersza albo z wierszy pisma w rodzaju „PODKARPACKIEGO: dębicki, Rzeszów”, w granicach podanego województwa. Gdy choć jednej nazwy nie rozpoznamy, komunikat zostaje tylko na stronie `/syreny`.
+   - Komunikat z RSO i wiadomość z artykułu uznajemy za ten sam alert, gdy są tego samego rodzaju, mają wspólny powiat i dzieli je najwyżej 30 minut, a między nimi nie było zakończenia. Zostaje jeden alert, z treścią, powiatami i linkiem z artykułu.
+   - Komunikat, który zniknął z RSO, a nie ma go w artykule, pokazujemy najdłużej do jego terminu z RSO.
+   - Gdy gov.pl nie odpowiada, nowe komunikaty z RSO i tak pokazujemy, a odczyt RCB jest oznaczony jako nieudany.
+7. **Opóźnienie.** Alert pojawia się u nas zwykle w ciągu kilku minut od publikacji na gov.pl lub w RSO. Radarek nie zastępuje SMS-a od RCB.
 
 Przykłady testowe są fikcyjne: [`examples/rcb/`](../examples/rcb/), [`importer/tests/rcb.rs`](../importer/tests/rcb.rs).
 
@@ -88,15 +93,15 @@ Kolejność na stronie wynika ze stałych reguł, bez oceny treści:
 
 Strona [`/syreny`](https://radarek.pl/syreny) łączy dwa źródła: treningi i zagrożenia z powietrza z Alertów RCB (opis wyżej) oraz komunikaty wojewodów z Regionalnego Systemu Ostrzegania (RSO). Nie wiemy, czy syrena w danym miejscu wyje. Żadne z tych źródeł tego nie podaje, a zgłoszeń mieszkańców nie zbieramy.
 
-- **Odczyt RSO.** Co 10 minut pobieramy publiczny eksport XML z [komunikaty.tvp.pl](https://komunikaty.tvp.pl/) ([`web/worker/rso.ts`](../web/worker/rso.ts)): całą listę i listę kategorii „atak z powietrza”. Gdy liczba komunikatów nie zgadza się z podaną w pliku albo nazwa województwa jest nieznana, odrzucamy cały odczyt i zostaje poprzedni.
+- **Odczyt RSO.** Co minutę pobieramy publiczny eksport XML z [komunikaty.tvp.pl](https://komunikaty.tvp.pl/) ([`web/worker/rso.ts`](../web/worker/rso.ts)): całą listę i listę kategorii „atak z powietrza”. Gdy liczba komunikatów nie zgadza się z podaną w pliku albo nazwa województwa jest nieznana, odrzucamy cały odczyt i zostaje poprzedni.
 - **Wybór.** Zostawiamy komunikaty, w których jest mowa o syrenach, treningu alarmowania lub zagrożeniu z powietrza. Pozostałe (drogi, woda, smog) pomijamy.
 - **Rodzaj.** Stałe reguły rozpoznają po słowach trening, zagrożenie i odwołanie. Reguła treningu jest wspólna z adapterem RCB, a obie wersje sprawdza ten sam plik [`examples/zasady/cwiczenia.json`](../examples/zasady/cwiczenia.json). Komunikat, który mówi jednocześnie o treningu i zagrożeniu, ma etykietę „Przeczytaj treść”.
-- **Obszar.** RSO podaje tylko województwo, a miejsce jest w treści. Dlatego komunikatów wojewodów nie przypisujemy do powiatów i nie liczymy jako alertów. Termin komunikatu to czas jego ważności, a nie godziny syren.
+- **Obszar.** RSO podaje tylko województwo, a miejsce jest w treści. Dlatego komunikatów wojewodów nie przypisujemy do powiatów i nie liczymy jako alertów. Wyjątkiem są kopie alertów RCB o zagrożeniu z powietrza, opisane wyżej. Termin komunikatu to czas jego ważności, a nie godziny syren.
 - **Mapa.** Powiaty z alertu RCB są wypełnione kolorem. Przy komunikacie wojewody zaznaczamy całe województwo obrysem, bo powiatu nie znamy. Komunikat wojewody bez podanego województwa traktujemy jako dotyczący całego kraju.
 - **Kolejność odpowiedzi.** Zagrożenie jest zawsze przed treningiem. „Nie znaleźliśmy” piszemy tylko wtedy, gdy oba źródła są aktualne (RSO: odczyt z ostatniej godziny). W przeciwnym razie strona mówi, że nie wie.
 - **Widoki.** „Aktualne” to alerty i treningi, które trwają, oraz ważne komunikaty wojewodów. „Nadchodzące” jeszcze się nie zaczęły. „Minione” obejmują ostatnie 14 dni z Alertów RCB i RSO. Zagrożenie odwołane przez wojewodę przechodzi do minionych.
 - **Dźwięki.** Przykłady to [nagrania MSWiA](https://www.gov.pl/web/mswia/alarmowanie-i-ostrzeganie) na licencji CC BY-NC-ND 4.0. Pliki są niezmienione, strona tylko odtwarza je ciszej. Wczytują się dopiero po kliknięciu.
-- **Te same ćwiczenia w obu źródłach.** Gdy zapowiedź wojewody ma ten sam dzień, godziny i powiaty co trening z RCB, pokazujemy jeden wpis z obiema treściami, a na mapie tylko powiaty z RCB. Porównujemy je stałą regułą, bez AI. Jeśli coś się nie zgadza albo nie umiemy tego odczytać, zostają dwa wpisy. Alarmów i odwołań nie łączymy.
+- **Te same ćwiczenia w obu źródłach.** Gdy zapowiedź wojewody ma ten sam dzień, godziny i powiaty co trening z RCB, pokazujemy jeden wpis z obiema treściami, a na mapie tylko powiaty z RCB. Porównujemy je stałą regułą, bez AI. Jeśli coś się nie zgadza albo nie umiemy tego odczytać, zostają dwa wpisy. Alarmów i odwołań nie łączymy. Wyjątkiem jest alert RCB odczytany najpierw z RSO: wtedy pokazujemy sam alert.
 - **Historia.** Zakończone komunikaty wojewodów trzymamy 14 dni w `/data/syreny.json`. Komunikat, który zniknął z listy przed terminem, ma godzinę naszego odczytu.
 - **Czego nie obejmuje.** Syren uruchomionych przez gminę, straż pożarną lub zakład bez komunikatu w RCB albo RSO.
 - **Warunki.** RSO to [usługa MSWiA](https://www.gov.pl/web/mswia/regionalny-system-ostrzegania) prowadzona we współpracy z TVP. Przy samym eksporcie nie ma warunków, więc stosujemy [ogólne warunki MSWiA](https://www.gov.pl/web/mswia/ponowne-wykorzystywanie-informacji-sektora-publicznego): podajemy źródło, czas publikacji i naszego odczytu oraz informujemy o przetworzeniu. Treść cytujemy bez zmian.

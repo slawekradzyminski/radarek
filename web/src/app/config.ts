@@ -22,8 +22,11 @@ export const PROCESSING_DOC = 'https://github.com/slawekradzyminski/radarek/blob
 
 export const CONTACT = 'kontakt@radarek.pl';
 
-/** The Worker checks IMGW every 10 minutes; the page asks for its file every 5. */
-export const REFETCH_MS = 5 * 60_000;
+/**
+ * The Worker checks RCB every minute, and so does the page; an unchanged file is
+ * not sent again. A little less than AGE_MS, whose ticks drift.
+ */
+export const REFETCH_MS = 50_000;
 /**
  * Alarms in Ukraine: the Worker checks every minute and they are out of date
  * after three, so the page asks twice a minute while the layer is on, and once
