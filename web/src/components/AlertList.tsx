@@ -6,7 +6,9 @@ import type { PanelModel } from '../model/panel';
 import { hasProblem, sourceHealthText } from '../model/wording';
 import type { AreaInfo, DemoData, Snapshot } from '../types';
 import type { Gauge } from '../model/gauges';
+import { cancelledTogether } from '../model/answer';
 import { AlertCard, type CardContext } from './AlertCard';
+import { CancelledCard } from './CancelledCard';
 import { GaugeSection } from './GaugeSection';
 import { RegionalSection } from './RegionalSection';
 import { StationSection } from './StationSection';
@@ -127,11 +129,9 @@ export function AlertList({ data, snap, model, shown, area, ctx, open, onOpen, o
   return (
     <>
       <div id="cards" className="cards">
-        {model.own
-          .filter((c) => !shown.includes(c))
-          .map((c) => (
-            <AlertCard key={c.alert.key} card={c} ctx={ctx} />
-          ))}
+        {cancelledTogether(model.own.filter((c) => !shown.includes(c)), (c) => !area && ctx.sourceOf(c.alert.source).category === 'rcb').map((of) =>
+          of.length > 1 ? <CancelledCard key={of[0].alert.key} cards={of} ctx={ctx} /> : <AlertCard key={of[0].alert.key} card={of[0]} ctx={ctx} />,
+        )}
         {model.exercises.length > 0 && (
           <section id="exercises" aria-label="Treningi syren">
             {model.exercises.map((c) => (

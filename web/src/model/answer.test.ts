@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import type { Alert, Snapshot, Source } from '../types';
 import { coverage, isSevere, plannedCoverage, regionalCoverage } from './alerts';
-import { answerFor, sameMessage } from './answer';
+import { answerFor, cancelledTogether, sameMessage } from './answer';
 import { panelModel } from './panel';
 
 const src = (id: string, category: string): Source => ({ id, name: id, publisher: 'P', category, url: '', stale_after_minutes: 90 });
@@ -78,4 +78,12 @@ it('only alerts of the very same title and words read as one', () => {
     null,
   ).own;
   expect(sameMessage(cards).map((g) => g.map((c) => c.alert.key).sort().join()).sort()).toEqual(['a,b', 'c', 'd', 'e']);
+});
+
+it('cancelled RCB alerts of one title are one row, those in force are not touched', () => {
+  const over = { state: 'cancelled', title: THREAT } as const;
+  const cards = [alert('a', 'r', ['0662'], over), alert('b', 'r', ['1863'], { ...over, text: 'inny' }), alert('c', 'r', ['1861'], { title: THREAT }), alert('d', 'r', ['0201'], { ...over, title: 'Wichura' }), alert('e', 'm', ['0201'], over)].map(
+    (a) => ({ alert: a, coversNow: a.state === 'active', history: [] }),
+  );
+  expect(cancelledTogether(cards, (c) => c.alert.source === 'r').map((g) => g.map((c) => c.alert.key).join())).toEqual(['a,b', 'c', 'd', 'e']);
 });

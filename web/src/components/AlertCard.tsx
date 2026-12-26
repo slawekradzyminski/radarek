@@ -121,6 +121,8 @@ interface Props {
   open?: boolean;
   /** In a SharedCard, which already gives the text and the notes. */
   part?: boolean;
+  /** A part with words of its own. */
+  ownText?: boolean;
 }
 
 /**
@@ -128,7 +130,7 @@ interface Props {
  * text, and that to every field and change. In a selected county the alerts in
  * force are open from the start.
  */
-export function AlertCard({ card, ctx, heading, open = false, part = false }: Props) {
+export function AlertCard({ card, ctx, heading, open = false, part = false, ownText = !part }: Props) {
   const a = card.alert;
   const src = ctx.sourceOf(a.source);
   const health = ctx.snap.sources.find((x) => x.id === a.source);
@@ -171,7 +173,7 @@ export function AlertCard({ card, ctx, heading, open = false, part = false }: Pr
           </span>
         </summary>
         <div className="card__body">
-          {!part && text}
+          {ownText && text}
           {urgent && <DelayNote />}
           {!part && health && hasProblem(health) && (
             <p className="card__health card__health--warn">{sourceHealthText(health, src, ctx.healthNow)}. To ostatni poprawny stan.</p>

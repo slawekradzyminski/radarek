@@ -385,6 +385,7 @@ details[open] > .card__head::after { transform: rotate(-135deg); margin-top: 10p
 .card__source { color: var(--ink-3); }
 .card__body { padding: 0 0 16px 28px; display: flex; flex-direction: column; gap: 10px; }
 .card__group { padding: 0 0 8px 24px; }
+.card__group--flat { padding: 0; }
 .card__group .card { border-top: 1px solid var(--line-2); }
 .card__group .card__head { grid-template-columns: minmax(0, 1fr) 18px; padding: 9px 0; }
 .card__group .card__swatch, .card__group .card__done { display: none; }

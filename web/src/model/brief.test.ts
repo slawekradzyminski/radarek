@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { badgeText, basinOf, placeText, relativeTime, timeText, titleText } from './brief';
+import { badgeText, basinOf, lastCancelledText, placeText, relativeTime, timeText, titleText } from './brief';
 import type { Alert, Source } from '../types';
 
 const now = new Date('2026-12-21T20:30:00Z');
@@ -68,4 +68,10 @@ it('names two voivodeships when asked', () => {
   const a = alert({ areas: ['2201', '2202', '1401', '1402'] });
   expect(placeText(a, nameOf, true)).toBe('4 powiaty w województwach mazowieckim i pomorskim');
   expect(placeText(a, nameOf)).toBe('4 powiaty w 2 województwach');
+});
+
+it('several cancelled alerts: the common hours or the last end', () => {
+  const over = (from: string, to: string) => alert({ state: 'cancelled', valid_from: `2026-12-21T${from}:00Z`, history: [{ time: `2026-12-21T${from}:00Z`, status: 'active' }, { time: `2026-12-21T${to}:00Z`, status: 'cancelled' }] as never });
+  expect(lastCancelledText([over('18:00', '19:04'), over('18:00', '19:04')], now)).toBe('Trwało dziś od 19:00 do 20:04');
+  expect(lastCancelledText([over('18:30', '19:04'), over('18:00', '19:02')], now)).toBe('Ostatnie odwołanie dziś o 20:04');
 });

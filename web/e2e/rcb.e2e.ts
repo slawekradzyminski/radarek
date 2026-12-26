@@ -103,6 +103,19 @@ test.describe('phase 7: Alert RCB', () => {
     await expect(page.locator('#answer .card', { hasText: 'Atak powietrzny na Ukrainę' })).toHaveCount(1);
     await expect(shared).toHaveCount(0);
     await expect(page.locator('#cards .card', { hasText: 'Odwołano: atak powietrzny na Ukrainę' })).toHaveCount(1);
+
+    // Both over: one row, with the hours of each inside.
+    east.state = 'cancelled';
+    east.history = [east.history[0], { ...south.history[1], time: '2026-12-21T15:25:00Z' }];
+    for (const code of east.areas) for (const x of snap.by_area[code]) if (x.key === east.key) x.covers_now = false;
+    await serve();
+    await page.goto('/');
+    const row = page.locator('#cards > .card', { hasText: 'Odwołano: atak powietrzny na Ukrainę' });
+    await expect(row).toHaveCount(1);
+    await expect(row).toContainText('Ostatnie odwołanie dziś o 16:25');
+    await row.locator('summary').first().click();
+    await expect(row.locator('.card__group .card')).toHaveCount(2);
+    await expect(row.locator('.card__group .card').nth(1)).toContainText('do 16:20');
   });
 
   test('a siren exercise is not an alert', async ({ page }) => {

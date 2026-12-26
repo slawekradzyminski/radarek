@@ -73,6 +73,15 @@ function cancelledText(a: Alert, now: Date): string | null {
   return start === day ? `Trwało ${day} od ${formatTime(from)} do ${formatTime(end.at)}` : `Trwało od ${start}, ${formatTime(from)} do ${day}, ${formatTime(end.at)}`;
 }
 
+/** Of several cancelled alerts: their common hours, or when the last of them ended. */
+export function lastCancelledText(alerts: Alert[], now: Date): string {
+  const texts = new Set(alerts.map((a) => cancelledText(a, now)));
+  const [only] = texts;
+  if (texts.size === 1 && only) return only;
+  const last = alerts.flatMap((a) => cancelledAt(a) ?? []).sort((x, y) => x.at.localeCompare(y.at)).at(-1);
+  return last ? `Ostatnie odwołanie${last.seen ? ' zauważyliśmy' : ''} ${dayWord(last.at, now)} o ${formatTime(last.at)}` : 'Różne godziny';
+}
+
 /** "Odwołano: zagrożenie atakiem z powietrza": that it is over comes before what it was. */
 export function titleText(a: Alert): string {
   const title = a.title ?? `Komunikat ${a.event}`;

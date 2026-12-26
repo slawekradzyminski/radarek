@@ -33,6 +33,20 @@ export function sameMessage(cards: AreaCard[]): AreaCard[][] {
   return [...out.values()];
 }
 
+/**
+ * Cancelled RCB alerts of one title as one row; the words of an end tell nobody
+ * what to do, so they may differ. Everything else stays alone, in its order.
+ */
+export function cancelledTogether(cards: AreaCard[], isRcb: (c: AreaCard) => boolean): AreaCard[][] {
+  const out = new Map<string, AreaCard[]>();
+  for (const c of cards) {
+    const { state, title, key, areas } = c.alert;
+    const id = state === 'cancelled' && title && areas.length && isRcb(c) ? `title/${title}` : key;
+    out.set(id, [...(out.get(id) ?? []), c]);
+  }
+  return [...out.values()];
+}
+
 /** More names than this end with "i inne". */
 const NAMED = 3;
 
