@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { data, at, all, name } from './demoData';
 import { cardsFor, coverage, filterGap, regionalCoverage, scopeOf } from './alerts';
 import { filterName } from './categories';
-import { describeRevision, hiddenText, validityText } from './wording';
+import { cancelledAt, describeRevision, hiddenText, validityText } from './wording';
 import type { Alert, Snapshot, Source } from '../types';
 
 describe('cards for a county', () => {
@@ -18,6 +18,14 @@ describe('cards for a county', () => {
     expect(cards[0].coversNow).toBe(true);
     expect(cards[1].alert.state).toBe('cancelled');
     expect(cards[1].coversNow).toBe(false);
+  });
+
+  it('leaves a cancelled alert to the history after six hours', () => {
+    const snap = at('11:00');
+    const end = Date.parse(cancelledAt(snap.alerts.find((a) => a.state === 'cancelled')!)!.at);
+    const states = (ms: number) => cardsFor({ ...snap, at: new Date(end + ms).toISOString() }, data.sources, '1216', all).map((c) => c.alert.state);
+    expect(states(6 * 3_600_000 - 1)).toContain('cancelled');
+    expect(states(6 * 3_600_000)).toEqual(['active']);
   });
 
   it('shows area B only the update and the cancellation', () => {

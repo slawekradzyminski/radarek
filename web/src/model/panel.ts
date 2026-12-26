@@ -30,8 +30,8 @@ export function panelModel(snap: Snapshot, sources: Source[], code: string | nul
   const cards = cardsFor(snap, sources, code, categories);
   const own = cards
     .filter((c) => !c.regional && !c.station && !c.exercise)
-    // Among those in force the higher level first; the rest keeps its order.
-    .sort((x, y) => Number(y.coversNow) - Number(x.coversNow) || (Number(y.alert.level) || 0) - (Number(x.alert.level) || 0));
+    // Among those in force the higher level first, the cancelled last; the rest keeps its order.
+    .sort((x, y) => Number(y.coversNow) - Number(x.coversNow) || Number(x.alert.state === 'cancelled') - Number(y.alert.state === 'cancelled') || (Number(y.alert.level) || 0) - (Number(x.alert.level) || 0));
   const exercises = cards.filter((c) => c.exercise);
   const planned = exercises.filter((c) => c.alert.state === 'active' || c.alert.state === 'upcoming').length;
   const exerciseText = planned ? `${planned} ${plural(planned, 'trening syren', 'treningi syren', 'treningów syren')}` : '';

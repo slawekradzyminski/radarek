@@ -27,7 +27,7 @@ export function groups(cards: AreaCard[]): Group[] {
 function GroupCard({ group, ctx, open }: { group: Group; ctx: CardContext; open: boolean }) {
   const { cards, title } = group;
   const first = cards[0].alert;
-  const voivodeships = new Set(cards.flatMap((c) => c.alert.areas)).size;
+  const voivodeships = cards.flatMap((c) => c.alert.areas);
   const times = new Set(cards.map((c) => timeText(c.alert, ctx.sourceOf(c.alert.source), ctx.healthNow)));
   const name = (c: AreaCard) => basinOf(c.alert, ctx.nameOf) ?? c.alert.event;
   const sorted = [...cards].sort((x, y) => name(x).localeCompare(name(y), 'pl'));
@@ -41,7 +41,7 @@ function GroupCard({ group, ctx, open }: { group: Group; ctx: CardContext; open:
             <strong className="card__title">{title}</strong>
             {meaningOf(first) && <span className="card__line card__meaning">{meaningOf(first)}</span>}
             <span className="card__line">
-              {cards.length} {plural(cards.length, 'ostrzeżenie', 'ostrzeżenia', 'ostrzeżeń')} {inVoivodeships(voivodeships)}
+              {cards.length} {plural(cards.length, 'ostrzeżenie', 'ostrzeżenia', 'ostrzeżeń')} {inVoivodeships(voivodeships, ctx.nameOf)}
             </span>
             <span className="card__line">{times.size === 1 ? [...times][0] : 'Różne terminy'}</span>
           </span>

@@ -373,6 +373,7 @@ a { color: var(--focus); }
 }
 details[open] > .card__head::after { transform: rotate(-135deg); margin-top: 10px; }
 .card__swatch { width: 14px; height: 14px; margin-top: 5px; border-radius: 4px; background: var(--cat); }
+.card__done { width: 18px; height: 18px; margin: 3px -2px 0; fill: none; stroke: var(--ink-3); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .card__lines { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
 .card__title { font-size: 18px; font-weight: 600; line-height: 1.35; }
 .card__line { font-size: 16px; line-height: 1.4; color: var(--ink-2); }
@@ -386,7 +387,7 @@ details[open] > .card__head::after { transform: rotate(-135deg); margin-top: 10p
 .card__group { padding: 0 0 8px 24px; }
 .card__group .card { border-top: 1px solid var(--line-2); }
 .card__group .card__head { grid-template-columns: minmax(0, 1fr) 18px; padding: 9px 0; }
-.card__group .card__swatch { display: none; }
+.card__group .card__swatch, .card__group .card__done { display: none; }
 .card__group .card__title { font-size: 15px; }
 .card__group .card__line { font-size: 14px; }
 .card__group .card__body { padding-left: 0; }

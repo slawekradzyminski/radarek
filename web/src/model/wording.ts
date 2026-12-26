@@ -71,6 +71,22 @@ export function revisionMoment(h: HistoryEntry, previous: HistoryEntry | undefin
   return { at: seen ? h.observed_at! : h.time, seen };
 }
 
+/**
+ * When the issuer cancelled it: the first cancelled version after the last one
+ * in force. `seen`: the hour is our check's, as the issuer gave none.
+ */
+export function cancelledAt(a: Alert): { at: string; seen: boolean } | null {
+  if (a.state !== 'cancelled') return null;
+  const i = a.history.findLastIndex((h) => h.status !== 'cancelled') + 1;
+  const h = a.history[i];
+  if (!h) return null;
+  if (h.date_only && h.observed_at) return { at: h.observed_at, seen: true };
+  return revisionMoment(h, a.history[i - 1]);
+}
+
+/** What the alert said before it was cancelled. */
+export const textBefore = (a: Alert) => (a.state === 'cancelled' ? a.history.findLast((h) => h.status !== 'cancelled' && h.status !== 'withdrawn')?.text : undefined);
+
 /** One line per revision, in words. `names` turns TERYT codes into names. */
 export function describeRevision(h: HistoryEntry, names: (code: string) => string, first: boolean, openEnded = false): string {
   if (first || !h.change) return `Wydano dla: ${h.areas.length > MANY_AREAS && h.areas.every(isCounty) ? `${h.areas.length} ${plural(h.areas.length, 'powiatu', 'powiatów', 'powiatów')}` : h.areas.map(names).join(', ')}`;
@@ -94,6 +110,8 @@ export const isOpenEnded = (src: Source) => scopeOf(src) === 'voivodeship';
 export function validityText(a: Alert, src: Source): { from: string; until: string; missingEnd: boolean } {
   const first = a.history[0];
   const from = a.valid_from ? formatDateTime(a.valid_from) : publishedText(first?.time ?? a.issued_at, first?.date_only ?? a.date_only);
+  const end = cancelledAt(a);
+  if (end) return { from, until: `${formatDateTime(end.at)}, ${end.seen ? 'wtedy zauważyliśmy odwołanie' : 'odwołano'}`, missingEnd: false };
   if (a.end_assumed && a.valid_until) return { from, until: `Wydawca nie podał końca. Pokazujemy do ${formatDateTime(a.valid_until)}`, missingEnd: true };
   if (!a.valid_until && isOpenEnded(src)) return { from, until: 'Do odwołania', missingEnd: false };
   if (!a.valid_until) return { from, until: 'Wydawca nie podał terminu końca', missingEnd: true };

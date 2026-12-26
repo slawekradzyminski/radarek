@@ -35,6 +35,42 @@ test.describe('phase 7: Alert RCB', () => {
     await expect(page.locator('#legend')).toContainText('Trening syren');
   });
 
+  test('a cancelled threat reads as over, and leaves after six hours', async ({ page }) => {
+    const file = JSON.parse(view);
+    for (const snap of file.snapshots) {
+      const a = snap.alerts.find((x: { title: string }) => x.title === 'Zagrożenie atakiem z powietrza');
+      if (!a) continue;
+      const [first] = a.history;
+      a.state = 'cancelled';
+      a.text = 'UWAGA! Brak zagrożenia na terenie Polski.';
+      a.history = [first, { ...first, revision: 2, status: 'cancelled', time: '2026-12-21T15:04:00Z', observed_at: '2026-12-21T15:20:00Z', date_only: false, text: a.text, change: { added: [], removed: [], status_from: 'active', text_changed: true } }];
+      for (const list of Object.values<{ key: string; covers_now: boolean; revisions: number[] }[]>(snap.by_area)) {
+        for (const x of list) if (x.key === a.key) Object.assign(x, { covers_now: false, revisions: [1, 2] });
+      }
+    }
+    await page.route('**/data/imgw.json', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(file) }));
+    await page.goto('/');
+    const card = page.locator('#cards .card', { hasText: 'Odwołano: zagrożenie atakiem z powietrza' });
+    await expect(card).toContainText('Trwało dziś od 15:20 do 16:04');
+    await expect(card).not.toContainText('Od dziś');
+    await expect(page.locator('#answer')).not.toContainText('Zagrożenie atakiem z powietrza');
+    await card.locator('summary').first().click();
+    await expect(card).toContainText('Brak zagrożenia na terenie Polski');
+    await card.getByText('Pierwotna treść i zmiany').click();
+    await expect(card).toContainText('Znajdź bezpieczne miejsce');
+
+    for (const snap of file.snapshots) {
+      const a = snap.alerts.find((x: { state: string }) => x.state === 'cancelled');
+      if (!a) continue;
+      a.valid_from = a.history[0].time = '2026-12-21T08:00:00Z';
+      a.history[1].time = '2026-12-21T09:00:00Z';
+    }
+    await page.goto('/');
+    await expect(page.locator('#answer')).toBeVisible();
+    await expect(page.locator('#cards .card').first()).toBeVisible();
+    await expect(card).toHaveCount(0);
+  });
+
   test('a siren exercise is not an alert', async ({ page }) => {
     await page.goto('/?powiat=1261');
     await expect(page.locator('.panel__summary')).toContainText('1 trening syren');

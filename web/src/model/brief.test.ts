@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { badgeText, basinOf, placeText, relativeTime, timeText } from './brief';
+import { badgeText, basinOf, placeText, relativeTime, timeText, titleText } from './brief';
 import type { Alert, Source } from '../types';
 
 const now = new Date('2026-12-21T20:30:00Z');
@@ -7,7 +7,7 @@ const src = (id: string, category: string, scope: string) => ({ id, category, sc
 const meteo = src('m', 'meteo', 'county');
 const hydro = src('h', 'hydro', 'voivodeship');
 const alert = (x: Partial<Alert>) => ({ state: 'active', areas: [], unassigned: [], history: [], level: null, valid_from: null, valid_until: null, ...x }) as unknown as Alert;
-const nameOf = (c: string) => ({ '22': 'województwo pomorskie', '14': 'województwo mazowieckie', '0662': 'Chełm' })[c] ?? `powiat ${c}`;
+const nameOf = (c: string) => ({ '22': 'województwo pomorskie', '14': 'województwo mazowieckie', '0662': 'Chełm', '06': 'województwo lubelskie' })[c] ?? `powiat ${c}`;
 
 describe('short lines of an alert', () => {
   it('names the day in words, by the Polish calendar', () => {
@@ -24,9 +24,25 @@ describe('short lines of an alert', () => {
     expect(timeText(alert({ valid_from: '2026-12-21T16:28:00Z', valid_until: '2026-12-22T16:28:00Z', end_assumed: true }), meteo, now)).toBe('Od dziś, 17:28, wydawca nie podał końca');
   });
 
+  it('tells a cancelled alert as over', () => {
+    const rev = (time: string, status = 'active', x = {}) => ({ time, status, text: status, ...x });
+    const over = (start: string, end: string, x = {}) =>
+      alert({ state: 'cancelled', title: 'Zagrożenie atakiem z powietrza', valid_from: start, valid_until: '2026-12-22T18:23:00Z', end_assumed: true, history: [rev(start), rev(end, 'cancelled', x)] as never });
+    expect(titleText(over('2026-12-21T18:23:00Z', '2026-12-21T19:04:00Z'))).toBe('Odwołano: zagrożenie atakiem z powietrza');
+    expect(titleText(alert({ state: 'cancelled', title: 'RCB: test' }))).toBe('Odwołano: RCB: test');
+    expect(titleText(alert({ title: 'Mróz' }))).toBe('Mróz');
+    expect(timeText(over('2026-12-21T18:23:00Z', '2026-12-21T19:04:00Z'), meteo, now)).toBe('Trwało dziś od 19:23 do 20:04');
+    expect(timeText(over('2026-12-20T18:23:00Z', '2026-12-20T19:04:00Z'), meteo, now)).toBe('Trwało 20 grudnia od 19:23 do 20:04');
+    expect(timeText(over('2026-12-20T22:23:00Z', '2026-12-21T00:04:00Z'), meteo, now)).toBe('Trwało od 20 grudnia, 23:23 do dziś, 01:04');
+    expect(timeText({ ...over('2026-12-21T18:00:00Z', '2026-12-21T19:04:00Z'), valid_from: '2026-12-22T05:00:00Z' }, meteo, now)).toBe('Odwołano dziś o 20:04');
+    // No hour of the issuer: ours, and said so.
+    expect(timeText(over('2026-12-21T18:23:00Z', '2026-12-21T18:23:00Z', { observed_at: '2026-12-21T19:20:00Z' }), meteo, now)).toBe('Odwołanie zauważyliśmy dziś o 20:20');
+  });
+
   it('names up to three counties and counts more', () => {
     expect(placeText(alert({ areas: ['0662'] }), nameOf)).toBe('Chełm');
     expect(placeText(alert({ areas: ['0201', '0202', '0601', '1201'] }), nameOf)).toBe('4 powiaty w 3 województwach');
+    expect(placeText(alert({ areas: ['0601', '0602', '0603', '0604'] }), nameOf)).toBe('4 powiaty w województwie lubelskim');
     expect(placeText(alert({ areas: ['22', '14'] }), nameOf)).toBe('mazowieckie, pomorskie');
     expect(placeText(alert({}), nameOf)).toBe('Obszar podany w treści komunikatu');
   });
@@ -43,7 +59,7 @@ describe('short lines of an alert', () => {
   it('labels only what is not simply in force', () => {
     expect(badgeText(alert({}), true)).toBeNull();
     expect(badgeText(alert({}), false)).toBe('Nie obejmuje już obszaru');
-    expect(badgeText(alert({ state: 'cancelled' }), true)).toBe('Odwołane przez wydawcę');
+    expect(badgeText(alert({ state: 'cancelled' }), true)).toBeNull();
     expect(badgeText(alert({ state: 'active', exercise: true }), true)).toBe('Ćwiczenia, nie alarm');
   });
 });

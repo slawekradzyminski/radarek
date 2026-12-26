@@ -139,7 +139,7 @@ Osobny plik `/data/history.json` zawiera alerty z ostatnich 14 dni w ich ostatni
 - Wybrane ostrzeżenie, które w danej chwili jeszcze nie obowiązywało, jest na mapie z dopiskiem „Zapowiedź”.
 - Zapis zaczął się 21 grudnia 2026. Wcześniejsze dni są oznaczone jako brak zapisu. Historia nie podaje przerw w działaniu źródeł.
 
-Zakładka „Teraz” nie pokazuje ostrzeżeń, których termin minął. Zostają w „Historii”. Tak samo jest z zakończonymi treningami syren i wcześniejszymi powiadomieniami GIOŚ. Odwołane ostrzeżenia są w obu miejscach.
+Zakładka „Teraz” nie pokazuje ostrzeżeń, których termin minął. Zostają w „Historii”. Tak samo jest z zakończonymi treningami syren i wcześniejszymi powiadomieniami GIOŚ. Alert odwołany przez wydawcę zostaje w „Teraz” przez 6 godzin od odwołania, pod pozostałymi, z dopiskiem „Odwołano” i godzinami, w których trwał. Potem jest już tylko w „Historii”. Gdy wydawca nie podał godziny odwołania, podajemy, kiedy je zauważyliśmy.
 
 ## Wycofanie błędnej wersji
 

@@ -2,6 +2,7 @@
 // state comes from Rust.
 
 import { KNOWN_CATEGORIES } from './categories';
+import { cancelledAt } from './wording';
 import type { Alert, HistoryEntry, Measurement, Scope, Snapshot, Source } from '../types';
 
 /** A county (4 digits) rather than a voivodeship (2 digits). */
@@ -69,9 +70,17 @@ export interface AreaCard {
   history: HistoryEntry[];
 }
 
+/** Long enough for those who got the SMS to check that it is over. */
+const CANCELLED_MS = 6 * 3_600_000;
+function longCancelled(a: Alert, at: string): boolean {
+  const end = cancelledAt(a);
+  return !!end && Date.parse(at) - Date.parse(end.at) >= CANCELLED_MS;
+}
+
 /**
  * Alerts for one county (or the whole country when `teryt` is null), filtered
- * by category. Active ones first, then cancelled. A warning past its end or no
+ * by category. Active ones first, cancelled last, and those only for
+ * `CANCELLED_MS`. A warning past its end or no
  * longer listed by its issuer is left to the history, and so is a past exercise;
  * measurements list theirs apart.
  */
@@ -105,13 +114,14 @@ export function cardsFor(
     }));
   }
   return cards
-    .filter((c) => c.alert.state !== 'withdrawn' && categories.has(cat(c.alert)) && (c.exercise ? c.alert.state === 'active' || c.alert.state === 'upcoming' : c.alert.state !== 'expired' || c.station))
+    .filter((c) => c.alert.state !== 'withdrawn' && !longCancelled(c.alert, snap.at) && categories.has(cat(c.alert)) && (c.exercise ? c.alert.state === 'active' || c.alert.state === 'upcoming' : c.alert.state !== 'expired' || c.station))
     .sort(
       (x, y) =>
         // Past measurements last: they must not push warnings in force away.
         Number(!!x.station) - Number(!!y.station) ||
         Number(!!x.regional) - Number(!!y.regional) ||
         Number(y.coversNow) - Number(x.coversNow) ||
+        Number(x.alert.state === 'cancelled') - Number(y.alert.state === 'cancelled') ||
         // Among measurements the alert level comes first, then the higher value.
         Number(isAlarmLevel(y.alert.measurement)) - Number(isAlarmLevel(x.alert.measurement)) ||
         (y.alert.measurement?.value ?? 0) - (x.alert.measurement?.value ?? 0) ||

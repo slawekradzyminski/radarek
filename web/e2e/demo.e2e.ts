@@ -21,7 +21,7 @@ test.describe('acceptance from PLAN.md', () => {
     await page.getByRole('button', { name: 'Pokaż stan o 12:00 czasu polskiego' }).click();
     await expect(cards).toHaveCount(2);
     await expect(page.locator('#answer')).toContainText('1 obowiązujący alert · 1 odwołany');
-    await expect(cards.filter({ hasText: 'Odwołane przez wydawcę' })).toHaveCount(1);
+    await expect(cards.filter({ hasText: 'Odwołano:' })).toHaveCount(1);
     await expect(cards.filter({ hasText: 'Demo · komunikat RCB' })).toContainText('Obowiązuje');
 
     await page.getByRole('button', { name: 'Pokaż stan o 12:30 czasu polskiego' }).click();

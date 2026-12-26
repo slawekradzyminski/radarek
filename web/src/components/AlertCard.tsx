@@ -1,5 +1,5 @@
 import { isCounty, type AreaCard } from '../model/alerts';
-import { badgeText, basinOf, placeText, timeText } from '../model/brief';
+import { badgeText, basinOf, placeText, timeText, titleText } from '../model/brief';
 import { formatShortDay, formatTime, plural, spansDays } from '../model/format';
 import {
   MANY_AREAS,
@@ -11,9 +11,11 @@ import {
   revisionMoment,
   sourceHealthText,
   stateLabel,
+  textBefore,
   validityText,
 } from '../model/wording';
 import { isDrought, meaningOf } from '../model/hydro';
+import { DoneIcon } from './Icons';
 import { TextDiff as TextDiffSlot } from './TextDiff';
 import type { Alert, Snapshot, Source } from '../types';
 
@@ -125,7 +127,9 @@ export function AlertCard({ card, ctx, heading, open = false }: Props) {
   const health = ctx.snap.sources.find((x) => x.id === a.source);
   const v = validityText(a, src);
   const stateText = a.state === 'active' && !card.coversNow && !card.station ? 'Nie obejmuje już obszaru' : stateLabel(a);
-  const title = a.title ?? `Komunikat ${a.event}`;
+  const title = titleText(a);
+  const cancelled = a.state === 'cancelled';
+  const before = textBefore(a);
   const badge = badgeText(a, card.coversNow || !!card.station);
   const urgent = src.category === 'rcb' && card.coversNow && !card.exercise;
   const ownCounty = ctx.countySelected && !card.regional && !card.station && !card.exercise;
@@ -150,9 +154,9 @@ export function AlertCard({ card, ctx, heading, open = false }: Props) {
     >
       <details open={urgent || ((ownCounty || open) && card.coversNow)}>
         <summary className="card__head">
-          <span className="card__swatch" />
+          {cancelled ? <DoneIcon /> : <span className="card__swatch" />}
           <span className="card__lines">
-            <span className={`state${badge ? '' : ' visually-hidden'}`}>{badge && a.state === 'upcoming' && !card.exercise ? badge : stateText}</span>
+            {!cancelled && <span className={`state${badge ? '' : ' visually-hidden'}`}>{badge && a.state === 'upcoming' && !card.exercise ? badge : stateText}</span>}
             <strong className="card__title">{heading ?? title}</strong>
             {!heading && card.regional && meaningOf(a) && <span className="card__line card__meaning">{meaningOf(a)}</span>}
             {place && <span className="card__line">{place}</span>}
@@ -176,8 +180,14 @@ export function AlertCard({ card, ctx, heading, open = false }: Props) {
             </a>
           </p>
           <details className="card__more">
-            <summary>{card.history.length > 1 ? 'Szczegóły i zmiany' : 'Szczegóły'}</summary>
+            <summary>{before ? 'Pierwotna treść i zmiany' : card.history.length > 1 ? 'Szczegóły i zmiany' : 'Szczegóły'}</summary>
             <dl className="facts">
+              {before && (
+                <>
+                  <dt>Pierwotna treść</dt>
+                  <dd>{before}</dd>
+                </>
+              )}
               <dt>{a.measurement ? 'Powiat stacji' : 'Obszar'}</dt>
               <dd>
                 <AreaList alert={a} nameOf={ctx.nameOf} />
