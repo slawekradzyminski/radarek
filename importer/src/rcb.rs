@@ -800,6 +800,19 @@ fn without_copies(said: &mut [Said], repeated: Vec<Repeated>, known: &BTreeSet<S
         .map(|(t, _, b)| (*t, b.areas.clone()))
         .chain(repeated.iter().filter(|r| r.kind == Air::End).map(|r| (r.time, r.block.areas.clone())))
         .collect();
+    // Everything said, to find what a message repeats.
+    let earlier: Vec<(DateTime<Utc>, Air, BTreeSet<String>)> = said
+        .iter()
+        .flat_map(|s| s.messages.iter())
+        .filter_map(|(t, _, b)| Some((*t, air(&b.text)?, b.areas.clone())))
+        .chain(repeated.iter().map(|r| (r.time, r.kind, r.block.areas.clone())))
+        .collect();
+    let before = |r: &Repeated| {
+        let same = |(t, kind, areas): &&(DateTime<Utc>, Air, BTreeSet<String>)| {
+            *t < r.time && *kind == r.kind && !areas.is_disjoint(&r.block.areas)
+        };
+        earlier.iter().filter(same).max_by_key(|(t, ..)| *t)
+    };
     let mut alone: Vec<Repeated> = Vec::new();
     for r in repeated {
         let copied = said
@@ -821,11 +834,13 @@ fn without_copies(said: &mut [Said], repeated: Vec<Repeated>, known: &BTreeSet<S
             }
             continue;
         }
-        // One alert sent to several voivodeships is there once for each.
+        // One alert sent to several voivodeships is there once for each. Two that
+        // each repeat an alert of their own stay apart, as those alerts are.
         let other = alone.iter_mut().find(|a| {
             a.kind == r.kind
                 && (a.time - r.time).abs() <= Duration::minutes(10)
                 && a.block.areas.is_disjoint(&r.block.areas)
+                && !matches!((before(a), before(&r)), (Some(x), Some(y)) if x != y)
         });
         match other {
             Some(a) => {

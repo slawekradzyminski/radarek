@@ -532,3 +532,31 @@ fn a_letter_of_a_voivode_names_counties_by_voivodeship() {
     let p = parse_listing(&both(&[], &[m]), t("2026-12-19T16:40:00Z")).unwrap();
     assert_eq!((p.alerts.len(), p.notes.len()), (0, 1));
 }
+
+#[test]
+fn two_alerts_repeated_at_once_stay_two_and_keep_their_links() {
+    let watch = |id: &str, v: &str, to: &str, from: &str| {
+        let mut m = rso(id, &format!("UWAGA! Rosyjski atak powietrzny na Ukrainie. Dotyczy: {to}"), from);
+        m["voivodeships"] = json!([v]);
+        m
+    };
+    let first =
+        [watch("20", "06", EAST_RSO, "2026-12-19T16:37:00Z"), watch("21", "18", "Rzeszów", "2026-12-19T16:53:00Z")];
+    let again =
+        [watch("22", "06", EAST_RSO, "2026-12-19T17:21:00Z"), watch("23", "18", "Rzeszów", "2026-12-19T17:23:00Z")];
+    let mut state = FeedState::default();
+    rcb::apply(&mut state, t("2026-12-19T17:00:00Z"), Fetch::Body(both(&[], &first)));
+    let all = [&first[..], &again[..]].concat();
+    // The voivodes write one after the other; the second changes nothing in the first one's alert.
+    rcb::apply(&mut state, t("2026-12-19T17:22:00Z"), Fetch::Body(both(&[], &all[..3])));
+    let east = |s: &FeedState| s.revisions.iter().filter(|r| r.event == "rso-20/1").count();
+    let versions = east(&state);
+    let r = rcb::apply(&mut state, t("2026-12-19T17:26:00Z"), Fetch::Body(both(&[], &all)));
+    assert_eq!((r.new.len(), r.withdrawn.len(), &r.rejected), (0, 0, &None), "{r:?}");
+    assert_eq!(east(&state), versions, "{r:?}");
+    for (id, name) in [("rso-20/1", "lubelskie"), ("rso-21/1", "podkarpackie")] {
+        let last = state.revisions.iter().rfind(|r| r.event == id).unwrap();
+        assert!(last.url.as_deref().unwrap().contains(&format!("/{name}/")), "{:?}", last.url);
+        assert!(last.valid_until > Some(t("2026-12-20T16:50:00Z")));
+    }
+}
