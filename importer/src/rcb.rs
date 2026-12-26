@@ -727,6 +727,15 @@ struct Repeated {
     gone: Option<DateTime<Utc>>,
 }
 
+/// The typed hour, unless it is far from the publication.
+fn sent_at(r: &Rso) -> DateTime<Utc> {
+    if r.from <= r.published && r.from > r.published - Duration::hours(1) {
+        r.from
+    } else {
+        r.published
+    }
+}
+
 /// A letter: "…na terenie województw(a):", a line of counties for each
 /// voivodeship ("PODKARPACKIEGO: dębicki, Rzeszów"), "wysłano Alert RCB o
 /// treści:" and the text of the SMS.
@@ -784,16 +793,47 @@ fn repeated(r: &Rso) -> Result<Option<Repeated>, String> {
         return Err("counties outside the voivodeship of the message".into());
     }
     let Some(kind) = air(&text) else { return Ok(None) };
-    // The typed hour, unless it is far from the publication.
-    let time = if r.from <= r.published && r.from > r.published - Duration::hours(1) { r.from } else { r.published };
     Ok(Some(Repeated {
         event: format!("rso-{}/1", r.id),
         kind,
-        time,
+        time: sent_at(r),
         block: Block { time: None, text: unquote(&text.split_whitespace().collect::<Vec<_>>().join(" ")), areas },
         voivodeships: r.voivodeships.clone(),
         gone: r.gone_at.map(|_| r.to),
     }))
+}
+
+/// An end that names no county at all, only "Brak zagrożenia na terenie Polski".
+/// It ends the alerts its voivode has taken off the list since the last end,
+/// and none that is still on it.
+fn end_without_counties(r: &Rso, earlier: &[Repeated]) -> Option<Repeated> {
+    let text = r.text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let plain = plain_letters(&text);
+    // Anything after these words may be a list we could not read.
+    let whole = plain.trim_end_matches(['.', ' ', '!']).ends_with("brak zagrozenia na terenie polski");
+    if drill(&text) || air(&text) != Some(Air::End) || !whole || plain.contains("dotyczy") || r.voivodeships.len() != 1
+    {
+        return None;
+    }
+    let time = sent_at(r);
+    let own = || earlier.iter().filter(|e| e.voivodeships == r.voivodeships && e.time < time);
+    let last_end = own().filter(|e| e.kind == Air::End).map(|e| e.time).max();
+    let open = || own().filter(|e| e.kind != Air::End && last_end.is_none_or(|t| e.time > t));
+    let listed: BTreeSet<&String> = open().filter(|e| e.gone.is_none()).flat_map(|e| &e.block.areas).collect();
+    let areas: BTreeSet<String> = open()
+        .filter(|e| e.gone.is_some() && time - e.time < Duration::hours(AIR_SHOWN_HOURS))
+        .flat_map(|e| &e.block.areas)
+        .filter(|c| !listed.contains(c))
+        .cloned()
+        .collect();
+    (!areas.is_empty()).then(|| Repeated {
+        event: format!("rso-{}/1", r.id),
+        kind: Air::End,
+        time,
+        block: Block { time: None, text: unquote(&text), areas },
+        voivodeships: r.voivodeships.clone(),
+        gone: None,
+    })
 }
 
 /// Leaves only what the articles do not have yet. An event first known from
@@ -1162,10 +1202,18 @@ fn parse(listing: &Listing, at: DateTime<Utc>, known: &BTreeSet<String>) -> Resu
         }
     }
     let mut in_rso = Vec::new();
+    let mut unread = Vec::new();
     for r in listing.rso.iter().filter(|r| r.published <= at + Duration::minutes(10)) {
         match repeated(r) {
             Ok(found) => in_rso.extend(found),
-            Err(why) => out.notes.push(format!("rso-{}: not placed: {why}", r.id)),
+            Err(why) => unread.push((r, why)),
+        }
+    }
+    unread.sort_by_key(|(r, _)| sent_at(r));
+    for (r, why) in unread {
+        match end_without_counties(r, &in_rso) {
+            Some(end) => in_rso.push(end),
+            None => out.notes.push(format!("rso-{}: not placed: {why}", r.id)),
         }
     }
     in_rso.sort_by(|a, b| (a.time, &a.event).cmp(&(b.time, &b.event)));

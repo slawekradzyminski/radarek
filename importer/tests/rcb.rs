@@ -569,3 +569,32 @@ fn two_alerts_repeated_at_once_stay_two_and_keep_their_links() {
         assert!(last.valid_until > Some(t("2026-12-20T16:50:00Z")));
     }
 }
+
+#[test]
+fn an_end_without_counties_ends_what_its_voivode_has_taken_down() {
+    let end = "UWAGA! Zakończył się atak powietrzny na Ukrainę. Brak zagrożenia na terenie Polski.";
+    let watch = |id: &str, to: &str, from: &str, gone: bool| {
+        let mut m = rso(id, &format!("UWAGA! Rosyjski atak powietrzny na Ukrainie. Dotyczy: {to}"), from);
+        if gone {
+            m["gone_at"] = json!("2026-12-19T16:59:00Z");
+        }
+        m
+    };
+    let state_of = |list: &[serde_json::Value]| -> Vec<(String, IssuerStatus)> {
+        let p = parse_listing(&both(&[], list), t("2026-12-19T17:05:00Z")).unwrap();
+        p.alerts.into_iter().map(|a| (a.event, a.status)).collect()
+    };
+    let over = |text: &str| rso("32", text, "2026-12-19T16:58:00Z");
+    let mut other = watch("33", "Rzeszów", "2026-12-19T16:20:00Z", true);
+    other["voivodeships"] = json!(["18"]);
+    // Only of that voivode, and only what is off the list.
+    let got = state_of(&[watch("30", EAST_RSO, "2026-12-19T16:00:00Z", true), other, over(end)]);
+    assert!(got.contains(&("rso-30/1".into(), IssuerStatus::Cancelled)), "{got:?}");
+    assert!(got.contains(&("rso-33/1".into(), IssuerStatus::Active)), "{got:?}");
+    let still = watch("30", EAST_RSO, "2026-12-19T16:00:00Z", false);
+    assert_eq!(state_of(&[still, over(end)]), [("rso-30/1".to_string(), IssuerStatus::Active)]);
+    // Words after it may be a list we could not read.
+    let gone = watch("30", EAST_RSO, "2026-12-19T16:00:00Z", true);
+    let got = state_of(&[gone, over(&format!("{end}\nChełm, narnijski"))]);
+    assert_eq!(got, [("rso-30/1".to_string(), IssuerStatus::Active)]);
+}
