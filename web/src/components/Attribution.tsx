@@ -159,7 +159,7 @@ export function Attribution({ sources }: { sources: Source[] }) {
             przestajemy pokazywać. Błąd odczytu nie kończy alarmu.
           </li>
           <li>IMGW nie numeruje wersji. Nową wersję zapisujemy, gdy zmieni się treść, stopień, termin lub obszar. Historia zmian to nasze porównanie kolejnych odczytów, a „Pokaż zmiany w treści” zaznacza słowa dodane i usunięte, bez interpretacji.</li>
-          <li>Ostrzeżenie, które zniknie z listy przed końcem terminu, oznaczamy dopiskiem „Wydawca już tego nie podaje”. Nie jest to odwołanie.</li>
+          <li>Ostrzeżenie, które zniknie z listy przed końcem terminu, znika też z mapy i listy, a w historii ma dopisek „Wydawca już tego nie podaje”. Nie jest to odwołanie.</li>
           <li>Nieudany lub niepoprawny odczyt nie zmienia danych. Po 90 minutach bez poprawnego odczytu oznaczamy je jako nieaktualne.</li>
           <li>Czas pokazujemy w czasie polskim. Odczyty przechowujemy przez 48 godzin.</li>
           <li>Błędną wersję danych możemy wycofać do wersji z ostatnich 48 godzin. Do czasu wznowienia odczytów dane się nie zmieniają i po 90 minutach są oznaczone jako nieaktualne.</li>

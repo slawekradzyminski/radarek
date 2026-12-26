@@ -71,8 +71,9 @@ export interface AreaCard {
 
 /**
  * Alerts for one county (or the whole country when `teryt` is null), filtered
- * by category. Active ones first, then cancelled. A warning past its end is
- * left to the history, and so is a past exercise; measurements list theirs apart.
+ * by category. Active ones first, then cancelled. A warning past its end or no
+ * longer listed by its issuer is left to the history, and so is a past exercise;
+ * measurements list theirs apart.
  */
 export function cardsFor(
   snap: Snapshot,
@@ -104,7 +105,7 @@ export function cardsFor(
     }));
   }
   return cards
-    .filter((c) => categories.has(cat(c.alert)) && (c.exercise ? c.alert.state === 'active' || c.alert.state === 'upcoming' : c.alert.state !== 'expired' || c.station))
+    .filter((c) => c.alert.state !== 'withdrawn' && categories.has(cat(c.alert)) && (c.exercise ? c.alert.state === 'active' || c.alert.state === 'upcoming' : c.alert.state !== 'expired' || c.station))
     .sort(
       (x, y) =>
         // Past measurements last: they must not push warnings in force away.

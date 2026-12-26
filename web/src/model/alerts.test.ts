@@ -100,6 +100,13 @@ describe('phase 4: voivodeship-wide hydro warnings', () => {
     expect([...regionalCoverage(snap, [meteo, hydro], all)].map(([c, i]) => [c, i.count])).toEqual([['10', 1]]);
     expect(regionalCoverage(snap, [meteo, hydro], new Set(['meteo'])).size).toBe(0);
   });
+  it('a warning its issuer no longer lists is left to the history', () => {
+    const snap = at('10:30');
+    const gone = { ...snap, alerts: snap.alerts.map((a) => ({ ...a, state: 'withdrawn' as const })) };
+    expect(cardsFor(snap, data.sources, '1216', all)).not.toEqual([]);
+    expect(cardsFor(gone, data.sources, '1216', all)).toEqual([]);
+    expect(cardsFor(gone, data.sources, null, all)).toEqual([]);
+  });
   it('"until withdrawn" for hydro without an end', () => {
     expect(validityText(alert('h', 'imgw-hydro', ['10']), hydro).until).toBe('Do odwołania');
     expect(validityText(alert('m', 'imgw-meteo', ['1061']), meteo).missingEnd).toBe(true);

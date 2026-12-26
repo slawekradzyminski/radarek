@@ -12,7 +12,7 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/data/imgw.json', (route) => route.fulfill({ contentType: 'application/json', body: view }));
 });
 
-for (const path of ['/', '/syreny']) {
+for (const path of ['/', '/syreny', '/prywatnosc']) {
   test(`${path} follows the system, also while open`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'dark' });
     await page.goto(path);

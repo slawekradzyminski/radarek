@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#ffffff" />
+    <script>
+      // Dark or light before the first paint; src/hooks/useTheme.ts takes over from here.
+      (function () {
+        var theme = null;
+        try { theme = localStorage.getItem('radarek/motyw'); } catch (x) {}
+        if (theme !== 'dark' && theme !== 'light') theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        document.documentElement.dataset.theme = theme;
+        if (theme === 'dark') document.querySelector('meta[name="theme-color"]').content = '#0f172a';
+      })();
+    </script>
+    <title>Polityka prywatności · Radarek</title>
+    <meta name="description" content="Jakie dane trafiają do Radarka i usług, z których korzysta, co zostaje w przeglądarce i jak się z nami skontaktować." />
+    <link rel="canonical" href="https://radarek.pl/prywatnosc" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Radarek" />
+    <meta property="og:locale" content="pl_PL" />
+    <meta property="og:title" content="Polityka prywatności · Radarek" />
+    <meta property="og:description" content="Jakie dane trafiają do Radarka i usług, z których korzysta, co zostaje w przeglądarce i jak się z nami skontaktować." />
+    <meta property="og:url" content="https://radarek.pl/prywatnosc" />
+    <meta property="og:image" content="https://radarek.pl/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Radarek: ostrzeżenia dla Twojego powiatu na jednej mapie" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  </head>
+  <body class="page">
+    <header class="page__top">
+      <a class="brand" href="/"><img src="/favicon.svg" alt="" width="30" height="30" /><span class="brand__name">Radarek</span></a>
+      <a href="/">Mapa ostrzeżeń</a>
+      <span id="theme"></span>
+    </header>
+    <main class="page__main privacy">
+      <h1>Polityka prywatności</h1>
+      <p>Radarek nie ma kont, reklam ani własnych plików cookie. Za dane opisane na tej stronie odpowiada autor Radarka. Napisz na <a href="mailto:kontakt@radarek.pl">kontakt@radarek.pl</a>.</p>
+
+      <h2>Otwieranie strony</h2>
+      <p>Strona działa na serwerach Cloudflare. Jak przy każdej stronie w internecie, serwer dostaje Twój adres IP, dane o przeglądarce i adres otwieranej strony. Bez tego nie da się jej wyświetlić ani chronić przed atakami. Jak długo Cloudflare trzyma te dane, opisuje jego <a href="https://www.cloudflare.com/privacypolicy/">polityka prywatności</a>.</p>
+      <p>W adresie strony może być nazwa wybranego miejsca, na przykład radarek.pl/zakopane.</p>
+
+      <h2 id="statystyki">Statystyki odwiedzin</h2>
+      <p>Odwiedziny liczy Cloudflare Web Analytics. Nie używa plików cookie ani pamięci przeglądarki. Dostaje adres otwartej strony, adres strony, z której przychodzisz, kraj, rodzaj przeglądarki, systemu i urządzenia oraz czas wczytywania. Dzięki temu wiemy, które strony są potrzebne i czy działają szybko. Cloudflare trzyma pełne dane przez 7 dni, a potem zostawia ich część, około 10%. <a href="https://www.cloudflare.com/web-analytics/">Opis usługi</a></p>
+
+      <h2>Szukanie punktu schronienia</h2>
+      <ul>
+        <li>Adres, którego szukasz, przeglądarka wysyła wprost do państwowej wyszukiwarki GUGiK. Stamtąd pobiera też mapę okolicy, więc GUGiK widzi Twój adres IP i oglądany obszar.</li>
+        <li>Lokalizację urządzenia odczytujemy dopiero po kliknięciu „Użyj mojej lokalizacji” i za Twoją zgodą w przeglądarce. Nie wysyłamy jej do Radarka. GUGiK dostaje tylko prośbę o mapę okolicy.</li>
+        <li>Serwer Radarka widzi, dla których powiatów pobierasz listę punktów i od jakich dwóch liter zaczynają się wpisywane słowa.</li>
+        <li>Link do trasy otwiera Mapy Google i przekazuje im położenie wybranego punktu, a nie Twoje.</li>
+      </ul>
+
+      <h2>Co zostaje w przeglądarce</h2>
+      <p>W pamięci przeglądarki zapisujemy powiat oznaczony gwiazdką i wybrany tryb jasny lub ciemny. Na czas otwarcia karty możemy też zapisać liczbę prób ponownego wczytania strony. Usuniesz to, czyszcząc dane strony w przeglądarce.</p>
+
+      <h2>Wiadomości do nas</h2>
+      <p>Gdy do nas napiszesz, dostajemy Twój adres e-mail i treść wiadomości. Używamy ich, żeby odpowiedzieć, i trzymamy tak długo, jak wymaga tego sprawa. Na Twoją prośbę usuniemy je wcześniej. Pocztę obsługuje OVH.</p>
+
+      <h2>Twoje prawa</h2>
+      <p>Dane przetwarzamy na podstawie prawnie uzasadnionego interesu (art. 6 ust. 1 lit. f RODO): żeby strona działała, była bezpieczna i żebyśmy mogli odpowiadać na wiadomości. Cloudflare może przetwarzać dane także poza Unią Europejską.</p>
+      <p>Możesz poprosić o dostęp do swoich danych, ich poprawienie, usunięcie lub ograniczenie przetwarzania, a także wnieść sprzeciw. Możesz też złożyć skargę do <a href="https://uodo.gov.pl/">Prezesa Urzędu Ochrony Danych Osobowych</a>.</p>
+      <p class="note">Ostatnia zmiana: 26 grudnia 2026.</p>
+    </main>
+    <script type="module" src="/src/privacy.tsx"></script>
+  </body>
+</html>

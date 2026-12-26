@@ -41,7 +41,7 @@ Strona to React 19 z Vite i Leaflet (`web/src`):
 
 Gwiazdka przy nazwie powiatu zapamiętuje go w `localStorage` tej przeglądarki, a Radarek otwiera się potem na nim. Zapamiętany wybór zostaje w przeglądarce, ale nazwa miejsca jest też w adresie strony, a ten widzą serwer i statystyki odwiedzin.
 
-Odwiedziny liczy Cloudflare Web Analytics, bez plików cookie. Skrypt dodaje sam Cloudflare (ustawienie konta, także dla odwiedzających z UE), więc nie ma go w tym repozytorium.
+Odwiedziny liczy Cloudflare Web Analytics, bez plików cookie. Skrypt dodaje sam Cloudflare (ustawienie konta, także dla odwiedzających z UE), więc nie ma go w tym repozytorium. Co trafia do statystyk i innych usług, opisuje [radarek.pl/prywatnosc](https://radarek.pl/prywatnosc) ([`web/prywatnosc.html`](web/prywatnosc.html)). Zmień tę stronę razem z każdą zmianą w przetwarzaniu danych odwiedzających.
 
 Strona jest ciemna, gdy system używa trybu ciemnego. Przycisk w nagłówku zmienia to dla tej przeglądarki (też w `localStorage`), a powrót do trybu systemu znów za nim podąża. Kolory obu trybów, także na mapie, są zmiennymi na początku `web/src/style.css`.
 
@@ -205,7 +205,7 @@ Zasady adaptera:
 - **Obszary.** Kody TERYT są sprawdzane z granicami PRG. Kod spoza PRG jest raportowany jako nieprzypisany, nigdy zgadywany.
 - **Odrzucanie odpowiedzi.** Odpowiedź jest odrzucana w całości i zapisywana jako nieudane sprawdzenie, gdy: zwróci HTTP 500, minie limit czasu (20 s), JSON jest uszkodzony, kod nie jest czterocyfrowym TERYT, odpowiedź jest starsza niż znana wersja albo czas publikacji wypada po czasie sprawdzenia. Strona pokazuje wtedy ostatni poprawny zestaw, a po 90 minutach bez udanego odczytu oznacza go jako nieaktualny.
 - **Hydro.** Adapter [`importer/src/imgw_hydro.rs`](importer/src/imgw_hydro.rs) korzysta z tych samych reguł wersji, znikania i odrzucania co meteo, ale każde źródło ma własne sprawdzenia i status. Ostrzeżenie rozpoznaje po numerze i biurze prognoz, bo feed nie ma `id`. Obszarem jest województwo z opisem zlewni, a kody zlewni trafiają na stronę w polu `parts`. Data `9999-12-31` oznacza „do odwołania”.
-- **Znikające ostrzeżenia.** Ostrzeżenie, które znika z listy przed końcem terminu, dostaje dopisek „Wydawca już tego nie podaje”. To nie jest ani odwołanie, ani upływ terminu. Ostrzeżenie, które znika po terminie, po prostu wygasa. Poprawna pusta lista to inny przypadek niż brak danych.
+- **Znikające ostrzeżenia.** Ostrzeżenie, które znika z listy przed końcem terminu, znika też z mapy i listy na stronie, a w historii dostaje dopisek „Wydawca już tego nie podaje”. To nie jest ani odwołanie, ani upływ terminu. Ostrzeżenie, które znika po terminie, po prostu wygasa. Poprawna pusta lista to inny przypadek niż brak danych.
 
 Testy na fikcyjnych odpowiedziach w kształcie API są w [`importer/tests/imgw.rs`](importer/tests/imgw.rs) i [`importer/tests/imgw_hydro.rs`](importer/tests/imgw_hydro.rs), a same odpowiedzi w [`examples/imgw/`](examples/imgw/) i [`examples/imgw-hydro/`](examples/imgw-hydro/).
 

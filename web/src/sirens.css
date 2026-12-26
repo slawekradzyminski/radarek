@@ -13,6 +13,9 @@ body.page { line-height: 1.5; }
 .page h1 { margin: 0 0 18px; font-family: 'Space Grotesk', sans-serif; font-size: clamp(30px, 7vw, 42px); line-height: 1.08; font-weight: 700; letter-spacing: -0.02em; }
 .page h2 { margin: 0 0 10px; font-family: 'Space Grotesk', sans-serif; font-size: 22px; line-height: 1.25; }
 .page h3 { margin: 16px 0 6px; font-size: 15px; }
+.privacy > :not(h1) { max-width: 720px; }
+.privacy h2 { margin-top: 28px; }
+.privacy li { margin-bottom: 6px; }
 .note { margin: 8px 0; font-size: 15px; color: var(--ink-3); }
 
 .page main .verdict { margin-top: 16px; padding: 20px; border-radius: 16px; background: #eef2f6; }

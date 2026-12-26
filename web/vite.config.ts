@@ -18,6 +18,7 @@ const localImgw = (): Plugin => ({
       if (alias) return void res.writeHead(302, { location: alias }).end();
       if (/^\/syreny\/[a-z0-9-]+$/.test(req.url ?? '')) req.url = '/syreny.html';
       if (req.url === '/schronienie') req.url = '/schronienie.html';
+      if (req.url === '/prywatnosc') req.url = '/prywatnosc.html';
       next();
     });
     server.middlewares.use('/data/wodowskazy.json', async (_req, res) => {
@@ -51,8 +52,8 @@ export default defineConfig(({ command, isPreview }) => ({
   // The Cloudflare plugin builds the Worker for `cf deploy`, and `vite preview`
   // runs that build in the Workers runtime. The dev server stays plain Vite.
   plugins: [react(), ...(command === 'build' || isPreview ? [cloudflare()] : [localImgw()])],
-  // Three pages: the map, /syreny and /schronienie.
-  environments: { client: { build: { rollupOptions: { input: { index: 'index.html', syreny: 'syreny.html', schronienie: 'schronienie.html' } } } } },
+  // Four pages: the map, /syreny, /schronienie and /prywatnosc.
+  environments: { client: { build: { rollupOptions: { input: { index: 'index.html', syreny: 'syreny.html', schronienie: 'schronienie.html', prywatnosc: 'prywatnosc.html' } } } } },
   server: { host: '127.0.0.1', port: 5173, strictPort: true },
   preview: { host: '127.0.0.1', port: 4173 },
 }));
