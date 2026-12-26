@@ -527,6 +527,15 @@ fn a_letter_of_a_voivode_names_counties_by_voivodeship() {
     assert_eq!(p.alerts.len(), 1, "{:?}", p.notes);
     assert_eq!(p.alerts[0].text, "UWAGA! Zagrożenie atakiem z powietrza. Znajdź bezpieczne miejsce.");
     assert_eq!(p.alerts[0].areas, ["1803", "1816", "1863"]);
+    // The beginning of the letter pasted again under it is not a part of the SMS.
+    let mut again = m.clone();
+    again["text"] =
+        json!(format!("{text}\nSzanowni Państwo,\nzgodnie z decyzją dyrektora RCB, na terenie województw(a):"));
+    let q = parse_listing(&both(&[], &[again.clone()]), t("2026-12-19T16:40:00Z")).unwrap();
+    assert_eq!((&q.alerts[0].text, &q.alerts[0].areas), (&p.alerts[0].text, &p.alerts[0].areas));
+    // Two whole letters in one message: which is for whom is not guessed.
+    again["text"] = json!(format!("{text}\n{text}"));
+    assert_eq!(parse_listing(&both(&[], &[again]), t("2026-12-19T16:40:00Z")).unwrap().alerts.len(), 0);
     // Counties of another voivodeship than the message is for: not placed.
     m["voivodeships"] = json!(["06"]);
     let p = parse_listing(&both(&[], &[m]), t("2026-12-19T16:40:00Z")).unwrap();

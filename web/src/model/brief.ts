@@ -20,9 +20,11 @@ export function relativeTime(iso: string, now: Date): string {
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** "w województwie lubelskim", "w 4 województwach"; `codes` are of voivodeships. */
-export function inVoivodeships(codes: Iterable<string>, nameOf: (code: string) => string): string {
+/** "w województwie lubelskim", "w 4 województwach"; `codes` are of voivodeships. Two are named only on request. */
+export function inVoivodeships(codes: Iterable<string>, nameOf: (code: string) => string, nameTwo = false): string {
   const all = [...new Set(codes)];
+  const two = all.map((c) => nameOf(c).replace(/^województwo /, '')).sort((x, y) => x.localeCompare(y, 'pl'));
+  if (nameTwo && two.length === 2 && two.every((n) => n.endsWith('ie'))) return `w województwach ${two.map((n) => `${n.slice(0, -1)}m`).join(' i ')}`;
   if (all.length !== 1) return `w ${all.length} województwach`;
   const name = nameOf(all[0]).replace(/^województwo /, '');
   return name.endsWith('ie') ? `w województwie ${name.slice(0, -1)}m` : 'w 1 województwie';
@@ -45,13 +47,13 @@ export function basinOf(a: Alert, nameOf: (code: string) => string): string | nu
   return names.length ? cap(names.join('; ')) : null;
 }
 
-export function placeText(a: Alert, nameOf: (code: string) => string): string {
+export function placeText(a: Alert, nameOf: (code: string) => string, nameTwo = false): string {
   if (a.measurement) return a.measurement.station ?? `stacja nr ${a.measurement.station_id}`;
   if (!a.areas.length) return 'Obszar podany w treści komunikatu';
   if (!a.areas.every(isCounty)) return a.areas.map((x) => nameOf(x).replace(/^województwo /, '')).sort((x, y) => x.localeCompare(y, 'pl')).join(', ');
   const n = a.areas.length;
   if (n <= NAMED) return a.areas.map(nameOf).join(', ');
-  return `${n} ${plural(n, 'powiat', 'powiaty', 'powiatów')} ${inVoivodeships(a.areas.map((x) => x.slice(0, 2)), nameOf)}`;
+  return `${n} ${plural(n, 'powiat', 'powiaty', 'powiatów')} ${inVoivodeships(a.areas.map((x) => x.slice(0, 2)), nameOf, nameTwo)}`;
 }
 
 /** "dziś", else "26 grudnia". */

@@ -17,6 +17,22 @@ export interface Answer {
   text: string;
 }
 
+/**
+ * RCB alerts of the very same title and words, sent to different places, read as
+ * one. Only on the screen: each stays its own alert, with its own end. A letter
+ * of difference keeps them apart.
+ */
+export function sameMessage(cards: AreaCard[]): AreaCard[][] {
+  const out = new Map<string, AreaCard[]>();
+  for (const c of cards) {
+    const { title, text, key, areas } = c.alert;
+    // One without a recognised area stays alone, so that it is noticed.
+    const id = areas.length ? JSON.stringify([title, text]) : key;
+    out.set(id, [...(out.get(id) ?? []), c]);
+  }
+  return [...out.values()];
+}
+
 /** More names than this end with "i inne". */
 const NAMED = 3;
 

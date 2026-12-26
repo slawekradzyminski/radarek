@@ -63,3 +63,9 @@ describe('short lines of an alert', () => {
     expect(badgeText(alert({ state: 'active', exercise: true }), true)).toBe('Ćwiczenia, nie alarm');
   });
 });
+
+it('names two voivodeships when asked', () => {
+  const a = alert({ areas: ['2201', '2202', '1401', '1402'] });
+  expect(placeText(a, nameOf, true)).toBe('4 powiaty w województwach mazowieckim i pomorskim');
+  expect(placeText(a, nameOf)).toBe('4 powiaty w 2 województwach');
+});

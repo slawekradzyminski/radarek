@@ -1,7 +1,8 @@
-import type { Answer } from '../model/answer';
+import { sameMessage, type Answer } from '../model/answer';
 import type { AreaInfo } from '../types';
 import { AlertCard, type CardContext } from './AlertCard';
 import { HealthLine } from './Health';
+import { SharedCard } from './SharedCard';
 import { CloseIcon, LinkIcon, StarIcon } from './Icons';
 
 interface Props {
@@ -71,9 +72,9 @@ export function AnswerSection({ answer, summary, ctx, following, onShowUnplaced,
       <p className="panel__summary visually-hidden" role="status">
         {summary}
       </p>
-      {answer.cards.map((c) => (
-        <AlertCard key={c.alert.key} card={c} ctx={ctx} />
-      ))}
+      {(ctx.countySelected ? answer.cards.map((c) => [c]) : sameMessage(answer.cards)).map((same) =>
+        same.length > 1 ? <SharedCard key={same[0].alert.key} cards={same} ctx={ctx} /> : <AlertCard key={same[0].alert.key} card={same[0]} ctx={ctx} />,
+      )}
       {answer.title && <h2 className="answer__title">{answer.title}</h2>}
       {answer.text && <p className="answer__text">{answer.text}</p>}
       {place.area && unplaced > 0 && (

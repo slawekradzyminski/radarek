@@ -71,6 +71,40 @@ test.describe('phase 7: Alert RCB', () => {
     await expect(card).toHaveCount(0);
   });
 
+  test('the same alert in two voivodeships is one card, and each part ends by itself', async ({ page }) => {
+    const file = JSON.parse(view);
+    const snap = file.snapshots.at(-1);
+    const east = snap.alerts.find((x: { title: string }) => x.title === 'Atak powietrzny na Ukrainę');
+    const south = { ...structuredClone(east), key: `${east.key}0`, event: `${east.event}0`, areas: ['1816', '1863'], valid_from: '2026-12-21T15:10:00Z', url: 'https://komunikaty.tvp.pl/komunikaty/podkarpackie/atak-z-powietrza/0' };
+    east.areas = ['0619'];
+    snap.alerts.push(south);
+    for (const code of south.areas) for (const x of snap.by_area[code]) if (x.key === east.key) x.key = south.key;
+    const serve = () => page.route('**/data/imgw.json', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(file) }));
+    await serve();
+    await page.goto('/');
+    const shared = page.locator('#answer .card--shared');
+    await expect(shared).toHaveCount(1);
+    await expect(shared.locator('.card__text:visible')).toHaveCount(1);
+    const parts = shared.locator('.card__group .card');
+    await expect(parts).toHaveCount(2);
+    await expect(parts.nth(1)).toContainText('Od dziś, 16:10');
+    await parts.nth(1).locator('summary').first().click();
+    await expect(parts.nth(1).getByRole('link', { name: 'Treść w RSO' })).toHaveAttribute('href', south.url);
+    // In a county only its own alert.
+    await page.goto('/?powiat=1863');
+    await expect(page.locator('.card', { hasText: 'Atak powietrzny na Ukrainę' })).toHaveCount(1);
+    await expect(shared).toHaveCount(0);
+
+    south.state = 'cancelled';
+    south.history = [south.history[0], { ...south.history[0], revision: 9, status: 'cancelled', time: '2026-12-21T15:20:00Z', change: { added: [], removed: [], status_from: 'active', text_changed: false } }];
+    for (const code of south.areas) for (const x of snap.by_area[code]) if (x.key === south.key) x.covers_now = false;
+    await serve();
+    await page.goto('/');
+    await expect(page.locator('#answer .card', { hasText: 'Atak powietrzny na Ukrainę' })).toHaveCount(1);
+    await expect(shared).toHaveCount(0);
+    await expect(page.locator('#cards .card', { hasText: 'Odwołano: atak powietrzny na Ukrainę' })).toHaveCount(1);
+  });
+
   test('a siren exercise is not an alert', async ({ page }) => {
     await page.goto('/?powiat=1261');
     await expect(page.locator('.panel__summary')).toContainText('1 trening syren');

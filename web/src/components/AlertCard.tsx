@@ -30,6 +30,10 @@ export interface CardContext {
   countySelected: boolean;
 }
 
+export const DelayNote = () => (
+  <p className="card__warning">Odczytujemy RCB i RSO co minutę, ale zmiana lub odwołanie może pojawić się tu z opóźnieniem. Kieruj się SMS-em i poleceniami służb.</p>
+);
+
 function AreaList({ alert, nameOf }: { alert: Alert; nameOf: (code: string) => string }) {
   const notes = alert.area_notes ?? {};
   const names = (
@@ -115,6 +119,8 @@ interface Props {
   heading?: string;
   /** Open from the start. */
   open?: boolean;
+  /** In a SharedCard, which already gives the text and the notes. */
+  part?: boolean;
 }
 
 /**
@@ -122,7 +128,7 @@ interface Props {
  * text, and that to every field and change. In a selected county the alerts in
  * force are open from the start.
  */
-export function AlertCard({ card, ctx, heading, open = false }: Props) {
+export function AlertCard({ card, ctx, heading, open = false, part = false }: Props) {
   const a = card.alert;
   const src = ctx.sourceOf(a.source);
   const health = ctx.snap.sources.find((x) => x.id === a.source);
@@ -132,11 +138,11 @@ export function AlertCard({ card, ctx, heading, open = false }: Props) {
   const cancelled = a.state === 'cancelled';
   const before = textBefore(a);
   const badge = badgeText(a, card.coversNow || !!card.station);
-  const urgent = src.category === 'rcb' && card.coversNow && !card.exercise;
+  const urgent = src.category === 'rcb' && card.coversNow && !card.exercise && !part;
   const ownCounty = ctx.countySelected && !card.regional && !card.station && !card.exercise;
   const basin = card.regional ? basinOf(a, ctx.nameOf) : null;
   // The selected county is known; for the rest the row says where.
-  const place = heading || !ownCounty ? [heading ? null : basin, placeText(a, ctx.nameOf)].filter(Boolean).join(' · ') : null;
+  const place = part ? null : heading || !ownCounty ? [heading ? null : basin, placeText(a, ctx.nameOf)].filter(Boolean).join(' · ') : null;
 
   const text =
     a.measurement && a.text.length > LONG_TEXT ? (
@@ -161,17 +167,13 @@ export function AlertCard({ card, ctx, heading, open = false }: Props) {
             <strong className="card__title">{heading ?? title}</strong>
             {!heading && card.regional && meaningOf(a) && <span className="card__line card__meaning">{meaningOf(a)}</span>}
             {place && <span className="card__line">{place}</span>}
-            {!heading && <span className="card__line">{timeText(a, src, ctx.healthNow)}</span>}
+            {(!heading || part) && <span className="card__line">{timeText(a, src, ctx.healthNow)}</span>}
           </span>
         </summary>
         <div className="card__body">
-          {text}
-          {urgent && (
-            <p className="card__warning">
-              Odczytujemy RCB i RSO co minutę, ale zmiana lub odwołanie może pojawić się tu z opóźnieniem. Kieruj się SMS-em i poleceniami służb.
-            </p>
-          )}
-          {health && hasProblem(health) && (
+          {!part && text}
+          {urgent && <DelayNote />}
+          {!part && health && hasProblem(health) && (
             <p className="card__health card__health--warn">{sourceHealthText(health, src, ctx.healthNow)}. To ostatni poprawny stan.</p>
           )}
           <p className="card__links">

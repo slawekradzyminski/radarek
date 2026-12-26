@@ -76,7 +76,8 @@ Kod: [`web/worker/rcb.ts`](../web/worker/rcb.ts) (pobieranie) i [`importer/src/r
    - Komunikat z RSO i wiadomość z artykułu uznajemy za ten sam alert, gdy są tego samego rodzaju, mają wspólny powiat i dzieli je najwyżej 30 minut, a między nimi nie było zakończenia. Zostaje jeden alert, z treścią, powiatami i linkiem z artykułu.
    - Komunikat, który zniknął z RSO, a nie ma go w artykule, pokazujemy najdłużej do jego terminu z RSO.
    - Gdy gov.pl nie odpowiada, nowe komunikaty z RSO i tak pokazujemy, a odczyt RCB jest oznaczony jako nieudany.
-7. **Opóźnienie.** Alert pojawia się u nas zwykle w ciągu kilku minut od publikacji na gov.pl lub w RSO. Radarek nie zastępuje SMS-a od RCB.
+7. **Ten sam alert w kilku miejscach.** Gdy trwa kilka alertów RCB o identycznym tytule i treści, strona główna pokazuje je na jednej karcie: treść raz, a pod nią każdy obszar z własną godziną, linkiem i historią. Łączymy je tylko na ekranie i bez AI. W danych zostają osobne, więc odwołanie w jednym miejscu usuwa z karty tylko to miejsce. Różnica choćby jednego znaku zostawia dwie karty. Po wybraniu powiatu widać tylko jego alerty.
+8. **Opóźnienie.** Alert pojawia się u nas zwykle w ciągu kilku minut od publikacji na gov.pl lub w RSO. Radarek nie zastępuje SMS-a od RCB.
 
 Przykłady testowe są fikcyjne: [`examples/rcb/`](../examples/rcb/), [`importer/tests/rcb.rs`](../importer/tests/rcb.rs).
 

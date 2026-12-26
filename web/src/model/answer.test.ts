@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import type { Alert, Snapshot, Source } from '../types';
 import { coverage, isSevere, plannedCoverage, regionalCoverage } from './alerts';
-import { answerFor } from './answer';
+import { answerFor, sameMessage } from './answer';
 import { panelModel } from './panel';
 
 const src = (id: string, category: string): Source => ({ id, name: id, publisher: 'P', category, url: '', stale_after_minutes: 90 });
@@ -63,4 +63,19 @@ it('the map: a threat has its own colour, an exercise wins over a warning to com
   expect(coverage(s, sources, new Set(['meteo', 'rcb'])).get('0662')?.threat).toBe(true);
   expect([...plannedCoverage(s, sources)]).toEqual([['0201', 'drill'], ['0202', 'meteo']]);
   expect([...regionalCoverage(s, sources, new Set(['hydro']), isSevere).keys()]).toEqual(['24']);
+});
+
+it('only alerts of the very same title and words read as one', () => {
+  const cards = panelModel(
+    snap([
+      alert('a', 'r', ['0662'], { title: THREAT }),
+      alert('b', 'r', ['1863'], { title: THREAT }),
+      alert('c', 'r', ['1861'], { title: THREAT, text: 't.' }),
+      alert('d', 'r', ['0201'], { title: 'Atak powietrzny na Ukrainę' }),
+      alert('e', 'r', [], { title: THREAT }),
+    ]),
+    sources,
+    null,
+  ).own;
+  expect(sameMessage(cards).map((g) => g.map((c) => c.alert.key).sort().join()).sort()).toEqual(['a,b', 'c', 'd', 'e']);
 });

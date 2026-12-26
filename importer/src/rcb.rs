@@ -744,8 +744,14 @@ fn letter(whole: &str) -> Result<Option<(String, BTreeSet<String>)>, String> {
     if areas.is_empty() {
         return Err("a letter without its counties".into());
     }
-    let said = lines[sent + 1..].iter().filter(|l| !plain_letters(l).starts_with("wiadomosc wyslano"));
-    Ok(Some((said.copied().collect::<Vec<_>>().join(" "), areas)))
+    let after = &lines[sent + 1..];
+    if after.iter().any(|l| plain_letters(l).starts_with("wyslano alert rcb o tresci")) {
+        return Err("two alerts in one letter".into());
+    }
+    // The SMS ends where the letter goes on; a part of it is sometimes pasted again.
+    let goes_on = |l: &str| ["wiadomosc wyslano", "szanowni panstwo"].iter().any(|w| plain_letters(l).starts_with(w));
+    let said: Vec<&str> = after.iter().copied().take_while(|l| !goes_on(l)).collect();
+    Ok(Some((said.join(" "), areas)))
 }
 
 /// The text of the message and its counties: after "Dotyczy:", on the last

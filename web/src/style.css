@@ -409,6 +409,13 @@ details[open] > .card__head::after { transform: rotate(-135deg); margin-top: 10p
 .card--urgent .card__warning { border: 0; padding: 0; }
 .card--urgent .history { border-color: #7c5cc4; }
 .card--urgent :focus-visible { outline-color: #fff; }
+.card--shared .card__group { padding: 0; }
+.card--shared .card__group .card { background: none; border-top: 1px solid #7c5cc4; }
+.card--shared .card__group .card:first-child { border-top: 0; }
+.card--shared .card__group .card__head { padding: 10px 0; }
+.card--shared .card__group .card__head::after { margin-top: 6px; }
+.card--shared .card__group .card__title { font-family: inherit; font-size: 17px; font-weight: 600; line-height: 1.35; letter-spacing: 0; color: inherit; }
+.card--shared .card__group .card__head .card__line { font-size: 15px; }
 .card__text { margin: 0; font-size: 15px; line-height: 1.5; color: var(--ink); white-space: pre-line; }
 .facts { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 5px 12px; font-size: 14px; line-height: 1.45; margin: 10px 0; }
 .facts dt { color: var(--ink-3); }
