@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { UaFile } from '../src/model/ukraine';
 import { ALARMS_CRON, SOURCES_CRON, jobFor } from './schedule';
-import { ALARMS_URL, parseAlarms, readAlarms, refreshAlarms } from './ukraine';
+import { ALARMS_URL, parseAlarms, parseCountry, readAlarms, refreshAlarms } from './ukraine';
 
 const at = new Date('2026-12-23T19:51:00Z');
 const LVIV = 'Львівська область';
@@ -18,10 +18,11 @@ const answer = (status: number, text: string | null = null, seen: Request[] = []
   }) as unknown as typeof fetch;
 
 describe('parseAlarms', () => {
-  it('reads a raion by its own id and leaves other oblasts out', () => {
+  it('reads a raion by its own id and keeps other oblasts in the list of the country only', () => {
     const other = row({ id: 2, location_uid: '114', location_title: 'Сумський район', location_oblast: 'Сумська область' });
-    expect(parseAlarms(body([row(), other]))).toEqual({
+    expect(parseAlarms(body([row(), other]))).toMatchObject({
       alarms: [{ id: '1', raions: ['40'], part: null, type: 'air_raid', level: 'yellow', threats: ['drones'], since: '2026-12-23T19:29:00.104Z' }],
+      country: [{ region: '8', part: 'Ковельський район', raion: true }, { region: '20', part: 'Сумський район', raion: true }],
       source_updated: '2026-12-23T19:50:00.000Z',
     });
   });
@@ -56,6 +57,25 @@ describe('parseAlarms', () => {
   });
 });
 
+describe('parseCountry', () => {
+  it('knows a whole region by its id, also Kyiv and Crimea, and a part of one by its oblast', () => {
+    const rows = [
+      row({ location_type: 'oblast', location_uid: '25', location_title: 'Чернігівська область', location_oblast: 'Чернігівська область' }),
+      row({ location_type: 'city', location_uid: '31', location_title: 'м. Київ', location_oblast: 'м. Київ' }),
+      row({ location_type: 'oblast', location_uid: '29', location_title: 'Автономна Республіка Крим', location_oblast: 'Автономна Республіка Крим' }),
+      row({ location_type: 'hromada', location_uid: '900', location_title: 'Громада', location_oblast: 'Харківська область' }),
+      row({ location_type: 'raion', location_uid: '901', location_title: 'Район', location_oblast: 'Нова область' }),
+    ];
+    expect(parseCountry(rows)!.map((a) => [a.region, a.part, a.raion])).toEqual([['25', null, false], ['31', null, false], ['29', null, false], ['22', 'Громада', false], [null, 'Район', true]]);
+  });
+
+  it('an odd alarm far away makes the country unknown, not the oblasts next to Poland', () => {
+    const read = parseAlarms(body([row(), row({ location_oblast: 'Сумська область', started_at: 'x' })]));
+    expect(read.country).toBeNull();
+    expect(read.alarms).toHaveLength(1);
+  });
+});
+
 describe('readAlarms', () => {
   it('sends the token in the header only', async () => {
     const seen: Request[] = [];
@@ -83,6 +103,15 @@ describe('refreshAlarms', () => {
     await refreshAlarms(kv, 't', new Date('2026-12-23T19:59:00Z'), answer(304, null, seen));
     await refreshAlarms(kv, 't', new Date('2026-12-23T20:00:00Z'), answer(200, body([row()]), seen));
     expect(seen.map((r) => r.headers.has('if-modified-since'))).toEqual([false, true, false]);
+  });
+
+  it('asks for the whole list when it holds none of the country yet', async () => {
+    const seen: Request[] = [];
+    const before = { last_check: at.toISOString(), last_success: at.toISOString(), last_error: null, source_updated: null, last_modified: 'Wed, 23 Dec 2026 19:50:00 GMT', alarms: [] };
+    const kv = store(before);
+    await refreshAlarms(kv, 't', new Date('2026-12-23T19:52:00Z'), answer(200, body([row()]), seen));
+    expect(seen[0].headers.has('if-modified-since')).toBe(false);
+    expect(kv.file().country).toHaveLength(1);
   });
 
   it('a failure ends no alarm and does not count as a check that worked', async () => {

@@ -39,7 +39,7 @@ export function Attribution({ sources }: { sources: Source[] }) {
       </li>
       {LIVE && (
         <li>
-          Rejony Ukrainy:{' '}
+          Rejony i obwody Ukrainy:{' '}
           <a href="https://data.humdata.org/dataset/cod-ab-ukr" {...ext}>
             Kartographia, OCHA
           </a>{' '}
@@ -105,7 +105,7 @@ export function Attribution({ sources }: { sources: Source[] }) {
           <a href="https://alerts.in.ua/" {...ext}>
             alerts.in.ua
           </a>
-          . To osobna warstwa mapy dla obwodów wołyńskiego, lwowskiego i zakarpackiego. Nie są ostrzeżeniami dla polskich powiatów i nie wliczamy ich do alertów.
+          . To osobna warstwa mapy. Nie są ostrzeżeniami dla polskich powiatów i nie wliczamy ich do alertów.
         </p>
         <p>Mapa:</p>
         {map}

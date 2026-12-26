@@ -48,13 +48,13 @@
 - **Źródło:** Natural Earth 1:10 mln, `https://naciscdn.org/naturalearth/10m/cultural/ne_10m_admin_0_countries_pol.zip`
   (wariant z granicami uznawanymi przez Polskę).
 - **Data pobrania:** 22 grudnia 2026.
-- **Przetworzenie:** [`web/scripts/neighbours.mjs`](../../scripts/neighbours.mjs). Zostaje ląd od wschodniej Anglii po Ukrainę i od Bułgarii po południową Finlandię, wygładzone z tolerancją 1 km, bez wysp mniejszych niż 40 km²,
+- **Przetworzenie:** [`web/scripts/neighbours.mjs`](../../scripts/neighbours.mjs). Zostaje ląd od wschodniej Anglii po Kaukaz i od Bułgarii po południową Finlandię, wygładzone z tolerancją 1 km, bez wysp mniejszych niż 40 km²,
   i polskie nazwy. Zalewy, które Natural Earth zalicza do jezior (warstwa `ne_10m_lakes`), wycinamy z lądu. Morze to tło mapy. Położenie podpisów ustaliliśmy sami. Polskiego wybrzeża i granic Polski z tego źródła nie rysujemy, bo nasze są z PRG. Obszar Polski i jej wody (`scripts/prg/morze.geojson`, z BDOO i PRG) wycinamy z tego lądu, żeby nie wystawał spod naszego wybrzeża. Cieśninę Pilawską, której w źródle nie ma, dodaliśmy sami; jej szerokość na mapie jest umowna. Granice sąsiadów przedłużamy do najbliższego punktu granicy z PRG.
 - **Warunki:** domena publiczna.
 
-# Rejony Ukrainy — `rejony-ua.json`
+# Rejony i obwody Ukrainy — `rejony-ua.json`, `obwody-ua.json`
 
 - **Źródło:** OCHA, [Ukraine - Subnational Administrative Boundaries](https://data.humdata.org/dataset/cod-ab-ukr), na podstawie danych przedsiębiorstwa „Kartographia”, wydanie z 11 listopada 2026.
-- **Data pobrania:** 23 grudnia 2026, 17 rejonów obwodów wołyńskiego, lwowskiego i zakarpackiego.
-- **Przetworzenie:** [`web/scripts/raions.mjs`](../../scripts/raions.mjs). Kształty są uproszczone z dokładnością do około 500 m i 0,001°. Rejon łączymy z numerem z alerts.in.ua po ukraińskiej nazwie w obwodzie. Polskie nazwy są w [`web/src/model/raions.ts`](../../src/model/raions.ts). Granicę Polski rysujemy z PRG, nad rejonami.
+- **Data pobrania:** 23 grudnia 2026, 17 rejonów obwodów wołyńskiego, lwowskiego i zakarpackiego. Obwody całej Ukrainy pobrano 26 grudnia 2026.
+- **Przetworzenie:** [`web/scripts/raions.mjs`](../../scripts/raions.mjs). Kształty są uproszczone z dokładnością do około 500 m i 0,001°, a obwodów do około 1,5 km. Rejon łączymy z numerem z alerts.in.ua po ukraińskiej nazwie w obwodzie. Polskie nazwy są w [`web/src/model/raions.ts`](../../src/model/raions.ts). Granicę Polski rysujemy z PRG, nad rejonami.
 - **Warunki:** [CC BY 3.0 IGO](https://creativecommons.org/licenses/by/3.0/igo/), z podaniem źródła i informacją o zmianach.

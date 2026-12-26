@@ -43,13 +43,14 @@ Kod: [`web/worker/gauges.ts`](../web/worker/gauges.ts). Co 10 minut pobieramy `h
 
 Kod: [`web/worker/ukraine.ts`](../web/worker/ukraine.ts), [`web/src/model/ukraine.ts`](../web/src/model/ukraine.ts). Osobny cron co minutę pobiera `https://api.alerts.in.ua/v1/alerts/active.json`. Nie uruchamia pozostałych źródeł. Token jest tylko w Workerze.
 
-1. **Co to jest.** Warstwa mapy, którą włącza użytkownik, dla 17 rejonów obwodów wołyńskiego, lwowskiego i zakarpackiego. To nie są ostrzeżenia dla Polski: nie wliczamy ich do alertów i nie przypisujemy do powiatów.
+1. **Co to jest.** Warstwa mapy, którą włącza użytkownik, dla 17 rejonów obwodów wołyńskiego, lwowskiego i zakarpackiego, a po przełączeniu dla całej Ukrainy z podziałem na obwody. Przycisk warstwy od razu podaje, w ilu miejscach przy Polsce trwa alarm. To nie są ostrzeżenia dla Polski: nie wliczamy ich do alertów i nie przypisujemy do powiatów.
 2. **Miejsce.** Alarm dla obwodu zaznacza wszystkie jego rejony. Alarm dla gminy lub miasta zaznacza rejon słabiej, z dopiskiem „część rejonu”. Miejsca spoza naszej listy pokazujemy słownie i nie zgadujemy ich położenia.
-3. **Poziom i zagrożenie.** Kolor to poziom podany przez źródło, a brak poziomu oznacza czerwony, tak jak w alerts.in.ua. Rodzaj zagrożenia podajemy tylko z pola `threat_type`. Gdy go nie ma, piszemy, że źródło go nie podało.
+3. **Poziom i zagrożenie.** Kolor to poziom podany przez źródło, a brak poziomu oznacza czerwony, tak jak w alerts.in.ua. Znaczenie poziomów podajemy za [raportem alerts.in.ua](https://alerts.in.ua/llm): żółty to drony, czerwony to rakiety lub zmasowany atak. Dokładniejsze zagrożenie podajemy tylko z pola `threat_type`. Gdy go nie ma, piszemy to, co oznacza poziom, a przy alarmie dodajemy, że źródło podało tylko poziom.
 4. **Świeżość.** Po 3 minutach bez udanego sprawdzenia oznaczamy alarmy jako nieaktualne i nie piszemy, jak długo trwają. Po godzinie przestajemy je pokazywać i mówimy, że nie wiemy. Wiek danych liczymy według zegara serwera.
 5. **Błędy.** Nieudany odczyt, niepełna lista, alarm, którego nie umiemy odczytać, albo lista starsza od zapisanej nie zmieniają alarmów. Kończy je tylko poprawna pełna lista bez nich.
 6. **Zapytania.** Wysyłamy `If-Modified-Since`, a odpowiedź 304 potwierdza zapisane dane. Co 10 minut pobieramy całą listę, bo nagłówek ma dokładność do sekundy.
-7. **Opóźnienie.** Odczyt jest co minutę, KV może pokazać zmianę po kolejnej minucie lub później, a otwarta strona pyta co 30 sekund, gdy warstwa jest włączona. Alarm widać więc zwykle po 1–3 minutach.
+7. **Opóźnienie.** Odczyt jest co minutę, KV może pokazać zmianę po kolejnej minucie lub później, a otwarta strona pyta co 30 sekund, gdy warstwa jest włączona, a co minutę, gdy widać tylko przycisk. Alarm widać więc zwykle po 1–3 minutach.
+8. **Cała Ukraina.** Obwód ma kolor najwyższego poziomu, który w nim obowiązuje. Zaznaczamy go w całości, gdy alarm dotyczy całego obwodu albo każdego z jego rejonów. W innym razie piszemy „część obwodu”. Alarmy trwające ponad dwa tygodnie są na osobnej liście i nie ma ich na mapie, bo alerts.in.ua też nie liczy ich jako bieżących. Alarm, którego nie umiemy odczytać, unieważnia tylko tę listę, a nie alarmy przy Polsce.
 
 ## Jakość powietrza GIOŚ
 

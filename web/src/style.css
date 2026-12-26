@@ -215,12 +215,18 @@ a { color: var(--focus); }
 .map-frame { position: relative; flex: 1; min-height: 0; }
 /* The layer of alarms in Ukraine: over the corner of the map, on a phone under it. */
 .ua-toggle { position: absolute; top: 0; left: 0; z-index: 900; min-height: 44px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); font: inherit; font-size: 15px; font-weight: 600; line-height: 1.3; text-align: left; white-space: nowrap; box-shadow: 0 2px 8px rgba(15, 23, 42, .12); cursor: pointer; }
+.ua-toggle--red { border-color: var(--ua-red-line); }
+.ua-toggle--yellow { border-color: var(--ua-yellow-line); }
+.ua-toggle__now { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 400; color: var(--ink-2); }
+.ua-toggle__near--phone { display: none; }
+.ua-toggle__now .ua__mark { width: 11px; height: 11px; }
+.ua-toggle--red .ua-toggle__now, .ua-toggle--yellow .ua-toggle__now { font-weight: 600; color: var(--ink); }
 .ua-toggle:hover { background: var(--hover); }
 .ua__head { display: flex; align-items: center; gap: 10px; }
 .ua__close { width: 44px; height: 44px; margin: -6px -10px -6px auto; border: 0; border-radius: 10px; background: none; color: var(--ink-2); font: inherit; font-size: 24px; cursor: pointer; }
 .ua__close:hover { background: var(--hover); }
 .ua__flag { display: inline-block; flex: none; width: 20px; height: 14px; border-radius: 2px; background: linear-gradient(#0057b7 50%, #ffd700 50%); }
-.ua__panel { position: absolute; top: 12px; left: 12px; z-index: 900; width: 300px; max-height: min(420px, calc(100dvh - 240px)); overflow-y: auto; padding: 12px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); font-size: 15px; }
+.ua__panel { position: absolute; top: 12px; left: 12px; z-index: 900; width: 316px; max-height: min(420px, calc(100dvh - 240px)); overflow-y: auto; padding: 12px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); font-size: 15px; }
 .ua__panel h2 { margin: 8px 0 0; font-size: 18px; }
 .ua__panel h2:focus { outline: none; }
 .ua__panel p { margin: 8px 0; }
@@ -228,6 +234,16 @@ a { color: var(--focus); }
 .ua__panel .ua__check { margin-top: 0; color: var(--ink-3); font-size: 14px; }
 .ua__panel .ua__check--old { padding: 8px 10px; border: 1px solid var(--warn-line); border-radius: 8px; background: var(--warn-bg); color: var(--warn-ink); }
 .ua__panel .ua__note { margin-bottom: 0; padding-top: 8px; border-top: 1px solid var(--line); font-size: 14px; color: var(--ink-3); }
+.ua__scope { display: flex; gap: 4px; margin: 8px 0; padding: 4px; border-radius: 10px; background: var(--ground); }
+.ua__scope button { flex: 1; min-height: 44px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: var(--ink-2); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.ua__scope button[aria-pressed='true'] { background: var(--ink); color: var(--on-ink); }
+.ua__more { border-top: 1px solid var(--line); font-size: 14px; }
+.ua__more summary { min-height: 44px; display: flex; align-items: center; font-weight: 600; cursor: pointer; }
+.ua__more summary::before { content: '▸'; width: 16px; }
+.ua__more[open] summary::before { content: '▾'; }
+.ua__more ul { margin: 0 0 8px; padding: 0; list-style: none; }
+.ua__more li { display: flex; gap: 10px; margin-bottom: 8px; }
+.ua__more li .ua__mark { margin-top: 3px; }
 .ua__list, .ua__alarms { margin: 8px 0; padding: 0; list-style: none; }
 .ua__alarms li { padding: 6px 0; display: flex; flex-direction: column; }
 .ua__list button { width: 100%; min-height: 44px; padding: 6px 4px; display: flex; align-items: center; gap: 10px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
@@ -237,7 +253,8 @@ a { color: var(--focus); }
 .ua__mark { flex: none; width: 14px; height: 14px; border-radius: 3px; border: 1px solid; }
 .ua__mark--red { background: var(--ua-red); border-color: var(--ua-red-line); }
 .ua__mark--yellow { background: var(--ua-yellow); border-color: var(--ua-yellow-line); }
-.ua__mark--stale { background: var(--edge); border: 1px dashed var(--ink-3); }
+.ua__mark--none { background: none; border-color: var(--ink-3); }
+.ua__mark--stale, .ua__mark--unknown { background: var(--edge); border: 1px dashed var(--ink-3); }
 .raion { cursor: pointer; }
 .map--ukraine .land-label[data-name='Ukraina'] { display: none; }
 #map { height: 100%; background: var(--map-water); font: inherit; }
@@ -463,6 +480,9 @@ details[open] > .card__head::after { transform: rotate(-135deg); margin-top: 10p
   .legend { justify-content: flex-start; padding: 10px 20px 14px; }
   .ua__panel { position: static; width: auto; max-height: none; margin: 12px 20px 0; }
   .ua-toggle { padding: 4px 8px; font-size: 13px; }
+  .ua-toggle__now { gap: 5px; font-size: 12px; }
+  .ua-toggle__near { display: none; }
+  .ua-toggle__near--phone { display: inline; }
   .ua-toggle .ua__flag { width: 16px; height: 11px; }
   .leaflet-control-zoom { display: none; }
   .facts { grid-template-columns: 84px minmax(0, 1fr); }

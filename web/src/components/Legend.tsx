@@ -3,7 +3,7 @@ import type { CoverageInfo, Planned, StationPin } from '../model/alerts';
 import { gaugeState, type Gauge } from '../model/gauges';
 import type { HydroShape } from '../model/hydro';
 import { HYDRO_NAMES } from '../model/mapLabels';
-import type { RaionState } from '../model/ukraine';
+import type { PlaceState } from '../model/ukraine';
 import type { Snapshot, Source } from '../types';
 
 interface Props {
@@ -16,7 +16,7 @@ interface Props {
   shapes: Map<string, HydroShape>;
   gauges: Gauge[];
   /** Null while the layer of alarms in Ukraine is off. */
-  ukraine: { states: RaionState[]; stale: boolean } | null;
+  ukraine: { states: PlaceState[]; stale: boolean; all: boolean } | null;
 }
 
 const Swatch = ({ fill, stroke, dashed }: { fill: string; stroke: string; dashed?: boolean }) => (
@@ -56,9 +56,9 @@ export function Legend({ snap, sourceOf, coverage, planned, regional, stations, 
     regional.size > 0 && { text: 'Rzeki: liczba ostrzeżeń w województwie, nie w każdym powiecie', mark: <Swatch fill={REGIONAL_FILL} stroke={COLORS.hydro.stroke} /> },
     stations.some((s) => !s.alarm) && { text: 'Stacja GIOŚ: poziom informowania', mark: <span className="station-pin station-pin--dot" /> },
     stations.some((s) => s.alarm) && { text: 'Stacja GIOŚ: poziom alarmowy', mark: <span className="station-pin station-pin--dot station-pin--alarm" /> },
-    abroad('red') && { text: 'Ukraina: alarm, poziom czerwony', mark: <UaSwatch kind="red" /> },
-    abroad('yellow') && { text: 'Ukraina: alarm, poziom żółty', mark: <UaSwatch kind="yellow" /> },
-    !!ukraine && !ukraine.stale && ukraine.states.some((s) => s.partial) && { text: 'Ukraina: linia przerywana, alarm w części rejonu', mark: <Swatch fill="transparent" stroke="var(--ink-3)" dashed /> },
+    abroad('red') && { text: 'Ukraina: poziom czerwony (rakiety lub zmasowany atak)', mark: <UaSwatch kind="red" /> },
+    abroad('yellow') && { text: 'Ukraina: poziom żółty (drony)', mark: <UaSwatch kind="yellow" /> },
+    !!ukraine && !ukraine.stale && ukraine.states.some((s) => s.partial) && { text: `Ukraina: linia przerywana, alarm w części ${ukraine.all ? 'obwodu' : 'rejonu'}`, mark: <Swatch fill="transparent" stroke="var(--ink-3)" dashed /> },
     !!ukraine?.stale && ukraine.states.length > 0 && { text: 'Ukraina: ostatnie znane alarmy, dane nieaktualne', mark: <UaSwatch kind="stale" /> },
   ].filter((r) => !!r);
   if (!rows.length) return null;

@@ -23,17 +23,22 @@ async function open(page: Page, answer: () => object | null, url = '/') {
 }
 const panel = (page: Page) => page.locator('#ua-panel');
 
-test('the layer is off and unread until asked for, and leaves the Polish alerts as they were', async ({ page }) => {
-  const reads = await open(page, () => file(ALARMS));
+const COUNTRY = [
+  { id: '1', region: '8', part: 'Ковельський район', raion: true, type: 'air_raid', level: 'yellow', threats: ['drones'], since: '2026-12-21T15:06:00Z' },
+  { id: '5', region: '25', part: null, raion: false, type: 'air_raid', level: 'red', threats: ['ballistic_missiles'], since: '2026-12-21T15:20:00Z' },
+  { id: '6', region: '29', part: null, raion: false, type: 'air_raid', level: 'red', threats: [], since: '2022-12-10T22:00:00Z' },
+];
+
+test('the layer is off until asked for, and leaves the Polish alerts as they were', async ({ page }) => {
+  await open(page, () => file(ALARMS));
   const list = await page.locator('#list').innerText();
   const answer = await page.locator('.answer').innerText();
   await expect(page.locator('path.raion')).toHaveCount(0);
-  expect(reads.count).toBe(0);
   await page.locator('#ua-toggle').click();
   await expect(page.locator('path.raion')).toHaveCount(17);
   await expect(page.locator('path.raion--yellow')).toHaveCount(2);
   await expect(page.locator('path.raion--red')).toHaveCount(1);
-  await expect(page.locator('#legend')).toContainText('Ukraina: alarm, poziom żółty');
+  await expect(page.locator('#legend')).toContainText('Ukraina: poziom żółty (drony)');
   await expect(panel(page)).toContainText('nie dla Polski');
   expect(await page.locator('#list').innerText()).toBe(list);
   expect(await page.locator('.answer').innerText()).toBe(answer);
@@ -62,9 +67,14 @@ const covered = (page: Page) => page.evaluate(() => {
 
 test('the button lies beside Poland on the map, and stays in view over another part of it', async ({ page }) => {
   await open(page, () => file(ALARMS));
+  await expect(page.locator('#ua-toggle')).toContainText(': 4');
   await page.clock.runFor(1500);
   expect(await inside(page)).toBe(true);
   expect(await covered(page)).toBe(0);
+  // The longest of its texts.
+  await page.clock.runFor(4 * 60_000);
+  await expect(page.locator('#ua-toggle')).toContainText('nie wiemy');
+  await expect.poll(() => covered(page)).toBe(0);
   await page.goto('/powiat-klodzki');
   await page.locator('#ua-toggle').waitFor();
   await page.clock.runFor(1500);
@@ -108,15 +118,72 @@ test('all 17 raions fit on the map after the switch, and the panel hides no coun
   expect(covered).toBe(0);
 });
 
+test('the button says without a click whether there is an alarm near Poland', async ({ page }) => {
+  let body: object | null = file(ALARMS);
+  await open(page, () => body);
+  const button = page.locator('#ua-toggle');
+  await expect(button).toContainText(': 4');
+  await expect(button).toHaveClass(/ua-toggle--red/);
+  body = file([], { last_success: '2026-12-21T15:31:00Z' });
+  await page.clock.runFor(61_000);
+  await expect(button).toContainText(': brak');
+  await expect(button).toHaveClass(/ua-toggle--none/);
+  body = null;
+  await page.clock.runFor(5 * 60_000);
+  await expect(button).toContainText('nie wiemy');
+});
+
+test('the levels are explained', async ({ page }) => {
+  await open(page, () => file(ALARMS));
+  await page.locator('#ua-toggle').click();
+  await expect(panel(page).getByRole('button', { name: /Rejon kowelski/ })).toContainText('Alarm powietrzny: drony');
+  await page.locator('#ua-more summary').click();
+  await expect(page.locator('#ua-more')).toContainText('Trzeba od razu zejść do schronu');
+});
+
+test('all of Ukraine by oblast, and back', async ({ page }) => {
+  await open(page, () => file(ALARMS, { country: COUNTRY }));
+  await page.locator('#ua-toggle').click();
+  await expect(page.locator('path.raion')).toHaveCount(17);
+  await panel(page).getByRole('button', { name: 'Cała Ukraina' }).click();
+  await expect(page.locator('path.raion')).toHaveCount(27);
+  await expect(page.locator('path.raion--red')).toHaveCount(1);
+  await expect(page.locator('path.raion--yellow')).toHaveCount(1);
+  await expect(panel(page).getByRole('button', { name: /Obwód wołyński/ })).toContainText('część obwodu');
+  await expect(page.locator('#ua-standing')).toContainText('Alarmy dłuższe niż dwa tygodnie: 1');
+  await page.clock.runFor(1500);
+  await expect
+    .poll(() => page.evaluate(() => {
+      const m = document.querySelector('#map')!.getBoundingClientRect();
+      return [...document.querySelectorAll('path.raion')].filter((p) => { const b = p.getBoundingClientRect(); return b.left < m.left || b.right > m.right || b.top < m.top || b.bottom > m.bottom; }).length;
+    }))
+    .toBe(0);
+  await panel(page).getByRole('button', { name: /Obwód czernihowski/ }).click();
+  await expect(panel(page)).toContainText('Alarm powietrzny: rakiety balistyczne');
+  await panel(page).getByRole('button', { name: 'Wszystkie obwody' }).click();
+  await panel(page).getByRole('button', { name: 'Przy Polsce' }).click();
+  await expect(page.locator('path.raion')).toHaveCount(17);
+});
+
+test('without the list of the country the page says so, and keeps the raions', async ({ page }) => {
+  await open(page, () => file(ALARMS, { country: null }));
+  await page.locator('#ua-toggle').click();
+  await panel(page).getByRole('button', { name: 'Cała Ukraina' }).click();
+  await expect(panel(page)).toContainText('Nie mamy teraz listy alarmów dla całej Ukrainy');
+  await expect(panel(page)).not.toContainText('Brak bieżących alarmów');
+  await panel(page).getByRole('button', { name: 'Przy Polsce' }).click();
+  await expect(panel(page).getByRole('button', { name: /Rejon kowelski/ })).toBeVisible();
+});
+
 test('a raion says the threat its source gave, and says so when it gave none', async ({ page }) => {
   await open(page, () => file(ALARMS));
   await page.locator('#ua-toggle').click();
   await panel(page).getByRole('button', { name: /Rejon kowelski/ }).click();
-  await expect(panel(page)).toContainText('Zagrożenie: drony');
-  await expect(panel(page)).toContainText('Od 16:06, trwa 24 min');
+  await expect(panel(page)).toContainText('Alarm powietrzny: drony');
+  await expect(panel(page)).toContainText('Poziom żółty, od 16:06, trwa 24 min');
   await panel(page).getByRole('button', { name: 'Wszystkie rejony' }).click();
   await panel(page).getByRole('button', { name: /Rejon jaworowski/ }).click();
-  await expect(panel(page)).toContainText('Źródło nie podało rodzaju zagrożenia');
+  await expect(panel(page)).toContainText('Źródło podało tylko poziom alarmu');
 });
 
 test('part of a raion and an unknown place are told apart', async ({ page }) => {

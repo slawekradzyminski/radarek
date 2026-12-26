@@ -31,9 +31,9 @@ import { areasOf, countyAt, hydroIndex, hydroShapes, reaches, type HydroGeo } fr
 import { announcedStart, dayKey, endOfDay, historyEvents, snapshotAt, type HistoryEvent } from '../model/history';
 import { countySpots, hydroSpots, warningLabels } from '../model/mapLabels';
 import { panelModel, tooltipLines } from '../model/panel';
-import { raionStates, uaFreshness } from '../model/ukraine';
+import { raionStates, regionStates, uaBrief, uaFreshness } from '../model/ukraine';
 import type { Alert, AreaInfo, DemoData, Source } from '../types';
-import { DEMO, GAUGES_URL, HYDRO_AREAS_URL, LIVE, NEIGHBOURS_URL, PHONE_QUERY, RAIONS_URL, RIVERS_URL } from './config';
+import { DEMO, GAUGES_URL, HYDRO_AREAS_URL, LIVE, NEIGHBOURS_URL, PHONE_QUERY, RAIONS_URL, REGIONS_URL, RIVERS_URL, UA_BRIEF_MS, UA_REFETCH_MS } from './config';
 import { countyPlaces, pageTitle, placePath, type Place } from '../model/slugs';
 import { readTime, shareUrl, writeUrl } from './url';
 
@@ -157,11 +157,15 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
   const [uaPicked, setUaPicked] = useState(false);
   const [raion, setRaion] = useState<string | null>(null);
   const uaOn = LIVE && uaPicked && !historyOpen;
-  const ua = useUkraine(uaOn);
-  const raionFile = useJsonFile<RaionGeo>(RAIONS_URL, uaOn);
+  const [uaAll, setUaAll] = useState(false);
+  // Read also while the layer is off: its button says whether there is an alarm.
+  const ua = useUkraine(LIVE && !historyOpen, uaOn ? UA_REFETCH_MS : UA_BRIEF_MS);
+  const raionFile = useJsonFile<RaionGeo>(RAIONS_URL, uaOn && !uaAll);
+  const regionFile = useJsonFile<RaionGeo>(REGIONS_URL, uaOn && uaAll);
+  const uaShapes = uaAll ? regionFile : raionFile;
   const uaState = uaFreshness(ua.file, ua.now);
-  const raions = useMemo(() => (uaState === 'gone' ? [] : raionStates(ua.file)), [ua.file, uaState]);
-  const ukraine = useMemo(() => (uaOn ? { geo: raionFile.data, states: raions, stale: uaState !== 'fresh', picked: raion } : null), [uaOn, raionFile.data, raions, uaState, raion]);
+  const uaStates = useMemo(() => (uaState === 'gone' ? [] : uaAll ? regionStates(ua.file, ua.now) : raionStates(ua.file)), [ua.file, uaState, uaAll]);
+  const ukraine = useMemo(() => (uaOn ? { geo: uaShapes.data, states: uaStates, stale: uaState !== 'fresh', picked: raion, all: uaAll } : null), [uaOn, uaShapes.data, uaStates, uaState, raion, uaAll]);
 
   const slugs = useMemo(() => new Map(countyPlaces(areas).map((p) => [p.code, p.slug])), [areas]);
   const slug = commune?.slug ?? (selected ? slugs.get(selected)! : null);
@@ -195,6 +199,7 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
 
   const showUkraine = (on: boolean) => {
     setUaPicked(on);
+    setUaAll(false);
     setRaion(null);
     // The close button is gone; the keyboard goes back to the one on the map.
     if (!on) requestAnimationFrame(() => document.getElementById('ua-toggle')?.focus({ preventScroll: true }));
@@ -316,6 +321,7 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
             gauges={highGauges}
             ukraine={ukraine}
             onRaion={setRaion}
+            uaBrief={uaBrief(ua.file, ua.failed, ua.now)}
             onUkraine={LIVE && !historyOpen && !uaOn ? () => showUkraine(true) : null}
             selected={selected}
             phone={phone}
@@ -326,8 +332,13 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
             <UkraineLayer
               onClose={() => showUkraine(false)}
               data={ua}
-              noShapes={raionFile.failed && !raionFile.data}
-              states={raions}
+              noShapes={uaShapes.failed && !uaShapes.data}
+              states={uaStates}
+              all={uaAll}
+              onAll={(all) => {
+                setUaAll(all);
+                setRaion(null);
+              }}
               picked={raion}
               onPick={setRaion}
             />

@@ -13,6 +13,7 @@ export const SIRENS_URL = '/data/syreny.json';
 export const GAUGES_URL = '/data/wodowskazy.json';
 export const UKRAINE_URL = '/data/alarmy-ua.json';
 export const RAIONS_URL = '/geo/rejony-ua.json';
+export const REGIONS_URL = '/geo/obwody-ua.json';
 export const RIVERS_URL = '/geo/rzeki.json';
 export const NEIGHBOURS_URL = '/geo/sasiedzi.json';
 export const HYDRO_AREAS_URL = '/geo/obszary-hydro.json';
@@ -25,9 +26,11 @@ export const CONTACT = 'kontakt@radarek.pl';
 export const REFETCH_MS = 5 * 60_000;
 /**
  * Alarms in Ukraine: the Worker checks every minute and they are out of date
- * after three, so the page asks twice a minute while the layer is on.
+ * after three, so the page asks twice a minute while the layer is on, and once
+ * for the button that opens it.
  */
 export const UA_REFETCH_MS = 30_000;
+export const UA_BRIEF_MS = 60_000;
 /** How often the open page re-ages the followed snapshot against the clock. */
 export const AGE_MS = 60_000;
 /** A request that hangs longer is abandoned; the last data stays. */

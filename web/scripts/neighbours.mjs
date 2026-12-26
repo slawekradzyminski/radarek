@@ -15,8 +15,8 @@ const NAME = 'ne_10m_admin_0_countries_pol';
 const URL_ = `https://naciscdn.org/naturalearth/10m/cultural/${NAME}.zip`;
 const LAKES = 'https://naciscdn.org/naturalearth/10m/physical/ne_10m_lakes.zip';
 const OUT = new URL('../public/geo/sasiedzi.json', import.meta.url);
-/** As far as the map can be dragged. */
-const BBOX = '0,41,38,62';
+/** As far as the map can be dragged, and all around Ukraine. */
+const BBOX = '0,40,46,63';
 /**
  * Where the names go: the middle of the country, then, for the neighbours, a
  * place near Poland for when the middle is out of view.
@@ -24,6 +24,7 @@ const BBOX = '0,41,38,62';
 const SEAS = [
   ['Morze Bałtyckie', [19.3, 56.2], [16.1, 54.95]],
   ['Morze Północne', [4.2, 55.6]],
+  ['Morze Czarne', [33.2, 43.6]],
 ];
 const LABELS = [
   ['Niemcy', [10.3, 51.2], [13.55, 51.9]],

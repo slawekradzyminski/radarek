@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { FETCH_TIMEOUT_MS, UA_REFETCH_MS, UKRAINE_URL } from '../app/config';
+import { FETCH_TIMEOUT_MS, UKRAINE_URL } from '../app/config';
 import type { UaFile } from '../model/ukraine';
 
 export interface UkraineData {
@@ -10,10 +10,10 @@ export interface UkraineData {
 }
 
 /**
- * The alarms in Ukraine, read only while their layer is on and the tab is
- * visible. A failed read keeps the last file, which then goes out of date.
+ * The alarms in Ukraine, read every `every` ms while the tab is visible and
+ * they can be shown. A failed read keeps the last file, which then goes out of date.
  */
-export function useUkraine(on: boolean): UkraineData {
+export function useUkraine(on: boolean, every: number): UkraineData {
   const [state, setState] = useState<UkraineData>(() => ({ file: null, failed: false, now: new Date() }));
   useEffect(() => {
     if (!on) return;
@@ -40,13 +40,13 @@ export function useUkraine(on: boolean): UkraineData {
       }
     };
     void read();
-    const id = setInterval(read, UA_REFETCH_MS);
+    const id = setInterval(read, every);
     document.addEventListener('visibilitychange', read);
     return () => {
       stop.abort();
       clearInterval(id);
       document.removeEventListener('visibilitychange', read);
     };
-  }, [on]);
+  }, [on, every]);
   return state;
 }
