@@ -1,9 +1,9 @@
 import { useMemo } from 'react';
-import { RAIONS_URL, REGIONS_URL } from '../app/config';
+import { ALL_RAIONS_URL, NEIGHBOURS_URL, NEAR_REGIONS_URL, RAIONS_URL, REGIONS_URL } from '../app/config';
 import { useJsonFile } from '../hooks/useJsonFile';
-import { drawn, projection, type Drawn } from '../model/drawing';
+import { drawn, projection, shapesOnly } from '../model/drawing';
 import { RAIONS, REGIONS } from '../model/raions';
-import { LEVELS, type PlaceState } from '../model/ukraine';
+import { LEVELS, raionMarks, standingText, type PlaceState, type RaionMark, type RaionPlace, type Standing, type UaFile } from '../model/ukraine';
 
 const point = projection(21.6, 52.5, 50);
 type City = [name: string, lon: number, lat: number, end?: boolean];
@@ -23,58 +23,119 @@ const FAR_CITIES: City[] = [
   ['Odesa', 30.72, 46.48],
   ['Dniepr', 35.04, 48.46],
 ];
+/** Where its name goes; it is no city, so it has no dot. */
+const CRIMEA = [34.3, 45.3];
+type Name = [name: string, lon: number, lat: number, sea?: boolean];
+/** What lies around, named where this view has room for it. */
+const FAR_LANDS: Name[] = [
+  ['Polska', 22.75, 51.15],
+  ['Białoruś', 27.6, 52.2],
+  ['Rosja', 38.2, 51.3],
+  ['Słowacja', 21.15, 48.95],
+  ['Węgry', 20.8, 47.65],
+  ['Rumunia', 25.4, 46.8],
+  ['Mołdawia', 28.2, 47.3],
+  ['Morze Czarne', 31.5, 44.7, true],
+];
+const NEAR_LANDS: Name[] = [
+  ['Polska', 22.8, 50.85],
+  ['Białoruś', 24.6, 52.02],
+  ['Ukraina', 25.9, 49.6],
+  ['Słowacja', 21.95, 48.95],
+  ['Węgry', 21.9, 48.15],
+  ['Rumunia', 23.5, 47.8],
+];
 
 interface Props {
-  /** All of Ukraine by oblast, not the raions next to Poland. */
+  /** All of Ukraine, not the raions next to Poland. */
   all: boolean;
+  file: UaFile | null;
+  now: Date;
+  /** What is told of each region, or of each raion next to Poland. */
   states: PlaceState[];
+  /** Regions under an alarm that has stood for weeks or years. */
+  standing: Standing[];
   /** `known`: in force now; `last`: as of a read that is out of date; `none`: nothing to colour by. */
   data: 'known' | 'last' | 'none';
   picked: string | null;
   onPick: (uid: string) => void;
 }
 
-/** Where the alarms are declared. The list under it is the way in by keyboard. */
-export function UkraineMap({ all, states, data, picked, onPick }: Props) {
-  const shapes = useJsonFile<unknown>(all ? REGIONS_URL : RAIONS_URL, true);
+/**
+ * Where the alarms are declared, drawn as the map of Poland on /syreny: raions
+ * in thin lines, the oblasts over them. The list under it is the way in by keyboard.
+ */
+export function UkraineMap({ all, file, now, states, standing, data, picked, onPick }: Props) {
+  const raions = useJsonFile<unknown>(all ? ALL_RAIONS_URL : RAIONS_URL, true);
+  const oblasts = useJsonFile<unknown>(all ? REGIONS_URL : NEAR_REGIONS_URL, true);
+  // Both only for orientation: without them the alarms still show.
   const poland = useJsonFile<unknown>('/geo/wojewodztwa.geojson', true);
-  const places = useMemo(() => (shapes.data ? drawn<{ uid: string }>(shapes.data, point) : []), [shapes.data]);
-  const regions = useMemo(() => (poland.data ? drawn<{ woj: string }>(poland.data, point) : []), [poland.data]);
-  if (shapes.failed) return <p className="note">Nie udało się wczytać mapy. Lista niżej jest kompletna.</p>;
-  // The shapes of the other view stay until the new ones come.
-  const names = new Map((all ? REGIONS : RAIONS).map((r) => [r.uid, r.name]));
-  if (!places.length || !places.every((p) => names.has(p.props.uid))) return <div className={`ua-map ua-map--wait${all ? ' ua-map--all' : ''}`} />;
+  const around = useJsonFile<unknown>(NEIGHBOURS_URL, true);
+  const places = useMemo(() => (raions.data ? drawn<Partial<RaionPlace> & { uid?: string }>(raions.data, point) : []), [raions.data]);
+  const outlines = useMemo(() => (oblasts.data ? drawn<{ uid: string }>(oblasts.data, point) : []), [oblasts.data]);
+  const voivodeships = useMemo(() => (poland.data ? drawn<{ woj: string }>(poland.data, point) : []), [poland.data]);
+  const lands = useMemo(() => (around.data ? drawn<{ name: string }>(shapesOnly(around.data), point) : []), [around.data]);
+  const marks = useMemo<(RaionMark | null)[]>(
+    () => (all ? raionMarks(file, now, places.map((p) => p.props as RaionPlace)) : places.map((p) => states.find((s) => s.uid === p.props.uid) ?? null)),
+    [all, file, now, places, states],
+  );
+  if (raions.failed || oblasts.failed) return <p className="note">Nie udało się wczytać mapy. Lista niżej jest kompletna.</p>;
+  if (!places.length || !outlines.length) return <div className={`ua-map ua-map--wait${all ? ' ua-map--all' : ''}`} />;
 
+  const names = new Map((all ? REGIONS : RAIONS).map((r) => [r.uid, r.name]));
   const edge = (i: 0 | 1 | 2 | 3) => Math[i < 2 ? 'min' : 'max'](...places.map((p) => p.box[i]));
-  const pad = all ? 12 : 8;
-  // Next to Poland the view also takes in the Polish side of the border.
-  const left = all ? edge(0) - pad : 0;
+  const pad = all ? 28 : 18;
+  // The view takes in the Polish side of the border: more of it next to Poland.
+  const left = all ? edge(0) - 145 : 0;
   const view = [left, edge(1) - pad, edge(2) - left + pad, edge(3) - edge(1) + 2 * pad];
   const unit = view[2] / 600;
-  const classOf = (p: Drawn<{ uid: string }>) => {
-    const s = states.find((x) => x.uid === p.props.uid);
-    if (!s || data === 'none') return '';
-    return ` um-place--${data === 'last' ? 'stale' : s.level}${s.partial ? ' um-place--part' : ''}`;
-  };
   const said = (uid: string) => {
     const s = states.find((x) => x.uid === uid);
-    return [names.get(uid), data === 'known' && (s ? LEVELS[s.level] : 'bez alarmu')].filter(Boolean).join(' · ');
+    const old = standing.find((x) => x.uid === uid);
+    const part = s?.partial ? (all ? ', część obwodu' : ', część rejonu') : '';
+    return [names.get(uid), data === 'known' && (s ? `${LEVELS[s.level]}${part}` : old ? standingText(old, true) : 'bez alarmu')].filter(Boolean).join(' · ');
   };
   return (
-    <svg className={`ua-map${all ? ' ua-map--all' : ''}`} viewBox={view.map((n) => n.toFixed(1)).join(' ')} role="img" aria-label={`Mapa alarmów ${all ? 'na Ukrainie według obwodów' : 'w rejonach Ukrainy przy Polsce'}. Te same informacje są na liście poniżej.`}>
-      {regions.map((r) => (
-        <path key={r.props.woj} d={r.d} className="um-poland" />
+    <svg className={`ua-map${all ? ' ua-map--all' : ''}`} viewBox={view.map((n) => n.toFixed(1)).join(' ')} role="img" aria-label={`Mapa alarmów ${all ? 'na Ukrainie według rejonów' : 'w rejonach Ukrainy przy Polsce'}. Alarmy są też na liście poniżej.`}>
+      <defs>
+        <pattern id="um-standing" patternUnits="userSpaceOnUse" width={8 * unit} height={8 * unit} patternTransform="rotate(-45)">
+          <rect width={8 * unit} height={8 * unit} className="um-hatch-base" />
+          <rect width={2.5 * unit} height={8 * unit} className="um-hatch" />
+        </pattern>
+      </defs>
+      {lands.map((l) => (
+        <path key={l.props.name} d={l.d} className={l.props.name === 'ląd' ? 'um-land' : `um-border${l.props.name === 'granice' ? '' : ' um-border--coast'}`} />
       ))}
-      {places.map((p) => (
-        <path key={p.props.uid} d={p.d} data-uid={p.props.uid} className={`um-place${classOf(p)}`} onClick={() => onPick(p.props.uid)}>
-          <title>{said(p.props.uid)}</title>
-        </path>
+      {voivodeships.map((r) => <path key={r.props.woj} d={r.d} className="um-poland" />)}
+      {places.map((p, i) => {
+        const uid = (all ? p.props.region : p.props.uid)!;
+        const mark = data === 'none' ? null : marks[i];
+        // Hatched, unless a new alarm gives it a colour.
+        const stands = data !== 'none' && !mark && standing.some((s) => s.uid === uid && !s.partial);
+        const look = mark ? ` um-place--${data === 'last' ? 'stale' : mark.level}${mark.partial ? ' um-place--part' : ''}` : stands ? ' um-place--standing' : '';
+        return (
+          <path key={i} d={p.d} data-uid={uid} className={`um-place${look}`} style={stands ? { fill: 'url(#um-standing)' } : undefined} onClick={() => onPick(uid)}>
+            <title>{said(uid)}</title>
+          </path>
+        );
+      })}
+      {outlines.map((o) => (
+        <path key={o.props.uid} d={o.d} className="um-oblast" />
       ))}
-      {places
+      {(all ? outlines : places)
         .filter((p) => p.props.uid === picked)
         .map((p) => (
           <path key="picked" d={p.d} className="sm-selected" />
         ))}
+      {lands.length > 0 &&
+        (all ? FAR_LANDS : NEAR_LANDS).map(([name, lon, lat, sea]) => {
+          const [x, y] = point([lon, lat]);
+          return (
+            <text key={name} x={x} y={y + 5 * unit} fontSize={15 * unit} strokeWidth={3 * unit} textAnchor="middle" className={`um-land-name${sea ? ' um-land-name--sea' : name === 'Polska' ? ' um-land-name--poland' : ''}`}>
+              {name}
+            </text>
+          );
+        })}
       {(all ? FAR_CITIES : NEAR_CITIES).map(([name, lon, lat, end]) => {
         const [x, y] = point([lon, lat]);
         return (
@@ -86,6 +147,13 @@ export function UkraineMap({ all, states, data, picked, onPick }: Props) {
           </g>
         );
       })}
+      {all && (
+        <g className="um-city">
+          <text x={point(CRIMEA)[0]} y={point(CRIMEA)[1] + 5 * unit} fontSize={17 * unit} strokeWidth={4 * unit} textAnchor="middle">
+            Krym
+          </text>
+        </g>
+      )}
     </svg>
   );
 }

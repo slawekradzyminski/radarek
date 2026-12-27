@@ -253,6 +253,7 @@ a { color: var(--focus); }
 .ua__mark { flex: none; width: 14px; height: 14px; border-radius: 3px; border: 1px solid; }
 .ua__mark--red { background: var(--ua-red); border-color: var(--ua-red-line); }
 .ua__mark--yellow { background: var(--ua-yellow); border-color: var(--ua-yellow-line); }
+.ua__mark--standing { background: repeating-linear-gradient(-45deg, var(--map-region) 0 2px, var(--map-base) 2px 5px); border-color: var(--map-region); }
 .ua__mark--none { background: none; border-color: var(--ink-3); }
 .ua__mark--stale, .ua__mark--unknown { background: var(--edge); border: 1px dashed var(--ink-3); }
 .raion { cursor: pointer; }

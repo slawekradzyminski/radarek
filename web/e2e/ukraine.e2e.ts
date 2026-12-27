@@ -151,6 +151,8 @@ test('all of Ukraine by oblast, and back', async ({ page }) => {
   await expect(page.locator('path.raion--yellow')).toHaveCount(1);
   await expect(panel(page).getByRole('button', { name: /Obwód wołyński/ })).toContainText('część obwodu');
   await expect(page.locator('#ua-standing')).toContainText('Alarmy dłuższe niż dwa tygodnie: 1');
+  await expect(page.locator('path.raion--standing')).toHaveCount(1);
+  await expect(page.locator('#legend')).toContainText('alarm trwa stale');
   await page.clock.runFor(1500);
   await expect
     .poll(() => page.evaluate(() => {

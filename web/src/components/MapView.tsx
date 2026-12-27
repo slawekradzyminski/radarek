@@ -6,7 +6,7 @@ import { gaugeState, type Gauge } from '../model/gauges';
 import type { HydroGeo, HydroShape } from '../model/hydro';
 import { beside, besidePoland, citiesAt, clearest, fitting, type Box, type WarningLabel } from '../model/mapLabels';
 import { RAIONS, REGIONS } from '../model/raions';
-import type { PlaceState, UaBrief } from '../model/ukraine';
+import type { PlaceState, Standing, UaBrief } from '../model/ukraine';
 import type { AreaInfo } from '../types';
 
 const POLAND_BOUNDS = L.latLngBounds([49.0, 14.1], [54.85, 24.15]);
@@ -27,6 +27,8 @@ const UKRAINE_BUTTON: L.LatLngTuple = [49.7, 23.6];
 export interface UkraineOnMap {
   geo: RaionGeo | null;
   states: PlaceState[];
+  /** Regions under an alarm that has stood for weeks or years. */
+  standing: Standing[];
   /** The last check is too old to say what is in force. */
   stale: boolean;
   picked: string | null;
@@ -422,6 +424,7 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
     const m = map.current;
     if (!m || !raionGeo || !ukraine) return;
     const byUid = new Map(ukraine.states.map((s) => [s.uid, s]));
+    const stands = new Set(ukraine.standing.filter((s) => !s.partial).map((s) => s.uid));
     const nameOf = (uid: string) => (ukraine.all ? REGIONS : RAIONS).find((r) => r.uid === uid)!.name;
     const group = L.layerGroup().addTo(m);
     const layer = L.geoJSON(raionGeo, {
@@ -430,11 +433,12 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
         const { uid } = f!.properties as { uid: string };
         const s = byUid.get(uid);
         const kind = s && (ukraine.stale ? 'stale' : s.level);
+        const fill = kind ?? (stands.has(uid) ? 'standing' : undefined);
         const picked = uid === ukraine.picked;
         return {
-          className: `raion raion-${uid}${kind ? ` raion--${kind}` : ''}`,
-          fillColor: kind ? `url(#p-ua-${kind})` : 'var(--map-base)',
-          fillOpacity: kind ? (s!.partial ? 0.45 : 1) : 0.55,
+          className: `raion raion-${uid}${fill ? ` raion--${fill}` : ''}`,
+          fillColor: fill ? `url(#p-ua-${fill})` : 'var(--map-base)',
+          fillOpacity: kind ? (s!.partial ? 0.45 : 1) : fill ? 1 : 0.55,
           color: picked ? 'var(--ink)' : kind ? UKRAINE[kind].stroke : 'var(--map-abroad-line)',
           weight: picked ? 3 : kind ? 1.4 : 0.8,
           dashArray: !picked && kind && (ukraine.stale || s!.partial) ? '4 3' : undefined,
@@ -459,7 +463,7 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
       group.clearLayers();
       if (m.getZoom() < RAION_NAMES) return;
       for (const { properties: p } of raionGeo.features) {
-        if (!byUid.has(p.uid)) continue;
+        if (!byUid.has(p.uid) && !stands.has(p.uid)) continue;
         const icon = L.divIcon({ className: '', html: `<span class="land-label raion-label">${esc(nameOf(p.uid).replace(/^(rejon|obwód) /, ''))}</span>`, iconSize: [0, 0] });
         L.marker([p.ly, p.lx], { icon, pane: 'land-names', interactive: false, keyboard: false }).addTo(group);
       }

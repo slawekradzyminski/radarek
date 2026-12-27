@@ -30,6 +30,8 @@ export interface UaRegionAlarm extends AlarmBase {
   region: string | null;
   /** `part` is a whole raion. */
   raion: boolean;
+  /** The raion a commune or city lies in; missing in files from before it. */
+  within?: string | null;
 }
 
 /** An alert of another country that the source carries. Its level is not known to mean the same there. */
@@ -169,6 +171,62 @@ export function regionStates(file: UaFile | null, now: Date): RegionState[] {
     // The row tells about the first of them.
     return [{ uid, name, level, partial, alarms: [...same, ...alarms.filter((a) => a.level !== level)] } satisfies RegionState];
   }).sort(redFirst);
+}
+
+/** A region where an alarm has stood for longer than the source counts as current. */
+export interface Standing {
+  uid: string;
+  since: string;
+  /** Only a part of it is under such an alarm. */
+  partial: boolean;
+}
+export function standingStates(file: UaFile | null, now: Date): Standing[] {
+  const old = file?.country?.filter((a) => isStanding(a, now)) ?? [];
+  return REGIONS.flatMap(({ uid }) => {
+    const alarms = old.filter((a) => a.region === uid);
+    if (!alarms.length) return [];
+    const whole = alarms.filter((a) => !a.part);
+    const since = (whole.length ? whole : alarms).map((a) => a.since).sort()[0];
+    return [{ uid, since, partial: !whole.length }];
+  });
+}
+/** "alarm trwa stale od 10 grudnia 2022": never "no alarm" of such a place. */
+export function standingText(s: Standing, known: boolean): string {
+  const since = `stale od ${formatDay(s.since)}`;
+  if (!s.partial) return known ? `alarm trwa ${since}` : `przy ostatnim odczycie alarm trwał ${since}`;
+  return known ? `bez nowego alarmu, ale w części obwodu alarm trwa ${since}` : `przy ostatnim odczycie bez nowego alarmu, ale w części obwodu alarm trwał ${since}`;
+}
+
+/** A raion on the map of the whole country, by its Ukrainian name; null for a city apart from the oblasts. */
+export interface RaionPlace {
+  region: string;
+  raion: string | null;
+}
+export interface RaionMark {
+  level: UaLevel;
+  /** Only a part of the raion, or it is not known which part of the region. */
+  partial: boolean;
+}
+const sameName = (s: string | null | undefined) => s?.replace(/[’ʼ`]/g, "'") ?? null;
+
+/** What colours each raion of the country, in the order of `places`. */
+export function raionMarks(file: UaFile | null, now: Date, places: RaionPlace[]): (RaionMark | null)[] {
+  const current = file?.country?.filter((a) => a.region && !isStanding(a, now)) ?? [];
+  const known = new Set(places.map((p) => `${p.region}/${p.raion}`));
+  const alarms = current.map((a) => ({ ...a, at: sameName(a.raion ? a.part : a.within) }));
+  return places.map(({ region, raion }) => {
+    const here = alarms.filter((a) => a.region === region);
+    const whole = here.filter((a) => !a.part || (a.raion && a.at === raion));
+    // As in raionStates: a red alarm in one commune does not make the whole raion red.
+    const inside = here.filter((a) => a.part && !a.raion && a.at === raion);
+    // A place not on the map could be anywhere in its region.
+    // The source gives a city no raion, but declares its commune at the same moment, with one.
+    const placed = (a: (typeof here)[number]) => known.has(`${region}/${a.at}`);
+    const twin = (a: (typeof here)[number]) => here.some((b) => b !== a && b.part && placed(b) && b.since === a.since && b.type === a.type && b.level === a.level);
+    const lost = here.filter((a) => a.part && !placed(a) && !twin(a));
+    const told = [whole, inside, lost].find((x) => x.length);
+    return told ? { level: told.some((a) => a.level === 'red') ? 'red' : 'yellow', partial: !whole.length } : null;
+  });
 }
 
 /** The button on the map: what is in force near Poland, before anyone opens the layer. */

@@ -89,7 +89,7 @@ export function parseCountry(alerts: Record<string, unknown>[]): UaRegionAlarm[]
       if ((typeof x.id !== 'number' && typeof x.id !== 'string') || !uid || !title || !type || !kind) throw new Error('an alarm of an unknown shape');
       const itself = REGIONS.find((r) => r.uid === uid && kind !== 'raion' && kind !== 'hromada');
       const region = itself ?? REGIONS.find((r) => r.source === x.location_oblast);
-      return [{ id: String(x.id), region: region?.uid ?? null, part: itself ? null : title, raion: kind === 'raion', type, level: levelOf(x), threats: threatsOf(x), since: iso(x.started_at) }];
+      return [{ id: String(x.id), region: region?.uid ?? null, part: itself ? null : title, raion: kind === 'raion', within: kind === 'raion' ? null : text(x.location_raion), type, level: levelOf(x), threats: threatsOf(x), since: iso(x.started_at) }];
     });
   } catch (e) {
     console.log(JSON.stringify({ ukraine_country: (e as Error).message }));

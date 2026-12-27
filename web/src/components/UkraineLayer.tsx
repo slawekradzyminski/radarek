@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { UkraineData } from '../hooks/useUkraine';
 import { agoText, formatTime } from '../model/format';
 import { OBLASTS, RAIONS, REGIONS } from '../model/raions';
-import { LEVELS, LEVEL_MEANS, alarmText, isStanding, onlyLevel, sinceText, uaFreshness, type PlaceState, type UaAlarm, type UaRegionAlarm } from '../model/ukraine';
+import { LEVELS, LEVEL_MEANS, alarmText, isStanding, onlyLevel, sinceText, standingStates, standingText, uaFreshness, type PlaceState, type UaAlarm, type UaRegionAlarm } from '../model/ukraine';
 
 interface Props {
   onClose: () => void;
@@ -95,6 +95,7 @@ export function UkraineLayer({ onClose, data, noShapes, states, all, onAll, pick
   const state = states.find((s) => s.uid === picked);
   const unplaced: AnyAlarm[] = !read ? [] : all ? country!.filter((a) => !a.region && !isStanding(a, now)) : file!.alarms.filter((a) => !a.raions.length);
   const standing: UaRegionAlarm[] = read && all ? country!.filter((a) => isStanding(a, now)) : [];
+  const old = read && all ? standingStates(file, now).find((s) => s.uid === picked) : undefined;
   const where = (a: UaRegionAlarm) => {
     const region = REGIONS.find((r) => r.uid === a.region)?.name;
     return capital([region, a.part].filter(Boolean).join(', '));
@@ -139,9 +140,9 @@ export function UkraineLayer({ onClose, data, noShapes, states, all, onAll, pick
                 ))}
               </ul>
             ) : (
-              <p>{known ? 'Bez alarmu.' : 'Przy ostatnim odczycie bez alarmu.'}</p>
+              <p>{old ? `${capital(standingText(old, known))}.` : known ? 'Bez alarmu.' : 'Przy ostatnim odczycie bez alarmu.'}</p>
             ))}
-          {standing.some((a) => a.region === picked) && <p>Są tu alarmy, które trwają ponad dwa tygodnie. Źródło nie liczy ich jako bieżących.</p>}
+          {old && <p>Są tu alarmy, które trwają ponad dwa tygodnie. Źródło nie liczy ich jako bieżących.</p>}
           <button type="button" className="btn" onClick={() => onPick(null)}>
             {all ? 'Wszystkie obwody' : 'Wszystkie rejony'}
           </button>
@@ -188,7 +189,7 @@ export function UkraineLayer({ onClose, data, noShapes, states, all, onAll, pick
       {!place && standing.length > 0 && (
         <details className="ua__more" id="ua-standing">
           <summary>Alarmy dłuższe niż dwa tygodnie: {standing.length}</summary>
-          <p>Trwają stale, głównie przy froncie i na terytorium okupowanym. Źródło nie liczy ich jako bieżących, więc nie ma ich na mapie.</p>
+          <p>Trwają stale, głównie przy froncie i na terytorium okupowanym. Źródło nie liczy ich jako bieżących, więc na mapie nie mają koloru. Kreskujemy obwody, które obejmują w całości.</p>
           <ul>
             {standing.map((a) => (
               <li key={a.id}>

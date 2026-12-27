@@ -51,14 +51,22 @@ test('says first whether there is an alarm near Poland, then where and how far',
 test('all of Ukraine by oblast comes first, the raions next to Poland on request', async ({ page }) => {
   await open(page, () => file());
   await expect(page.getByRole('button', { name: 'Cała Ukraina' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('.um-place')).toHaveCount(27);
+  await expect(page.locator('.um-oblast')).toHaveCount(27);
   await expect(page.locator('#ua-list li')).toHaveCount(2);
   await expect(page.locator('#ua-list')).toContainText('Alarm powietrzny: rakiety balistyczne');
   await expect(page.locator('#ua-standing')).toContainText('Alarmy dłuższe niż dwa tygodnie: 1');
+  await expect(page.locator('.um-land-name')).toHaveText(['Polska', 'Białoruś', 'Rosja', 'Słowacja', 'Węgry', 'Rumunia', 'Mołdawia', 'Morze Czarne']);
+  await expect(page.locator('.um-place--standing')).toHaveCount(10);
+  // One raion of Volyn, and all five of the oblast of Chernihiv.
+  await expect(page.locator('.um-place--yellow')).toHaveCount(1);
+  await expect(page.locator('.um-place--red')).toHaveCount(5);
+  await expect(page.locator('.sm-legend')).toContainText('Alarm trwa stale');
+  await page.locator('.um-place[data-uid="29"]').first().click();
+  await expect(page.locator('#ua-picked')).toHaveText('Krym: alarm trwa stale od 10 grudnia 2022');
   await near(page);
   await expect(page.locator('.um-place')).toHaveCount(17);
   await page.getByRole('button', { name: 'Cała Ukraina' }).click();
-  await expect(page.locator('.um-place')).toHaveCount(27);
+  await expect(page.locator('.um-oblast')).toHaveCount(27);
 });
 
 test('without the list for the whole country the answer for Poland stays', async ({ page }) => {

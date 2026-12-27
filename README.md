@@ -121,7 +121,7 @@ Uproszczone granice PRG (GUGiK) leżą w `web/public/geo/`. Pochodzenie, datę i
 
 `npm --prefix web run grafika` rysuje `web/public/og.png`, obrazek widoczny przy udostępnionym linku. Celowo nie ma na nim żadnych ostrzeżeń.
 
-`rejony-ua.json` to granice 17 rejonów przy Polsce, a `obwody-ua.json` wszystkich obwodów Ukrainy, z danych OCHA (CC BY 3.0 IGO). Odświeżenie: `npm --prefix web run rejony-ua` (pobiera ok. 67 MB).
+`rejony-ua.json` to granice 17 rejonów przy Polsce, `obwody-przy-polsce-ua.json` to zarys ich trzech obwodów, `rejony-cale-ua.json` to wszystkie rejony Ukrainy, a `obwody-ua.json` wszystkie obwody, z danych OCHA (CC BY 3.0 IGO). Odświeżenie: `npm --prefix web run rejony-ua` (pobiera ok. 67 MB).
 
 ## Alarmy na Ukrainie
 

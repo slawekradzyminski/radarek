@@ -2,8 +2,9 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import geo from '../../public/geo/rejony-ua.json';
 import regions from '../../public/geo/obwody-ua.json';
+import country from '../../public/geo/rejony-cale-ua.json';
 import { KM_TO_POLAND, RAIONS, REGIONS } from './raions';
-import { alarmText, raionStates, regionStates, sinceText, uaAnswer, uaBrief, uaFreshness, type UaAlarm, type UaFile, type UaRegionAlarm } from './ukraine';
+import { alarmText, raionStates, regionStates, raionMarks, sinceText, standingStates, standingText, uaAnswer, uaBrief, uaFreshness, type UaAlarm, type UaFile, type UaRegionAlarm } from './ukraine';
 
 const at = '2026-12-23T19:50:00Z';
 const alarm = (over: Partial<UaAlarm> = {}): UaAlarm => ({ id: '1', raions: ['40'], part: null, type: 'air_raid', level: 'yellow', threats: ['drones'], since: '2026-12-23T19:29:00Z', ...over });
@@ -80,6 +81,35 @@ describe('alarms in Ukraine', () => {
   it('alarms open for over two weeks and places not known to us colour no oblast', () => {
     expect(all([far({ since: '2024-05-20T09:31:00Z' }), far({ region: null })])).toEqual([]);
     expect(all(null)).toEqual([]);
+  });
+
+  it('on the map of the country an alarm colours its own raion, a commune its raion in part', () => {
+    const places = country.features.map((f) => f.properties);
+    const marks = (list: UaRegionAlarm[]) => raionMarks({ ...file([]), country: list }, after(0), places).flatMap((m, i) => (m ? [[places[i].raion, m.level, m.partial]] : []));
+    const commune = far({ region: '9', part: 'Нікопольська територіальна громада', raion: false, within: 'Нікопольський район', level: 'red' });
+    expect(marks([far()])).toEqual([['Ніжинський район', 'yellow', false]]);
+    expect(marks([commune])).toEqual([['Нікопольський район', 'red', true]]);
+    expect(marks([commune, far({ region: '9', part: 'Нікопольський район' })])).toEqual([['Нікопольський район', 'yellow', false]]);
+    expect(marks([far({ region: '22', part: 'Куп’янський район' })])).toEqual([["Куп'янський район", 'yellow', false]]);
+    expect(marks([far({ part: null, raion: false })])).toHaveLength(5);
+    expect(marks([far({ region: '31', part: null, raion: false })])).toEqual([[null, 'yellow', false]]);
+    const city = { ...commune, part: 'м. Нікополь', within: null };
+    expect(marks([city, commune])).toEqual([['Нікопольський район', 'red', true]]);
+    expect(marks([{ ...city, since: '2026-12-23T18:01:00Z' }, commune])).toHaveLength(7);
+    // Without a raion we know, it is somewhere in the region.
+    expect(marks([{ ...commune, within: undefined }])).toHaveLength(7);
+    expect(marks([{ ...commune, within: undefined }]).every((m) => m[2])).toBe(true);
+    expect(marks([far({ since: '2022-12-10T22:22:00Z' })])).toEqual([]);
+  });
+
+  it('a place under an alarm for years is told as such, never as without one', () => {
+    const country = [far({ region: '29', part: null, since: '2022-12-10T22:22:00Z' }), far({ region: '22', part: 'громада', since: '2024-05-20T09:31:00Z' }), far({ region: '25' })];
+    const [kharkiv, crimea, ...rest] = standingStates({ ...file([]), country }, after(0));
+    expect(rest).toEqual([]);
+    expect(standingText(crimea, true)).toBe('alarm trwa stale od 10 grudnia 2022');
+    expect(standingText(crimea, false)).toBe('przy ostatnim odczycie alarm trwał stale od 10 grudnia 2022');
+    expect(standingText(kharkiv, true)).toBe('bez nowego alarmu, ale w części obwodu alarm trwa stale od 20 maja 2024');
+    expect(standingStates({ ...file([]), country: null }, after(0))).toEqual([]);
   });
 
   it('the answer of the page says where, since when and how high, and never "none" without knowing', () => {

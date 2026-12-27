@@ -70,9 +70,10 @@ describe('parseCountry', () => {
       row({ location_type: 'oblast', location_uid: '25', location_title: 'Чернігівська область', location_oblast: 'Чернігівська область' }),
       row({ location_type: 'city', location_uid: '31', location_title: 'м. Київ', location_oblast: 'м. Київ' }),
       row({ location_type: 'oblast', location_uid: '29', location_title: 'Автономна Республіка Крим', location_oblast: 'Автономна Республіка Крим' }),
-      row({ location_type: 'hromada', location_uid: '900', location_title: 'Громада', location_oblast: 'Харківська область' }),
+      row({ location_type: 'hromada', location_uid: '900', location_title: 'Громада', location_oblast: 'Харківська область', location_raion: 'Чугуївський район' }),
       row({ location_type: 'raion', location_uid: '901', location_title: 'Район', location_oblast: 'Нова область' }),
     ];
+    expect(parseCountry(rows)!.map((a) => a.within)).toEqual([null, null, null, 'Чугуївський район', null]);
     expect(parseCountry(rows)!.map((a) => [a.region, a.part, a.raion])).toEqual([['25', null, false], ['31', null, false], ['29', null, false], ['22', 'Громада', false], [null, 'Район', true]]);
   });
 

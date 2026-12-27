@@ -32,7 +32,7 @@ import { areasOf, countyAt, hydroIndex, hydroShapes, reaches, type HydroGeo } fr
 import { announcedStart, dayKey, endOfDay, historyEvents, snapshotAt, type HistoryEvent } from '../model/history';
 import { countySpots, hydroSpots, warningLabels } from '../model/mapLabels';
 import { panelModel, tooltipLines } from '../model/panel';
-import { raionStates, regionStates, uaBrief, uaFreshness } from '../model/ukraine';
+import { raionStates, regionStates, standingStates, uaBrief, uaFreshness } from '../model/ukraine';
 import type { Alert, AreaInfo, DemoData, Source } from '../types';
 import { DEMO, GAUGES_URL, HYDRO_AREAS_URL, LIVE, NEIGHBOURS_URL, PHONE_QUERY, RAIONS_URL, REGIONS_URL, RIVERS_URL, UA_BRIEF_MS, UA_REFETCH_MS } from './config';
 import { countyPlaces, pageTitle, placePath, type Place } from '../model/slugs';
@@ -166,7 +166,8 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
   const uaShapes = uaAll ? regionFile : raionFile;
   const uaState = uaFreshness(ua.file, ua.now);
   const uaStates = useMemo(() => (uaState === 'gone' ? [] : uaAll ? regionStates(ua.file, ua.now) : raionStates(ua.file)), [ua.file, uaState, uaAll]);
-  const ukraine = useMemo(() => (uaOn ? { geo: uaShapes.data, states: uaStates, stale: uaState !== 'fresh', picked: raion, all: uaAll } : null), [uaOn, uaShapes.data, uaStates, uaState, raion, uaAll]);
+  const uaStanding = useMemo(() => (uaState === 'gone' || !uaAll ? [] : standingStates(ua.file, ua.now)), [ua.file, uaState, uaAll]);
+  const ukraine = useMemo(() => (uaOn ? { geo: uaShapes.data, states: uaStates, standing: uaStanding, stale: uaState !== 'fresh', picked: raion, all: uaAll } : null), [uaOn, uaShapes.data, uaStates, uaStanding, uaState, raion, uaAll]);
 
   const slugs = useMemo(() => new Map(countyPlaces(areas).map((p) => [p.code, p.slug])), [areas]);
   const slug = commune?.slug ?? (selected ? slugs.get(selected)! : null);

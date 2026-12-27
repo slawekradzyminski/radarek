@@ -9,7 +9,7 @@ import { isAirThreat, isAirWatch } from '../model/alerts';
 import { placeText } from '../model/brief';
 import { agoText, formatTime } from '../model/format';
 import { KM_TO_POLAND, OBLASTS, RAIONS, REGIONS } from '../model/raions';
-import { LEVELS, abroadText, alarmText, isStanding, onlyLevel, raionStates, regionStates, sinceText, uaAnswer, uaFreshness, type PlaceState } from '../model/ukraine';
+import { LEVELS, abroadText, alarmText, isStanding, onlyLevel, raionStates, regionStates, sinceText, standingStates, standingText, uaAnswer, uaFreshness, type PlaceState, type UaRegionAlarm } from '../model/ukraine';
 import type { Alert, AreaInfo, DemoData } from '../types';
 import { LevelsHelp } from './UkraineLayer';
 import { UkraineMap } from './UkraineMap';
@@ -103,6 +103,8 @@ export function UkrainePage() {
   const states: PlaceState[] = !read ? [] : all ? regionStates(file, now) : raionStates(file);
   const unplaced = !read ? [] : all ? country!.filter((a) => !a.region && !isStanding(a, now)) : file!.alarms.filter((a) => !a.raions.length);
   const standing = read && all ? country!.filter((a) => isStanding(a, now)) : [];
+  const stands = read && all ? standingStates(file, now) : [];
+  const old = stands.find((s) => s.uid === picked);
   // Radarek reads the alerts for Poland itself.
   const abroad = known ? (file!.abroad ?? []).filter((a) => !a.poland) : [];
   const answer = uaAnswer(file, failed, now);
@@ -143,7 +145,7 @@ export function UkrainePage() {
             Przy Polsce
           </button>
         </div>
-        <UkraineMap key={String(all)} all={all} states={states} data={!read ? 'none' : known ? 'known' : 'last'} picked={picked} onPick={(uid) => setPicked(uid === picked ? null : uid)} />
+        <UkraineMap key={String(all)} all={all} file={file} now={now} states={states} standing={stands} data={!read ? 'none' : known ? 'known' : 'last'} picked={picked} onPick={(uid) => setPicked(uid === picked ? null : uid)} />
         <ul className="sm-legend">
           <li>
             <span className="ua__mark ua__mark--red" /> Czerwony: rakiety lub zmasowany atak
@@ -151,10 +153,15 @@ export function UkrainePage() {
           <li>
             <span className="ua__mark ua__mark--yellow" /> Żółty: drony
           </li>
-          {states.some((s) => s.partial) && <li>Jaśniejszy kolor: część {all ? 'obwodu' : 'rejonu'}</li>}
+          {states.some((s) => (all ? s.alarms.some((a) => a.part && !(a as UaRegionAlarm).raion) : s.partial)) && <li>Jaśniejszy kolor: część rejonu</li>}
+          {stands.some((s) => !s.partial && !states.some((x) => x.uid === s.uid)) && (
+            <li>
+              <span className="ua__mark ua__mark--standing" /> Alarm trwa stale, ponad dwa tygodnie
+            </li>
+          )}
         </ul>
         <p className="note" id="ua-picked" aria-live="polite">
-          {place ? `${capital(place.name)}: ${!read ? 'nie wiemy' : state ? `${LEVELS[state.level]}${state.partial ? `, ${all ? 'część obwodu' : 'część rejonu'}` : ''}` : known ? 'bez alarmu' : 'przy ostatnim odczycie bez alarmu'}` : 'Dotknij mapy, aby sprawdzić miejsce.'}
+          {place ? `${capital(place.name)}: ${!read ? 'nie wiemy' : state ? `${LEVELS[state.level]}${state.partial ? `, ${all ? 'część obwodu' : 'część rejonu'}` : ''}` : old ? standingText(old, known) : known ? 'bez alarmu' : 'przy ostatnim odczycie bez alarmu'}` : 'Dotknij mapy, aby sprawdzić miejsce.'}
         </p>
         {!read && <p className="note">{fresh !== 'gone' ? 'Nie mamy teraz listy alarmów dla całej Ukrainy.' : !file && !failed ? 'Wczytuję alarmy…' : 'Nie wiemy, gdzie trwają alarmy, bo nie mamy aktualnych danych.'}</p>}
         {read && !known && <p className="note">To stan z {formatTime(file!.last_success!)}. Alarmy mogły się już zmienić.</p>}
@@ -183,7 +190,7 @@ export function UkrainePage() {
         {standing.length > 0 && (
           <details className="ua__more" id="ua-standing">
             <summary>Alarmy dłuższe niż dwa tygodnie: {standing.length}</summary>
-            <p>Trwają stale, głównie przy froncie i na terytorium okupowanym. Źródło nie liczy ich jako bieżących, więc nie ma ich na mapie.</p>
+            <p>Trwają stale, głównie przy froncie i na terytorium okupowanym. Źródło nie liczy ich jako bieżących, więc na mapie nie mają koloru. Kreskujemy obwody, które obejmują w całości.</p>
             <ul>
               {standing.map((a) => (
                 <li key={a.id}>

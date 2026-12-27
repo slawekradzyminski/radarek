@@ -3,7 +3,7 @@ import type { CoverageInfo, Planned, StationPin } from '../model/alerts';
 import { gaugeState, type Gauge } from '../model/gauges';
 import type { HydroShape } from '../model/hydro';
 import { HYDRO_NAMES } from '../model/mapLabels';
-import type { PlaceState } from '../model/ukraine';
+import type { PlaceState, Standing } from '../model/ukraine';
 import type { Snapshot, Source } from '../types';
 
 interface Props {
@@ -16,7 +16,7 @@ interface Props {
   shapes: Map<string, HydroShape>;
   gauges: Gauge[];
   /** Null while the layer of alarms in Ukraine is off. */
-  ukraine: { states: PlaceState[]; stale: boolean; all: boolean } | null;
+  ukraine: { states: PlaceState[]; standing: Standing[]; stale: boolean; all: boolean } | null;
 }
 
 const Swatch = ({ fill, stroke, dashed }: { fill: string; stroke: string; dashed?: boolean }) => (
@@ -59,6 +59,7 @@ export function Legend({ snap, sourceOf, coverage, planned, regional, stations, 
     abroad('red') && { text: 'Ukraina: poziom czerwony (rakiety lub zmasowany atak)', mark: <UaSwatch kind="red" /> },
     abroad('yellow') && { text: 'Ukraina: poziom żółty (drony)', mark: <UaSwatch kind="yellow" /> },
     !!ukraine && !ukraine.stale && ukraine.states.some((s) => s.partial) && { text: `Ukraina: linia przerywana, alarm w części ${ukraine.all ? 'obwodu' : 'rejonu'}`, mark: <Swatch fill="transparent" stroke="var(--ink-3)" dashed /> },
+    !!ukraine?.standing.some((s) => !s.partial && !ukraine.states.some((x) => x.uid === s.uid)) && { text: 'Ukraina: alarm trwa stale, ponad dwa tygodnie', mark: <UaSwatch kind="standing" /> },
     !!ukraine?.stale && ukraine.states.length > 0 && { text: 'Ukraina: ostatnie znane alarmy, dane nieaktualne', mark: <UaSwatch kind="stale" /> },
   ].filter((r) => !!r);
   if (!rows.length) return null;

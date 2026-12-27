@@ -52,9 +52,9 @@
   i polskie nazwy. Zalewy, które Natural Earth zalicza do jezior (warstwa `ne_10m_lakes`), wycinamy z lądu. Morze to tło mapy. Położenie podpisów ustaliliśmy sami. Polskiego wybrzeża i granic Polski z tego źródła nie rysujemy, bo nasze są z PRG. Obszar Polski i jej wody (`scripts/prg/morze.geojson`, z BDOO i PRG) wycinamy z tego lądu, żeby nie wystawał spod naszego wybrzeża. Cieśninę Pilawską, której w źródle nie ma, dodaliśmy sami; jej szerokość na mapie jest umowna. Granice sąsiadów przedłużamy do najbliższego punktu granicy z PRG.
 - **Warunki:** domena publiczna.
 
-# Rejony i obwody Ukrainy — `rejony-ua.json`, `obwody-ua.json`
+# Rejony i obwody Ukrainy — `rejony-ua.json`, `obwody-przy-polsce-ua.json`, `rejony-cale-ua.json`, `obwody-ua.json`
 
 - **Źródło:** OCHA, [Ukraine - Subnational Administrative Boundaries](https://data.humdata.org/dataset/cod-ab-ukr), na podstawie danych przedsiębiorstwa „Kartographia”, wydanie z 11 listopada 2026.
 - **Data pobrania:** 23 grudnia 2026, 17 rejonów obwodów wołyńskiego, lwowskiego i zakarpackiego. Obwody całej Ukrainy pobrano 26 grudnia 2026.
-- **Przetworzenie:** [`web/scripts/raions.mjs`](../../scripts/raions.mjs). Kształty są uproszczone z dokładnością do około 500 m i 0,001°, a obwodów do około 1,5 km. Rejon łączymy z numerem z alerts.in.ua po ukraińskiej nazwie w obwodzie. Polskie nazwy są w [`web/src/model/raions.ts`](../../src/model/raions.ts). Granicę Polski rysujemy z PRG, nad rejonami.
+- **Przetworzenie:** [`web/scripts/raions.mjs`](../../scripts/raions.mjs). Granice są wygładzone tak jak granice powiatów: 17 rejonów przy Polsce z tolerancją 1,5 km, a rejonów całej Ukrainy 3 km, bo widać je z dwa razy większej odległości. Obwody powstają ze scalenia rejonów. Czarnobylską strefę wykluczenia, w źródle osobną, dołączamy do rejonu wyszogrodzkiego. Dokładność zapisu to 0,001°. Wysp mniejszych niż 20 km² nie rysujemy. Rejon łączymy z numerem z alerts.in.ua po ukraińskiej nazwie w obwodzie. Polskie nazwy są w [`web/src/model/raions.ts`](../../src/model/raions.ts). Granicę Polski rysujemy z PRG, nad rejonami.
 - **Warunki:** [CC BY 3.0 IGO](https://creativecommons.org/licenses/by/3.0/igo/), z podaniem źródła i informacją o zmianach.
