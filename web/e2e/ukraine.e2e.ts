@@ -204,7 +204,7 @@ test('a click on a raion of the map opens it', async ({ page, isMobile }) => {
   await raion.scrollIntoViewIfNeeded();
   if (isMobile) await raion.tap();
   else await raion.click();
-  await expect(panel(page).locator('h2')).toHaveText('Rejon kamień-koszyrski');
+  await expect(panel(page).locator('h2')).toHaveText('Rejon kamieński');
   await expect(panel(page)).toContainText('Bez alarmu.');
 });
 

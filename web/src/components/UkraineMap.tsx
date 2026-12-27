@@ -7,7 +7,7 @@ import { LEVELS, raionMarks, standingText, type PlaceState, type RaionMark, type
 
 const point = projection(21.6, 52.5, 50);
 type City = [name: string, lon: number, lat: number, end?: boolean];
-/** To find one's way; `end`: the name goes before the dot. */
+/** Polish names as in the list of KSNG. To find one's way; `end`: the name goes before the dot. */
 const NEAR_CITIES: City[] = [
   ['Lublin', 22.57, 51.25],
   ['Rzeszów', 22.0, 50.04],
@@ -20,7 +20,7 @@ const FAR_CITIES: City[] = [
   ['Lwów', 24.03, 49.84],
   ['Kijów', 30.52, 50.45],
   ['Charków', 36.23, 49.99, true],
-  ['Odesa', 30.72, 46.48],
+  ['Odessa', 30.72, 46.48],
   ['Dniepr', 35.04, 48.46],
 ];
 /** Where its name goes; it is no city, so it has no dot. */
@@ -28,7 +28,7 @@ const CRIMEA = [34.3, 45.3];
 type Name = [name: string, lon: number, lat: number, sea?: boolean];
 /** What lies around, named where this view has room for it. */
 const FAR_LANDS: Name[] = [
-  ['Polska', 22.75, 51.15],
+  ['Polska', 21.9, 51.2],
   ['Białoruś', 27.6, 52.2],
   ['Rosja', 38.2, 51.3],
   ['Słowacja', 21.15, 48.95],
@@ -73,7 +73,8 @@ export function UkraineMap({ all, file, now, states, standing, data, picked, onP
   const around = useJsonFile<unknown>(NEIGHBOURS_URL, true);
   const places = useMemo(() => (raions.data ? drawn<Partial<RaionPlace> & { uid?: string }>(raions.data, point) : []), [raions.data]);
   const outlines = useMemo(() => (oblasts.data ? drawn<{ uid: string }>(oblasts.data, point) : []), [oblasts.data]);
-  const voivodeships = useMemo(() => (poland.data ? drawn<{ woj: string }>(poland.data, point) : []), [poland.data]);
+  // One shape: the voivodeships would look like oblasts without an alarm.
+  const polish = useMemo(() => (poland.data ? drawn<{ woj: string }>(poland.data, point).map((r) => r.d).join('') : ''), [poland.data]);
   const lands = useMemo(() => (around.data ? drawn<{ name: string }>(shapesOnly(around.data), point) : []), [around.data]);
   const marks = useMemo<(RaionMark | null)[]>(
     () => (all ? raionMarks(file, now, places.map((p) => p.props as RaionPlace)) : places.map((p) => states.find((s) => s.uid === p.props.uid) ?? null)),
@@ -102,11 +103,18 @@ export function UkraineMap({ all, file, now, states, standing, data, picked, onP
           <rect width={8 * unit} height={8 * unit} className="um-hatch-base" />
           <rect width={2.5 * unit} height={8 * unit} className="um-hatch" />
         </pattern>
+        <clipPath id="um-land">
+          <path d={(lands.find((l) => l.props.name === 'ląd')?.d ?? '') + polish} />
+        </clipPath>
       </defs>
       {lands.map((l) => (
         <path key={l.props.name} d={l.d} className={l.props.name === 'ląd' ? 'um-land' : `um-border${l.props.name === 'granice' ? '' : ' um-border--coast'}`} />
       ))}
-      {voivodeships.map((r) => <path key={r.props.woj} d={r.d} className="um-poland" />)}
+      {polish && <path d={polish} className="um-poland" />}
+      {/* The neighbours come from a coarser map: their line along Ukraine would show beside ours. */}
+      {outlines.map((o) => (
+        <path key={o.props.uid} d={o.d} className="um-edge" clipPath="url(#um-land)" />
+      ))}
       {places.map((p, i) => {
         const uid = (all ? p.props.region : p.props.uid)!;
         const mark = data === 'none' ? null : marks[i];
@@ -131,7 +139,7 @@ export function UkraineMap({ all, file, now, states, standing, data, picked, onP
         (all ? FAR_LANDS : NEAR_LANDS).map(([name, lon, lat, sea]) => {
           const [x, y] = point([lon, lat]);
           return (
-            <text key={name} x={x} y={y + 5 * unit} fontSize={15 * unit} strokeWidth={3 * unit} textAnchor="middle" className={`um-land-name${sea ? ' um-land-name--sea' : name === 'Polska' ? ' um-land-name--poland' : ''}`}>
+            <text key={name} x={x} y={y + 5 * unit} fontSize={15 * unit} strokeWidth={3 * unit} textAnchor="middle" className={`um-land-name${sea ? ' um-land-name--sea' : ''}`}>
               {name}
             </text>
           );
@@ -139,7 +147,7 @@ export function UkraineMap({ all, file, now, states, standing, data, picked, onP
       {(all ? FAR_CITIES : NEAR_CITIES).map(([name, lon, lat, end]) => {
         const [x, y] = point([lon, lat]);
         return (
-          <g key={name} className="um-city">
+          <g key={name} className={`um-city${name === 'Lublin' || name === 'Rzeszów' ? ' um-city--abroad' : ''}`}>
             <circle cx={x} cy={y} r={3 * unit} />
             <text x={x + (end ? -7 : 7) * unit} y={y + 5 * unit} fontSize={17 * unit} strokeWidth={4 * unit} textAnchor={end ? 'end' : 'start'}>
               {name}

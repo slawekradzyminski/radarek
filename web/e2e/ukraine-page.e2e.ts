@@ -55,6 +55,9 @@ test('all of Ukraine by oblast comes first, the raions next to Poland on request
   await expect(page.locator('#ua-list li')).toHaveCount(2);
   await expect(page.locator('#ua-list')).toContainText('Alarm powietrzny: rakiety balistyczne');
   await expect(page.locator('#ua-standing')).toContainText('Alarmy dłuższe niż dwa tygodnie: 1');
+  await expect(page.locator('.um-city text')).toHaveText(['Lwów', 'Kijów', 'Charków', 'Odessa', 'Dniepr', 'Krym']);
+  // Poland is a neighbour like the others, without its voivodeships.
+  await expect(page.locator('.um-poland')).toHaveCount(1);
   await expect(page.locator('.um-land-name')).toHaveText(['Polska', 'Białoruś', 'Rosja', 'Słowacja', 'Węgry', 'Rumunia', 'Mołdawia', 'Morze Czarne']);
   await expect(page.locator('.um-place--standing')).toHaveCount(10);
   // One raion of Volyn, and all five of the oblast of Chernihiv.
@@ -81,7 +84,7 @@ test('a place picked on the map is told under it, also one without an alarm', as
   await open(page, () => file());
   await near(page);
   await page.locator('.um-place[data-uid="41"]').click();
-  await expect(page.locator('#ua-picked')).toHaveText('Rejon kamień-koszyrski: bez alarmu');
+  await expect(page.locator('#ua-picked')).toHaveText('Rejon kamieński: bez alarmu');
   await page.locator('.um-place[data-uid="40"]').click();
   await expect(page.locator('#ua-picked')).toHaveText('Rejon kowelski: poziom żółty');
   await expect(page.locator('#ua-list .is-picked')).toContainText('Rejon kowelski');

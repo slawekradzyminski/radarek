@@ -67,6 +67,13 @@ const { 'all.json': drawn } = await mapshaper.applyCommands(
 );
 const plain = (s) => s.replace(/^м\. | область$/g, '').replace('’', "'");
 const all = JSON.parse(drawn);
+// Slavutych, a town of the oblast of Kyiv inside that of Chernihiv, is a stray dash
+// at this scale: pieces under 30 km2 go, and the holes they leave are filled.
+const km2 = (ring) => Math.abs(ring.slice(1).reduce((sum, [x, y], i) => sum + ring[i][0] * y - x * ring[i][1], 0) / 2) * 111.2 ** 2 * Math.cos((49 * Math.PI) / 180);
+for (const { geometry: g } of all.features) {
+  const pieces = (g.type === 'Polygon' ? [g.coordinates] : g.coordinates).filter((p) => km2(p[0]) >= 30).map(([outer, ...holes]) => [outer, ...holes.filter((h) => km2(h) >= 30)]);
+  Object.assign(g, { type: 'MultiPolygon', coordinates: pieces });
+}
 all.features = all.features.map((f) => {
   const region = REGIONS.find((r) => plain(r.source) === plain(f.properties.a));
   if (!region) throw new Error(`unknown region ${f.properties.a}`);
