@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 
 // The shapes are the real files; the alarms are made up.
+const view = readFileSync(new URL('./fixtures/imgw-rcb.json', import.meta.url), 'utf8');
 const T = '2026-12-21T15:30:00Z';
 const alarm = (id: string, raions: string[], over = {}) => ({ id, raions, part: null, type: 'air_raid', level: 'yellow', threats: ['drones'], since: '2026-12-21T15:06:00Z', ...over });
 const far = (id: string, region: string, over = {}) => ({ id, region, part: null, raion: false, type: 'air_raid', level: 'red', threats: [], since: '2026-12-21T15:20:00Z', ...over });
@@ -118,6 +120,8 @@ test('nothing runs off the screen, and the pages lead to it', async ({ page }) =
   await open(page, () => file());
   await page.locator('#ua-list').waitFor();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  // That page needs the file of alerts, and a fresh checkout has none.
+  await page.route('**/data/imgw.json', (r) => r.fulfill({ contentType: 'application/json', body: view }));
   await page.goto('/syreny');
   await page.getByRole('link', { name: 'Alarmy na Ukrainie' }).click();
   await expect(page).toHaveURL(/\/ukraina$/);
