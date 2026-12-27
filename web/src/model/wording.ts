@@ -127,11 +127,25 @@ export function publishedAt(a: Alert): string {
   return publishedText(last?.time ?? a.issued_at, last ? last.date_only : a.date_only);
 }
 
-/** The one rule for a warning dot: no current data, or the newest check failed. */
 /** An alert read from RSO, before RCB has written its article. */
 export const fromRso = (a: Alert) => !!a.url?.startsWith('https://komunikaty.tvp.pl/');
 
+/** The one rule for a warning dot by a source: no current data, or the newest check failed. */
 export const hasProblem = (s: SourceStatus) => s.state !== 'current' || !!s.last_error;
+
+/** GIOŚ is read every 30 minutes: over this since the last good read, two reads in a row failed. */
+const AIR_ONE_FAILURE_MS = 45 * 60_000;
+
+/**
+ * Whether a failed check is worth the status line at the top. For air one
+ * failure is not: the next read is half an hour away, and its notices are
+ * about past days. The list of sources still tells of it.
+ */
+export function failingInSight(s: SourceStatus, src: Source): boolean {
+  if (!s.last_error) return false;
+  if (src.category !== 'air' || !s.last_check || !s.last_success) return true;
+  return Date.parse(s.last_check) - Date.parse(s.last_success) > AIR_ONE_FAILURE_MS;
+}
 
 export function sourceHealthText(s: SourceStatus, src: Source, now: Date = new Date()): string {
   if (s.state === 'never') {

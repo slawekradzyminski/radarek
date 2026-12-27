@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { at } from './demoData';
-import { describeRevision, sourceHealthText, stateLabel } from './wording';
+import { describeRevision, failingInSight, sourceHealthText, stateLabel } from './wording';
 import type { Alert, Source } from '../types';
 
 describe('upcoming alerts', () => {
@@ -33,5 +33,18 @@ describe('a source that never answered', () => {
   it('gives the reason in Polish when there is one', () => {
     expect(sourceHealthText(status('timeout: no answer within 20 s'), src)).toBe('X: brak danych, żaden odczyt się nie udał (przekroczony czas odpowiedzi)');
     expect(sourceHealthText(status(null), src)).toBe('X: brak danych, źródło jeszcze nie odpowiedziało');
+  });
+});
+
+describe('a failed check in the status line', () => {
+  const src = (category: string) => ({ id: 'x', name: 'X', publisher: 'P', category, url: '', stale_after_minutes: 90 }) as Source;
+  const status = (last_check: string, last_error: string | null = 'timeout: no answer within 20 s') => ({ id: 'x', state: 'current' as const, last_success: '2026-12-27T13:00:25Z', last_check, last_error, alert_count: 0 });
+  it('names air only after two failures in a row', () => {
+    expect(failingInSight(status('2026-12-27T13:30:24Z'), src('air'))).toBe(false);
+    expect(failingInSight(status('2026-12-27T14:00:24Z'), src('air'))).toBe(true);
+  });
+  it('names every other source at once', () => {
+    expect(failingInSight(status('2026-12-27T13:10:24Z'), src('meteo'))).toBe(true);
+    expect(failingInSight(status('2026-12-27T13:00:25Z', null), src('meteo'))).toBe(false);
   });
 });

@@ -1,6 +1,6 @@
 import { CATEGORY_LABEL } from '../model/categories';
 import { agoText, formatTime, plural } from '../model/format';
-import { sourceHealthText } from '../model/wording';
+import { failingInSight, sourceHealthText } from '../model/wording';
 import type { Snapshot, Source } from '../types';
 import { WarnIcon } from './Icons';
 
@@ -15,7 +15,8 @@ interface LineProps {
  * Short status of all sources. It is the only one in sight, so it
  * speaks for the worst source: a failing one is named at once, not after the
  * limit, and the time is that of the source read longest ago. Air is read
- * less often and past days are all it tells, so its time is only in the list below.
+ * less often and past days are all it tells, so its time is only in the list
+ * below, and it is named here after two failures in a row.
  */
 export function HealthLine({ snap, sourceOf, following, now }: LineProps) {
   const kind = (id: string) => CATEGORY_LABEL[sourceOf(id).category] ?? sourceOf(id).name;
@@ -31,7 +32,7 @@ export function HealthLine({ snap, sourceOf, following, now }: LineProps) {
     );
   }
   const byAge = snap.sources.filter((x) => x.last_success).sort((x, y) => x.last_success!.localeCompare(y.last_success!));
-  const failing = byAge.find((x) => x.last_error);
+  const failing = byAge.find((x) => failingInSight(x, sourceOf(x.id)));
   if (failing) {
     return (
       <>
