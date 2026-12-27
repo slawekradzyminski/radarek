@@ -52,6 +52,9 @@ export const REGIONS: Region[] = (
   ] as [string, string, string, number][]
 ).map(([uid, name, source, raions]) => ({ uid, name, source, raions }));
 
+/** Kilometres from the nearest point of a raion to Poland; 0 on the border. Measured on the simplified shapes, checked in ukraine.test.ts. */
+export const KM_TO_POLAND: Record<string, number> = { '38': 0, '39': 32, '40': 0, '41': 71, '61': 72, '62': 42, '63': 117, '64': 87, '65': 9, '66': 0, '88': 0, '89': 17, '90': 0, '91': 20, '92': 0, '93': 0, '94': 47 };
+
 /** The three next to Poland, whose alarms are kept raion by raion. */
 export const OBLASTS: Record<string, Region> = Object.fromEntries(REGIONS.filter((r) => ['8', '27', '11'].includes(r.uid)).map((r) => [r.uid, r]));
 

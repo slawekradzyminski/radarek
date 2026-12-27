@@ -10,6 +10,8 @@ Strona [radarek.pl/syreny](https://radarek.pl/syreny) odpowiada na pytanie „Dl
 
 Strona [radarek.pl/schronienie](https://radarek.pl/schronienie) po wpisaniu adresu pokazuje najbliższe punkty schronienia z rejestru Państwowej Straży Pożarnej, z odległością i dostępnością. Zamiast adresu można użyć lokalizacji urządzenia. Podpowiedzi powstają w przeglądarce z rejestru TERYT (GUS), a adresu szuka państwowa usługa GUGiK, bezpośrednio z przeglądarki. Do strony prowadzą też łatwiejsze adresy, na przykład `/schron`, `/ukrycie` i słowa z literówką ([`web/src/model/aliases.ts`](web/src/model/aliases.ts)).
 
+Strona [radarek.pl/ukraina](https://radarek.pl/ukraina) mówi, czy w obwodach Ukrainy przy Polsce trwa teraz alarm: w których rejonach, na jakim poziomie i od kiedy. To alarmy dla Ukrainy, a nie ostrzeżenia dla Polski, więc alert RCB jest na niej osobno.
+
 ## Co znajdziesz na mapie
 
 Łączymy ostrzeżenia IMGW-PIB, powiadomienia GIOŚ i alerty RCB, w tym o zagrożeniach z powietrza. Docelowo chcemy pokazywać również ostrzeżenia o pożarach i inne publiczne komunikaty służb.
@@ -128,6 +130,8 @@ Warstwa mapy z danymi [alerts.in.ua](https://alerts.in.ua/), włączana przycisk
 ```bash
 node web/scripts/ukraine-read.mjs data/ukraina/alarmy.json
 ```
+
+Oryginały alertów z innych krajów, jeśli źródło je podało, są w KV pod kluczem `ukraina/spoza-ukrainy`.
 
 ## Ostrzeżenia IMGW meteo i hydro
 

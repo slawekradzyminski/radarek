@@ -1,46 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { FETCH_TIMEOUT_MS } from '../app/config';
 import { readJson } from '../hooks/useLiveData';
+import { drawn, projection } from '../model/drawing';
 import type { Mark, SirensMapModel } from '../model/sirens';
 import type { AreaInfo } from '../types';
 
-type Rings = number[][][];
-type Shape = { type: 'Polygon'; coordinates: Rings } | { type: 'MultiPolygon'; coordinates: Rings[] };
-interface Drawn<P> {
-  props: P;
-  d: string;
-  /** x0, y0, x1, y1 on the drawing. */
-  box: [number, number, number, number];
-}
-
-const LON = 14.1;
-const LAT = 54.9;
-/** Degrees to a 600-wide drawing; a degree of longitude is shorter at 52° N. */
-const Y = 100;
-const X = Y * Math.cos((52 * Math.PI) / 180);
-const point = ([lon, lat]: number[]) => [(lon - LON) * X, (LAT - lat) * Y];
-
-function draw<P>(file: unknown): Drawn<P>[] {
-  return (file as { features: { properties: P; geometry: Shape }[] }).features.map((f) => {
-    const box: Drawn<P>['box'] = [Infinity, Infinity, -Infinity, -Infinity];
-    const polygons = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates;
-    const d = polygons
-      .flat()
-      .map((ring) => {
-        const at = ring.map((c) => {
-          const [x, y] = point(c);
-          box[0] = Math.min(box[0], x);
-          box[1] = Math.min(box[1], y);
-          box[2] = Math.max(box[2], x);
-          box[3] = Math.max(box[3], y);
-          return `${x.toFixed(1)},${y.toFixed(1)}`;
-        });
-        return `M${at.join('L')}Z`;
-      })
-      .join('');
-    return { props: f.properties, d, box };
-  });
-}
+/** A 600-wide drawing of Poland. */
+const point = projection(14.1, 54.9, 52);
+const draw = <P,>(file: unknown) => drawn<P>(file, point);
 
 const WORD: Record<Mark, string> = { threat: 'zagrożenie z powietrza', drill: 'trening syren', watch: 'informacja o ataku na Ukrainę', read: 'komunikat do przeczytania' };
 const LEGEND: { mark: Mark; area: 'county' | 'region'; text: string }[] = [

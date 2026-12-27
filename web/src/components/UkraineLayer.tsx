@@ -42,7 +42,7 @@ function Alarm({ a, now, known }: { a: AnyAlarm; now: Date; known: boolean }) {
 }
 
 /** The levels as the source explains them, for a reader who does not know them. */
-const More = () => (
+export const LevelsHelp = () => (
   <details className="ua__more" id="ua-more">
     <summary>Co oznaczają te alarmy?</summary>
     <ul>
@@ -198,7 +198,10 @@ export function UkraineLayer({ onClose, data, noShapes, states, all, onAll, pick
           </ul>
         </details>
       )}
-      <More />
+      <LevelsHelp />
+      <p>
+        <a href="/ukraina">Alarmy na Ukrainie na osobnej stronie</a>
+      </p>
       <p className="ua__note">To alarmy dla Ukrainy, nie dla Polski. O zagrożeniu w Polsce informuje RCB. Źródło: {source}</p>
     </section>
   );

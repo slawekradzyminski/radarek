@@ -1,0 +1,41 @@
+/* The page /ukraina; the frame of the page is in sirens.css. */
+.ua-page { display: grid; gap: 24px; }
+.ua-page__map { min-width: 0; }
+.page main .verdict--ua-red { border: 2px solid var(--ua-red-line); }
+.page main .verdict--ua-yellow { border: 2px solid var(--ua-yellow-line); }
+.ua-side { margin-top: 20px; }
+.ua-side p { margin: 0 0 8px; }
+.ua-side > a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
+.ua-poland { margin: 0 0 8px; padding: 0; list-style: none; }
+.ua-poland li { display: flex; flex-direction: column; align-items: flex-start; padding: 6px 0; }
+.ua-poland a { display: inline-flex; align-items: center; min-height: 44px; color: inherit; }
+
+.ua-map { display: block; width: 100%; max-height: 640px; border-radius: 12px; background: var(--map-abroad); }
+.ua-map--wait { aspect-ratio: 1; }
+.ua-map--wait.ua-map--all { aspect-ratio: 3 / 2; }
+.um-poland { fill: var(--map-base); stroke: var(--map-region); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.um-place { fill: var(--soft); stroke: var(--map-region); stroke-width: 1; vector-effect: non-scaling-stroke; cursor: pointer; }
+.um-place:hover { fill: var(--hover); }
+.um-place--red { fill: var(--ua-red); stroke: var(--ua-red-line); }
+.um-place--yellow { fill: var(--ua-yellow); stroke: var(--ua-yellow-line); }
+.um-place--stale { fill: var(--edge); stroke: var(--ink-3); stroke-dasharray: 4 3; }
+.um-place--part { fill-opacity: .5; }
+.um-place--red:hover, .um-place--yellow:hover, .um-place--stale:hover { filter: brightness(.94); }
+.um-city { pointer-events: none; }
+.um-city circle { fill: var(--ink); }
+.um-city text { fill: var(--ink); stroke: var(--page); paint-order: stroke; stroke-linejoin: round; font-weight: 600; }
+
+.ua-rows { margin: 8px 0 16px; padding: 0; list-style: none; border-bottom: 1px solid var(--line); }
+.ua-rows li { display: flex; gap: 14px; padding: 12px 8px; border-top: 1px solid var(--line); }
+.ua-rows li > .ua__mark { margin-top: 5px; }
+.ua-rows li > span:last-child { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.ua-rows li strong { font-size: 17px; font-weight: 600; line-height: 1.35; }
+.ua-rows li span span { color: var(--ink-2); }
+.ua-rows .is-picked { background: var(--hover); }
+.ua-page .ua__more { font-size: 15px; }
+#ua-abroad { margin-top: 24px; }
+
+@media (min-width: 960px) {
+  .ua-page { grid-template-columns: minmax(340px, 420px) minmax(0, 1fr); gap: 28px 56px; }
+  .ua-map { max-height: max(420px, 60vh); }
+}

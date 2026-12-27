@@ -3,7 +3,7 @@
  * Poland, and by oblast for the whole country. They are
  * a layer of their own: never a warning for a Polish county, never counted.
  */
-import { formatDateTime, formatDay, formatTime } from './format';
+import { formatDateTime, formatDay, formatTime, plural } from './format';
 import { RAIONS, REGIONS } from './raions';
 
 export type UaLevel = 'red' | 'yellow';
@@ -32,6 +32,15 @@ export interface UaRegionAlarm extends AlarmBase {
   raion: boolean;
 }
 
+/** An alert of another country that the source carries. Its level is not known to mean the same there. */
+export interface UaAbroad extends Omit<AlarmBase, 'part' | 'level'> {
+  /** As the source writes it. */
+  place: string;
+  within: string | null;
+  /** Radarek reads those of Poland itself, from RCB. */
+  poland: boolean;
+}
+
 export interface UaFile {
   last_check: string;
   last_success: string | null;
@@ -42,6 +51,8 @@ export interface UaFile {
   alarms: UaAlarm[];
   /** All of Ukraine; null when that list could not be read, missing in files from before it. */
   country?: UaRegionAlarm[] | null;
+  /** Missing in files from before it. Empty says nothing about other countries: the source may not carry them. */
+  abroad?: UaAbroad[];
 }
 
 /** Without a successful check for this long the alarms may have changed. */
@@ -86,6 +97,8 @@ export const LEVELS: Record<UaLevel, string> = { red: 'poziom czerwony', yellow:
 /** What the source says each level is declared for. */
 export const LEVEL_MEANS: Record<UaLevel, string> = { red: 'rakiety lub zmasowany atak', yellow: 'drony' };
 
+/** An alert abroad: only what the source says of it. */
+export const abroadText = (a: UaAbroad) => [TYPES[a.type] ?? 'Alarm innego rodzaju', threatText(a.threats)].filter(Boolean).join(': ');
 /** "Alarm powietrzny: drony": the threats the source names, or what its level is for. The levels are of air alarms only. */
 export function alarmText(a: Pick<AlarmBase, 'type' | 'level' | 'threats'>): string {
   const about = threatText(a.threats) ?? (a.type === 'air_raid' ? LEVEL_MEANS[a.level] : null);
@@ -95,7 +108,7 @@ export function alarmText(a: Pick<AlarmBase, 'type' | 'level' | 'threats'>): str
 export const onlyLevel = (a: AlarmBase) => a.type === 'air_raid' && !threatText(a.threats);
 
 /** "od 20:29, trwa 24 min"; `ended` leaves out how long, which nobody knows then. */
-export function sinceText(a: AlarmBase, now: Date, known: boolean): string {
+export function sinceText(a: Pick<AlarmBase, 'since'>, now: Date, known: boolean): string {
   // Some have lasted for years: the hour no longer matters, the year does.
   const days = Math.floor((now.getTime() - Date.parse(a.since)) / 86_400_000);
   if (days >= 2) return `od ${formatDay(a.since)}${known ? `, trwa ${days} dni` : ''}`;
@@ -171,4 +184,28 @@ export function uaBrief(file: UaFile | null, failed: boolean, now: Date): UaBrie
   if (!file!.alarms.length) return { text: 'brak', near: true, level: 'none' };
   const places = raionStates(file).length + file!.alarms.filter((a) => !a.raions.length).length;
   return { text: String(places), near: true, level: file!.alarms.some((a) => a.level === 'red') ? 'red' : 'yellow' };
+}
+
+const NEAR = 'w obwodach wołyńskim, lwowskim i zakarpackim';
+
+/** The answer of the page /ukraina: is there an alarm near Poland now? */
+export interface UaAnswer {
+  title: string;
+  text: string;
+  level: UaLevel | 'none' | 'unknown';
+}
+export function uaAnswer(file: UaFile | null, failed: boolean, now: Date): UaAnswer {
+  if (!file && !failed) return { title: 'Sprawdzam alarmy…', text: '', level: 'unknown' };
+  const fresh = uaFreshness(file, now);
+  const places = file ? raionStates(file).length + file.alarms.filter((a) => !a.raions.length).length : 0;
+  const where = `${places} ${file?.alarms.some((a) => !a.raions.length) ? plural(places, 'miejscu', 'miejscach', 'miejscach') : plural(places, 'rejonie', 'rejonach', 'rejonach')}`;
+  if (fresh !== 'fresh') {
+    const last = fresh === 'stale' ? `Ostatni udany odczyt jest z ${formatTime(file!.last_success!)}. ${places ? `Alarm trwał wtedy w ${where} przy Polsce.` : 'Przy Polsce nie było wtedy alarmu.'}` : 'Nie mamy aktualnych danych z alerts.in.ua.';
+    return { title: 'Nie wiemy, czy przy Polsce trwa alarm', text: last, level: 'unknown' };
+  }
+  if (!places) return { title: 'Przy Polsce nie ma teraz alarmu', text: `Sprawdzamy to ${NEAR}.`, level: 'none' };
+  const level = file!.alarms.some((a) => a.level === 'red') ? 'red' : 'yellow';
+  const first = [...file!.alarms].sort((a, b) => a.since.localeCompare(b.since))[0];
+  const since = `${places > 1 ? 'Pierwszy trwa' : 'Trwa'} ${sinceText(first, now, false)}.`;
+  return { title: `Alarm w ${where} przy Polsce`, text: `${since} Najwyższy poziom: ${level === 'red' ? 'czerwony' : 'żółty'} (${LEVEL_MEANS[level]}).`, level };
 }

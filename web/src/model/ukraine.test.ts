@@ -1,8 +1,9 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import geo from '../../public/geo/rejony-ua.json';
 import regions from '../../public/geo/obwody-ua.json';
-import { RAIONS, REGIONS } from './raions';
-import { alarmText, raionStates, regionStates, sinceText, uaBrief, uaFreshness, type UaAlarm, type UaFile, type UaRegionAlarm } from './ukraine';
+import { KM_TO_POLAND, RAIONS, REGIONS } from './raions';
+import { alarmText, raionStates, regionStates, sinceText, uaAnswer, uaBrief, uaFreshness, type UaAlarm, type UaFile, type UaRegionAlarm } from './ukraine';
 
 const at = '2026-12-23T19:50:00Z';
 const alarm = (over: Partial<UaAlarm> = {}): UaAlarm => ({ id: '1', raions: ['40'], part: null, type: 'air_raid', level: 'yellow', threats: ['drones'], since: '2026-12-23T19:29:00Z', ...over });
@@ -13,6 +14,19 @@ describe('alarms in Ukraine', () => {
   it('every raion has a shape', () => {
     expect(geo.features.map((f) => f.properties.uid).sort()).toEqual(RAIONS.map((r) => r.uid).sort());
     expect(regions.features.map((f) => f.properties.uid).sort()).toEqual(REGIONS.map((r) => r.uid).sort());
+  });
+
+  it('the distances to Poland are those of the shapes', () => {
+    const poland = JSON.parse(readFileSync(new URL('../../public/geo/wojewodztwa.geojson', import.meta.url), 'utf8')) as typeof geo;
+    const km = ([lon, lat]: number[]) => [lon * 111.2 * Math.cos((50 * Math.PI) / 180), lat * 111.2];
+    const points = (g: { type: string; coordinates: unknown }) => ((g.type === 'Polygon' ? [g.coordinates] : g.coordinates) as number[][][][]).flat(2).map(km);
+    const border = poland.features.flatMap((f) => points(f.geometry)).filter(([x]) => x > km([22, 0])[0]);
+    for (const f of geo.features) {
+      const ends = points(f.geometry);
+      const near = Math.min(...border.map(([x, y]) => Math.min(...ends.map(([a, b]) => Math.hypot(a - x, b - y)))));
+      // Between corners of the outlines, not between the lines, so a little more at most.
+      expect(Math.abs(near - KM_TO_POLAND[f.properties.uid]), f.properties.uid).toBeLessThan(3);
+    }
   });
 
   it('three minutes without a check make the data out of date, an hour useless', () => {
@@ -66,6 +80,19 @@ describe('alarms in Ukraine', () => {
   it('alarms open for over two weeks and places not known to us colour no oblast', () => {
     expect(all([far({ since: '2024-05-20T09:31:00Z' }), far({ region: null })])).toEqual([]);
     expect(all(null)).toEqual([]);
+  });
+
+  it('the answer of the page says where, since when and how high, and never "none" without knowing', () => {
+    const say = (alarms: UaAlarm[], min = 0) => uaAnswer(file(alarms), false, after(min));
+    expect(say([alarm()])).toEqual({ title: 'Alarm w 1 rejonie przy Polsce', text: 'Trwa od 20:29. Najwyższy poziom: żółty (drony).', level: 'yellow' });
+    expect(say([alarm({ raions: ['40', '38'] }), alarm({ id: '2', raions: ['93'], level: 'red', since: '2026-12-23T19:40:00Z' })])).toEqual({ title: 'Alarm w 3 rejonach przy Polsce', text: 'Pierwszy trwa od 20:29. Najwyższy poziom: czerwony (rakiety lub zmasowany atak).', level: 'red' });
+    expect(say([alarm(), alarm({ id: '2', raions: [], part: 'X' })]).title).toBe('Alarm w 2 miejscach przy Polsce');
+    expect(say([])).toMatchObject({ title: 'Przy Polsce nie ma teraz alarmu', level: 'none' });
+    for (const [answer, text] of [[say([], 4), 'nie było wtedy alarmu'], [say([alarm()], 4), 'Alarm trwał wtedy w 1 rejonie'], [say([], 61), 'Nie mamy aktualnych danych'], [uaAnswer(null, true, after(0)), 'Nie mamy aktualnych danych']] as const) {
+      expect(answer).toMatchObject({ title: 'Nie wiemy, czy przy Polsce trwa alarm', level: 'unknown' });
+      expect(answer.text).toContain(text);
+    }
+    expect(uaAnswer(null, false, after(0)).title).toBe('Sprawdzam alarmy…');
   });
 
   it('the button tells an alarm from none, and none from not knowing', () => {

@@ -1,15 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import type { UaFile } from '../src/model/ukraine';
 import { ALARMS_CRON, SOURCES_CRON, jobFor } from './schedule';
-import { ALARMS_URL, parseAlarms, parseCountry, readAlarms, refreshAlarms } from './ukraine';
+import { ABROAD_KEY, ALARMS_KEY, ALARMS_URL, parseAlarms, parseCountry, readAlarms, refreshAlarms } from './ukraine';
 
 const at = new Date('2026-12-23T19:51:00Z');
 const LVIV = 'Львівська область';
 const row = (over: Record<string, unknown> = {}) => ({ id: 1, location_title: 'Ковельський район', location_type: 'raion', location_uid: '40', location_oblast: 'Волинська область', location_oblast_uid: 40, started_at: '2026-12-23T19:29:00.104Z', finished_at: null, alert_type: 'air_raid', alert_level: 'yellow', threats: [{ id: 5, threat_type: 'drones', level: 'yellow' }], ...over });
 const body = (alerts: unknown[], updated = '2026/12/23 19:50:00 +0000') => JSON.stringify({ alerts, meta: { last_updated_at: updated, type: 'full' } });
 const store = (first: UaFile | null = null) => {
-  let value = first && JSON.stringify(first);
-  return { get: async () => value, put: async (_k: string, v: string) => void (value = v), file: () => JSON.parse(value!) as UaFile };
+  const values = new Map<string, string>(first ? [[ALARMS_KEY, JSON.stringify(first)]] : []);
+  const writes: string[] = [];
+  return {
+    get: async (k: string) => values.get(k) ?? null,
+    put: async (k: string, v: string) => void (writes.push(k), values.set(k, v)),
+    file: () => JSON.parse(values.get(ALARMS_KEY)!) as UaFile,
+    kept: () => JSON.parse(values.get(ABROAD_KEY) ?? '[]') as { seen_at: string; alert: { location_title: string } }[],
+    writes,
+  };
 };
 const answer = (status: number, text: string | null = null, seen: Request[] = []) =>
   (async (url: string, init: RequestInit) => {
@@ -73,6 +80,54 @@ describe('parseCountry', () => {
     const read = parseAlarms(body([row(), row({ location_oblast: 'Сумська область', started_at: 'x' })]));
     expect(read.country).toBeNull();
     expect(read.alarms).toHaveLength(1);
+  });
+});
+
+describe('alerts of other countries', () => {
+  // Made up: no real one has been seen yet.
+  const lithuania = row({ id: 70, location_uid: '5001', location_title: 'Vilniaus apskritis', location_type: 'oblast', location_oblast: 'Vilniaus apskritis', alert_level: undefined });
+  const poland = row({ id: 71, location_uid: '5002', location_title: 'Люблінське воєводство', location_type: 'oblast', location_oblast: 'Люблінське воєводство', threats: [] });
+
+  it('are a list of their own, not places in Ukraine', () => {
+    const read = parseAlarms(body([row(), lithuania, poland]));
+    expect(read.alarms).toHaveLength(1);
+    expect(read.country).toHaveLength(1);
+    expect(read.abroad).toMatchObject([{ id: '70', place: 'Vilniaus apskritis', within: null, poland: false, threats: ['drones'] }, { id: '71', poland: true }]);
+  });
+
+  it('do not fail the alarms near Poland, whatever their shape', () => {
+    const odd = [{ ...lithuania, location_oblast: null }, { ...lithuania, started_at: 'x' }, { ...lithuania, alert_type: null, id: null }];
+    const read = parseAlarms(body([row(), ...odd]));
+    expect(read.alarms).toHaveLength(1);
+    expect(read.country).toHaveLength(1);
+    expect(read.abroad).toHaveLength(1);
+    expect(read.raw).toHaveLength(3);
+  });
+
+  it('a Ukrainian place we do not know is never taken for one', () => {
+    const renamed = row({ id: 3, location_uid: '9', location_type: 'oblast', location_title: 'Січеславська область', location_oblast: 'Січеславська область' });
+    const unknown = row({ id: 4, location_uid: '999', location_title: 'Новий район', location_oblast: 'Нова область' });
+    expect(parseAlarms(body([renamed, unknown])).abroad).toEqual([]);
+    expect(parseAlarms(body([renamed, unknown])).country).toHaveLength(2);
+    // Without its oblast it could be next to Poland, so the list is refused.
+    for (const x of [row({ location_oblast: null }), row({ location_uid: '900', location_type: 'city', location_title: 'м. Рава-Руська', location_oblast: null })]) expect(() => parseAlarms(body([x]))).toThrow();
+  });
+
+  it('are kept as they came, once for each place', async () => {
+    const kv = store();
+    await refreshAlarms(kv, 't', at, answer(200, body([row(), lithuania])));
+    await refreshAlarms(kv, 't', new Date('2026-12-23T19:52:00Z'), answer(200, body([row(), { ...lithuania, id: 80 }, poland])));
+    await refreshAlarms(kv, 't', new Date('2026-12-23T19:53:00Z'), answer(200, body([row(), lithuania, poland])));
+    expect(kv.kept()).toEqual([{ seen_at: at.toISOString(), alert: JSON.parse(JSON.stringify(lithuania)) }, { seen_at: '2026-12-23T19:52:00.000Z', alert: poland }]);
+    expect(kv.writes.filter((k) => k === ABROAD_KEY)).toHaveLength(2);
+    expect(kv.file().abroad).toHaveLength(2);
+  });
+
+  it('a failure to keep them leaves the alarms written', async () => {
+    const kv = store();
+    const broken = { ...kv, put: async (k: string, v: string) => (k === ABROAD_KEY ? Promise.reject(new Error('kv')) : kv.put(k, v)) };
+    await refreshAlarms(broken, 't', at, answer(200, body([row(), lithuania])));
+    expect(kv.file()).toMatchObject({ last_error: null, abroad: [{ id: '70' }] });
   });
 });
 

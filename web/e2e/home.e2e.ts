@@ -46,7 +46,7 @@ test.describe('stage 6: the remembered county', () => {
 
 test('every page says where to write and links the privacy policy', async ({ page }) => {
   await page.route('**/data/imgw.json', (route) => route.fulfill({ contentType: 'application/json', body: view }));
-  for (const path of ['/', '/syreny', '/schronienie']) {
+  for (const path of ['/', '/syreny', '/ukraina', '/schronienie']) {
     await page.goto(path);
     await expect(page.locator('.contact').getByRole('link', { name: 'kontakt@radarek.pl' })).toHaveAttribute('href', 'mailto:kontakt@radarek.pl');
     await page.locator('.contact').getByRole('link', { name: 'Polityka prywatności' }).click();

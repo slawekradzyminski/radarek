@@ -240,6 +240,7 @@ export function SirensPage({ initial, first }: { initial: DemoData; first: Place
       <Signals />
       <div className="sirens-home">
         <a href="/schronienie">Znajdź najbliższy punkt schronienia</a>
+        <a href="/ukraina">Alarmy na Ukrainie przy granicy z Polską</a>
         <a href={placePath(false, slug)}>{place ? `Wszystkie ostrzeżenia: ${place}` : 'Wszystkie ostrzeżenia na mapie'}</a>
       </div>
     </div>
