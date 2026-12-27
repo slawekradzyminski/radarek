@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { LIVE } from '../app/config';
-import { isSevere, scopeOf, type AreaCard } from '../model/alerts';
+import { isSevere, scopeOf, withoutPlace, type AreaCard } from '../model/alerts';
 import { plural } from '../model/format';
 import type { PanelModel } from '../model/panel';
 import { hasProblem, sourceHealthText } from '../model/wording';
@@ -125,6 +125,7 @@ export function AlertList({ data, snap, model, shown, area, ctx, open, onOpen, o
   );
   const later = [!riversSevere && riversFold, !airSevere && airFold].filter(Boolean);
   const failing = snap.sources.filter(hasProblem).length;
+  const unassigned = withoutPlace(snap);
 
   return (
     <>
@@ -141,11 +142,11 @@ export function AlertList({ data, snap, model, shown, area, ctx, open, onOpen, o
         )}
         {riversSevere > 0 && riversFold}
         {airSevere > 0 && airFold}
-        {data.unassigned.length > 0 && !area && (
+        {unassigned.length > 0 && !area && (
           <div className="empty">
             <strong>Bez przypisanego obszaru</strong>
-            {data.unassigned.map((u) => (
-              <div key={`${u.source}/${u.event}/${u.revision}/${u.area}`}>{`${snap.alerts.find((a) => a.source === u.source && a.event === u.event)?.title ?? `${u.source}/${u.event}`}: „${u.area}”`}</div>
+            {unassigned.map((a) => (
+              <div key={a.key}>{`${a.title ?? a.key}: „${a.unassigned.join(', ')}”`}</div>
             ))}
           </div>
         )}

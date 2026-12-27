@@ -32,6 +32,9 @@ const AIR_SHOWN_HOURS: i64 = 24;
 const ENDED_HOURS: i64 = 12;
 /// What stands for the area of an article that could not be placed.
 pub const AREA_IN_TEXT: &str = "obszar podany w treści komunikatu";
+/// Titles of air alerts; web/src/model/alerts.ts knows them.
+const AIR_THREAT: &str = "Zagrożenie atakiem z powietrza";
+const AIR_WATCH: &str = "Atak powietrzny na Ukrainę";
 
 pub fn source() -> Source {
     Source {
@@ -559,15 +562,29 @@ fn plain_letters(text: &str) -> String {
 fn air(text: &str) -> Option<Air> {
     let t = plain_letters(text);
     let has = |words: &[&str]| words.iter().any(|w| t.contains(w));
-    if has(&["zakonczyl sie atak", "odwolano zagrozenie", "zagrozenie minelo", "alarm odwolany"]) {
+    // The words of a voivode; an exercise may name the signal too.
+    let alarm = has(&["alarm powietrzny", "alarmu powietrznego"]) && !drill(text);
+    if alarm && calls_off(text)
+        || has(&["zakonczyl sie atak", "odwolano zagrozenie", "zagrozenie minelo", "alarm odwolany"])
+    {
         Some(Air::End)
-    } else if has(&["zagrozenie atakiem z powietrza", "zagrozeniem atakiem z powietrza"]) {
+    } else if has(&["zagrozenie atakiem z powietrza", "zagrozeniem atakiem z powietrza"])
+        || alarm
+        // Told to take shelter: more than an attack that is only watched.
+        || has(&["atak powietrzny"]) && has(&["znajdz bezpieczne", "znajdz schronienie", "udaj sie do schronu"])
+    {
         Some(Air::Threat)
     } else if has(&["atak powietrzny"]) {
         Some(Air::Watch)
     } else {
         None
     }
+}
+
+/// Whether the text calls something off. "Do odwołania" is the opposite.
+fn calls_off(text: &str) -> bool {
+    let t = plain_letters(text).replace("do odwolania", "");
+    ["odwola", "odwoluj", "zakoncz", "koniec alarmu", "minelo"].iter().any(|w| t.contains(w))
 }
 
 /// Whether the text speaks of an exercise, wherever the word stands. "To nie
@@ -725,6 +742,25 @@ struct Repeated {
     voivodeships: Vec<String>,
     /// Its own end, for one taken down.
     gone: Option<DateTime<Utc>>,
+    /// Taken down as another voivode announced the end for all of Poland.
+    over: bool,
+}
+
+/// When a message taken off the list was over, though its own voivode wrote no
+/// end: another one then repeated RCB's "Brak zagrożenia na terenie Polski".
+/// Taken down alone, or such an end alone, is not enough.
+fn over_elsewhere(r: &Rso, all: &[Rso]) -> Option<DateTime<Utc>> {
+    let gone = r.gone_at?;
+    all.iter()
+        .any(|e| {
+            e.voivodeships != r.voivodeships
+                && sent_at(e) > sent_at(r)
+                && near(sent_at(e), gone)
+                && !drill(&e.text)
+                && air(&e.text) == Some(Air::End)
+                && plain_letters(&e.text).contains("brak zagrozenia na terenie polski")
+        })
+        .then_some(gone)
 }
 
 /// The typed hour, unless it is far from the publication.
@@ -753,7 +789,9 @@ fn letter(whole: &str) -> Result<Option<(String, BTreeSet<String>)>, String> {
     if areas.is_empty() {
         return Err("a letter without its counties".into());
     }
-    let after = &lines[sent + 1..];
+    // The SMS sometimes begins on the same line.
+    let begun = lines[sent].split_once(':').map(|(_, rest)| rest.trim()).filter(|rest| !rest.is_empty());
+    let after: Vec<&str> = begun.into_iter().chain(lines[sent + 1..].iter().copied()).collect();
     if after.iter().any(|l| plain_letters(l).starts_with("wyslano alert rcb o tresci")) {
         return Err("two alerts in one letter".into());
     }
@@ -763,8 +801,28 @@ fn letter(whole: &str) -> Result<Option<(String, BTreeSet<String>)>, String> {
     Ok(Some((said.join(" "), areas)))
 }
 
-/// The text of the message and its counties: after "Dotyczy:", on the last
-/// line, or in a letter. Another shape is an error, never a guess.
+/// "…województw(a): ALARM POWIETRZNY - DLA POWIATÓW: - MIASTO KROSNO; - POWIAT
+/// LESKI": what is said, without the beginning of the letter, and the list.
+fn for_counties(whole: &str) -> Result<Option<(String, String)>, String> {
+    const MARK: &str = "dla powiatow:";
+    let flat = whole.split_whitespace().collect::<Vec<_>>().join(" ");
+    let here = |i: usize| plain_letters(&flat[i..].chars().take(MARK.len()).collect::<String>()) == MARK;
+    let found: Vec<usize> = flat.char_indices().map(|(i, _)| i).filter(|i| here(*i)).collect();
+    let i = match found.as_slice() {
+        [] => return Ok(None),
+        [i] => *i,
+        _ => return Err("two lists of counties".into()),
+    };
+    let (said, list) = (&flat[..i], flat[i..].split_once(':').map_or("", |(_, list)| list));
+    let said = match said.rsplit_once(':') {
+        Some((_, rest)) if plain_letters(said).starts_with("szanowni panstwo") => rest,
+        _ => said,
+    };
+    Ok(Some((said.trim_matches([' ', '-', '–']).to_owned(), list.to_owned())))
+}
+
+/// The text of the message and its counties: after "Dotyczy:" or "dla
+/// powiatów:", on the last line, or in a letter. Another shape is an error, never a guess.
 fn repeated(r: &Rso) -> Result<Option<Repeated>, String> {
     if drill(&r.text) {
         return Ok(None);
@@ -774,9 +832,14 @@ fn repeated(r: &Rso) -> Result<Option<Repeated>, String> {
         Some(found) => found,
         None => {
             // ASCII only, so the places of the letters stay the same.
-            let (text, list) = match whole.to_ascii_lowercase().rfind("dotyczy") {
-                Some(i) => (&whole[..i], &whole[i + "dotyczy".len()..]),
-                None => whole.rsplit_once('\n').ok_or("no list of counties")?,
+            let (text, list) = match (for_counties(whole)?, whole.to_ascii_lowercase().rfind("dotyczy")) {
+                (Some(_), Some(_)) => return Err("two lists of counties".into()),
+                (Some(found), None) => found,
+                (None, Some(i)) => (whole[..i].to_owned(), whole[i + "dotyczy".len()..].to_owned()),
+                (None, None) => {
+                    let (text, list) = whole.rsplit_once('\n').ok_or("no list of counties")?;
+                    (text.to_owned(), list.to_owned())
+                }
             };
             let list = list.trim_matches([' ', ':', '.', '\n', '\r']);
             let areas = match r.voivodeships.as_slice() {
@@ -786,13 +849,14 @@ fn repeated(r: &Rso) -> Result<Option<Repeated>, String> {
                 }
                 _ => recipients(list)?,
             };
-            (text.to_string(), areas)
+            (text, areas)
         }
     };
     if !r.voivodeships.is_empty() && areas.iter().any(|c| !r.voivodeships.iter().any(|v| c.starts_with(v.as_str()))) {
         return Err("counties outside the voivodeship of the message".into());
     }
-    let Some(kind) = air(&text) else { return Ok(None) };
+    // The Worker hands over only what speaks of a threat or its end.
+    let kind = air(&text).ok_or("neither a threat nor its end")?;
     Ok(Some(Repeated {
         event: format!("rso-{}/1", r.id),
         kind,
@@ -800,6 +864,7 @@ fn repeated(r: &Rso) -> Result<Option<Repeated>, String> {
         block: Block { time: None, text: unquote(&text.split_whitespace().collect::<Vec<_>>().join(" ")), areas },
         voivodeships: r.voivodeships.clone(),
         gone: r.gone_at.map(|_| r.to),
+        over: false,
     }))
 }
 
@@ -833,7 +898,61 @@ fn end_without_counties(r: &Rso, earlier: &[Repeated]) -> Option<Repeated> {
         block: Block { time: None, text: unquote(&text), areas },
         voivodeships: r.voivodeships.clone(),
         gone: None,
+        over: false,
     })
+}
+
+/// A threat whose counties we could not read: its text, in no county, so that
+/// no place in its voivodeship looks free of alerts. `None` for an end, and for
+/// what an article already says about the voivodeship. It is over when its
+/// voivode has taken it off the list and announced an end after it.
+fn unread_threat(r: &Rso, all: &[Rso], said: &[Said]) -> Option<EventRevision> {
+    let kind = air(&r.text);
+    if drill(&r.text) || kind == Some(Air::End) || kind.is_none() && calls_off(&r.text) {
+        return None;
+    }
+    let time = sent_at(r);
+    let in_article = said.iter().flat_map(|s| &s.messages).any(|(t, date_only, b)| {
+        !date_only
+            && near(*t, time)
+            && air(&b.text) != Some(Air::End)
+            && b.areas.iter().any(|c| r.voivodeships.iter().any(|v| c.starts_with(v.as_str())))
+    });
+    if in_article {
+        return None;
+    }
+    let voivodeship = match r.voivodeships.as_slice() {
+        [v] => VOIVODESHIPS.iter().find(|(code, _)| code == v).map(|(_, name)| *name),
+        _ => None,
+    };
+    let source = rso_article(time, &r.voivodeships);
+    let mut rev = revision(&source, format!("rso-{}/1", r.id), time, false);
+    rev.title = Some(match kind {
+        Some(Air::Threat) => AIR_THREAT.into(),
+        Some(_) => AIR_WATCH.into(),
+        None => "Alert RCB".into(),
+    });
+    rev.text = r.text.trim().chars().take(1500).collect();
+    // web/src/model/alerts.ts reads the voivodeship back from these words.
+    rev.areas = vec![voivodeship.map_or(AREA_IN_TEXT.into(), |v| format!("województwo {v}, {AREA_IN_TEXT}"))];
+    rev.valid_from = Some(time);
+    rev.valid_until = Some(
+        over_elsewhere(r, all)
+            .unwrap_or(r.to)
+            .min(time + Duration::hours(AIR_SHOWN_HOURS))
+            .max(time + Duration::minutes(1)),
+    );
+    rev.end_assumed = true;
+    let end = all
+        .iter()
+        .filter(|e| r.gone_at.is_some() && e.voivodeships == r.voivodeships && sent_at(e) > time)
+        .filter(|e| !drill(&e.text) && (air(&e.text) == Some(Air::End) || air(&e.text).is_none() && calls_off(&e.text)))
+        .min_by_key(|e| sent_at(e));
+    if let Some(e) = end.filter(|e| Some(sent_at(e)) < rev.valid_until) {
+        (rev.status, rev.time) = (IssuerStatus::Cancelled, sent_at(e));
+        rev.text = e.text.trim().chars().take(1500).collect();
+    }
+    Some(rev)
 }
 
 /// Leaves only what the articles do not have yet. An event first known from
@@ -884,6 +1003,7 @@ fn without_copies(said: &mut [Said], repeated: Vec<Repeated>, known: &BTreeSet<S
         // each repeat an alert of their own stay apart, as those alerts are.
         let other = alone.iter_mut().find(|a| {
             a.kind == r.kind
+                && a.over == r.over
                 && (a.time - r.time).abs() <= Duration::minutes(10)
                 && a.block.areas.is_disjoint(&r.block.areas)
                 && !matches!((before(a), before(&r)), (Some(x), Some(y)) if x != y)
@@ -901,13 +1021,13 @@ fn without_copies(said: &mut [Said], repeated: Vec<Repeated>, known: &BTreeSet<S
 }
 
 /// The list of RSO where the message is; it has no page of its own.
-fn rso_article(r: &Repeated) -> Article {
-    let name = match r.voivodeships.as_slice() {
+fn rso_article(time: DateTime<Utc>, voivodeships: &[String]) -> Article {
+    let name = match voivodeships {
         [v] => VOIVODESHIPS.iter().find(|(code, _)| code == v).map(|(_, name)| plain_letters(name)),
         _ => None,
     };
     Article {
-        date: utc_to_warsaw(r.time).format("%d.%m.%Y").to_string(),
+        date: utc_to_warsaw(time).format("%d.%m.%Y").to_string(),
         path: format!(
             "https://komunikaty.tvp.pl/komunikaty/{}/atak-z-powietrza/0",
             name.unwrap_or_else(|| "wszystkie".into())
@@ -1041,8 +1161,7 @@ fn follow(episodes: &mut Vec<Episode>, m: Message) -> Result<(), String> {
         return Ok(());
     }
     let mut rev = revision(m.article, m.event, m.time, m.date_only);
-    rev.title =
-        Some(if kind == Air::Threat { "Zagrożenie atakiem z powietrza" } else { "Atak powietrzny na Ukrainę" }.into());
+    rev.title = Some(if kind == Air::Threat { AIR_THREAT } else { AIR_WATCH }.into());
     rev.text = m.block.text;
     rev.valid_from = (!m.date_only).then_some(m.time);
     rev.valid_until = Some(until);
@@ -1205,7 +1324,10 @@ fn parse(listing: &Listing, at: DateTime<Utc>, known: &BTreeSet<String>) -> Resu
     let mut unread = Vec::new();
     for r in listing.rso.iter().filter(|r| r.published <= at + Duration::minutes(10)) {
         match repeated(r) {
-            Ok(found) => in_rso.extend(found),
+            Ok(found) => in_rso.extend(found.map(|m| match over_elsewhere(r, &listing.rso) {
+                Some(end) if m.kind != Air::End => Repeated { gone: Some(end), over: true, ..m },
+                _ => m,
+            })),
             Err(why) => unread.push((r, why)),
         }
     }
@@ -1213,12 +1335,17 @@ fn parse(listing: &Listing, at: DateTime<Utc>, known: &BTreeSet<String>) -> Resu
     for (r, why) in unread {
         match end_without_counties(r, &in_rso) {
             Some(end) => in_rso.push(end),
-            None => out.notes.push(format!("rso-{}: not placed: {why}", r.id)),
+            None => {
+                out.notes.push(format!("rso-{}: not placed: {why}", r.id));
+                out.alerts.extend(unread_threat(r, &listing.rso, &said));
+            }
         }
     }
     in_rso.sort_by(|a, b| (a.time, &a.event).cmp(&(b.time, &b.event)));
-    let alone: Vec<(Article, Repeated)> =
-        without_copies(&mut said, in_rso, known).into_iter().map(|r| (rso_article(&r), r)).collect();
+    let alone: Vec<(Article, Repeated)> = without_copies(&mut said, in_rso, known)
+        .into_iter()
+        .map(|r| (rso_article(r.time, &r.voivodeships), r))
+        .collect();
     for (article, r) in &alone {
         let block = Block { time: None, text: r.block.text.clone(), areas: r.block.areas.clone() };
         said.push(Said { article, messages: vec![(r.time, false, block)], events: vec![r.event.clone()], cap: r.gone });

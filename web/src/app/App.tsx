@@ -24,7 +24,8 @@ import { useJsonFile } from '../hooks/useJsonFile';
 import { useUkraine } from '../hooks/useUkraine';
 import { atNow } from '../model/ageing';
 import { coverage as coverageOf, isSevere, plannedCoverage, regionalCoverage, stationPins } from '../model/alerts';
-import { answerFor, unplacedRcb } from '../model/answer';
+import { answerFor } from '../model/answer';
+import { unplacedRcb } from '../model/alerts';
 import { formatDateTime } from '../model/format';
 import { freshGauges, gaugeState, type GaugeFile } from '../model/gauges';
 import { areasOf, countyAt, hydroIndex, hydroShapes, reaches, type HydroGeo } from '../model/hydro';
@@ -151,7 +152,7 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
   );
   const stations = useMemo(() => stationPins(shown, data.sources, kinds, only('air')), [shown, data, kinds, unfolded, historyOpen]);
   const model = useMemo(() => panelModel(snap, data.sources, selected), [snap, data, selected]);
-  const answer = useMemo(() => answerFor(model, snap, data.sources, !!selected, healthNow), [model, snap, data, selected, healthNow]);
+  const answer = useMemo(() => answerFor(model, snap, data.sources, selected, healthNow), [model, snap, data, selected, healthNow]);
 
   // Alarms in Ukraine: a layer of the present, apart from everything counted above.
   const [uaPicked, setUaPicked] = useState(false);
@@ -286,7 +287,7 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
             </section>
           ) : (
             <>
-              <AnswerSection {...placeProps} answer={answer} summary={model.summary} ctx={ctx} following={following} unplaced={unplacedRcb(snap, data.sources).length} onShowUnplaced={() => select(null, false)} />
+              <AnswerSection {...placeProps} answer={answer} summary={model.summary} ctx={ctx} following={following} unplaced={unplacedRcb(snap, data.sources, selected).length} onShowUnplaced={() => select(null, false)} />
               <Banner snap={snap} sourceOf={sourceOf} healthNow={healthNow} />
             </>
           )}

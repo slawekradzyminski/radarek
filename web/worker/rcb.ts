@@ -4,7 +4,7 @@
  * in importer/src/rcb.rs.
  */
 import { readFeed, TIMEOUT_MS, type FetchInput } from './feed.ts';
-import type { SirenFile } from './rso.ts';
+import type { SirenFile, SirenMessage } from './rso.ts';
 
 const SITE = 'https://www.gov.pl';
 /** Today and the two days before: a message about tomorrow is then still listed. */
@@ -134,11 +134,14 @@ interface Copy {
   voivodeships: string[];
 }
 
+/** "Alert RCB", "uwagaALERT RCB - …", "Alert-RCB …", or a letter that says one was sent. */
+const isCopyOfRcb = (m: SirenMessage) => /alert[\s\u2013-]*rcb/i.test(m.title) || /wys(ł|l)ano\s+alert[\s\u2013-]*rcb/i.test(m.text);
+
 /** The voivodes repeat Alert RCB in RSO, often sooner than the article comes. */
 export function copiesIn(file: SirenFile, at: Date): Copy[] {
   const oldest = daysBefore(at, DAYS - 1);
   return file.messages
-    .filter((m) => /^alert rcb\b/i.test(m.title.trim()) && (m.kind === 'threat' || m.kind === 'end') && polishDay(new Date(m.published)) >= oldest)
+    .filter((m) => isCopyOfRcb(m) && (m.kind === 'threat' || m.kind === 'end') && polishDay(new Date(m.published)) >= oldest)
     .map(({ id, text, from, to, published, gone_at, voivodeships }) => ({ id, text, from, to, published, gone_at: gone_at ?? null, voivodeships }));
 }
 

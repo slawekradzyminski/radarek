@@ -46,6 +46,35 @@ export const isAirWatch = (a: Pick<Alert, 'title'>) => a.title === 'Atak powietr
  */
 export const isSevere = (a: Pick<Alert, 'level' | 'measurement'>) => (a.measurement ? isAlarmLevel(a.measurement) : Number(a.level) >= 3);
 
+/**
+ * An RCB alert in force whose counties our rules did not recognise: a place must
+ * not look free of it. One a voivode repeated is for its voivodeship only, which
+ * importer/src/rcb.rs puts in words ("województwo podkarpackie, obszar…").
+ */
+export function unplacedRcb(snap: Snapshot, sources: Source[], code: string | null = null): Alert[] {
+  return snap.alerts.filter((a) => a.state === 'active' && !a.exercise && !a.areas.length && sources.find((s) => s.id === a.source)?.category === 'rcb' && mayReach(a, code));
+}
+
+/** Alerts in force or ahead with an area we did not recognise, each once: an ended one needs no place. */
+export const withoutPlace = (snap: Snapshot): Alert[] => snap.alerts.filter((a) => a.unassigned.length > 0 && (a.state === 'active' || a.state === 'upcoming'));
+
+/** The voivodeship named in the words of an area we did not recognise. */
+export function voivodeshipInText(a: Pick<Alert, 'unassigned'>): string | null {
+  const name = a.unassigned.length === 1 ? a.unassigned[0].match(/^województwo ([^,]+),/)?.[1] : undefined;
+  return Object.keys(VOIVODESHIP_NAMES).find((v) => VOIVODESHIP_NAMES[v] === name) ?? null;
+}
+
+/** Whether an alert of unknown counties may be about this one. */
+export function mayReach(a: Pick<Alert, 'unassigned'>, code: string | null): boolean {
+  const v = voivodeshipInText(a);
+  return !code || !v || code.startsWith(v);
+}
+
+const VOIVODESHIP_NAMES: Record<string, string> = {
+  '02': 'dolnośląskie', '04': 'kujawsko-pomorskie', '06': 'lubelskie', '08': 'lubuskie', 10: 'łódzkie', 12: 'małopolskie', 14: 'mazowieckie', 16: 'opolskie',
+  18: 'podkarpackie', 20: 'podlaskie', 22: 'pomorskie', 24: 'śląskie', 26: 'świętokrzyskie', 28: 'warmińsko-mazurskie', 30: 'wielkopolskie', 32: 'zachodniopomorskie',
+};
+
 export interface CoverageInfo {
   count: number;
   categories: string[];

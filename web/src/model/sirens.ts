@@ -1,7 +1,7 @@
 // The page "Dlaczego wyją syreny?": what the sources say about one place.
 // Radarek reads announcements; it never knows that a siren is sounding.
 
-import { isAirThreat, isAirWatch, isCounty } from './alerts';
+import { isAirThreat, isAirWatch, isCounty, mayReach, voivodeshipInText } from './alerts';
 import { dayKey, type HistoryFile } from './history';
 import { sameDrill } from './sameDrill';
 import type { Alert, Snapshot } from '../types';
@@ -34,7 +34,10 @@ const startOf = (a: Alert) => a.valid_from ?? a.issued_at;
 const RSO_STALE_MS = 60 * 60_000;
 
 /** The alert was first read from this very message (importer/src/rcb.rs) and knows its counties. */
-const isCopy = (m: SirenMessage, a: Alert) => a.key.startsWith(`${RCB}/rso-${m.id}/`);
+const isCopy = (m: SirenMessage, a: Alert) => a.areas.some(isCounty) && a.key.startsWith(`${RCB}/rso-${m.id}/`);
+
+/** Read from a voivode's message without its counties: while it is listed, the message itself says more. */
+const saidByMessage = (a: Alert, rso: SirenFile | null) => !a.areas.some(isCounty) && !!rso?.messages.some((m) => !m.gone_at && a.key.startsWith(`${RCB}/rso-${m.id}/`));
 
 /** An RCB alert this page is about: an exercise or an air threat. */
 const aboutSirens = (a: Alert) => a.source === RCB && (!!a.exercise || isAirThreat(a) || isAirWatch(a));
@@ -116,13 +119,14 @@ export function sirenEvents(snap: Snapshot, history: HistoryFile | null, rso: Si
     const inForce = listed.has(a.key) && a.state === 'active';
     // An alert of unknown area may be about this place, whatever its subject.
     const unplaced = a.source === RCB && inForce && !a.exercise && !a.areas.some(isCounty);
-    if (!aboutSirens(a) && !unplaced) continue;
+    if ((!aboutSirens(a) && !unplaced) || saidByMessage(a, rso)) continue;
     const when: When = inForce ? 'current' : listed.has(a.key) && a.state === 'upcoming' ? 'next' : 'past';
+    const region = unplaced ? voivodeshipInText(a) : null;
     const mark = a.exercise ? 'drill' : unplaced ? 'read' : isAirThreat(a) ? 'threat' : 'watch';
     const closed = a.state === 'cancelled' || a.state === 'withdrawn';
     const last = a.history?.at(-1);
     const end = closed ? (last?.observed_at ?? last?.time) : a.valid_until;
-    out.push({ id: a.key, when, mark, counties: a.areas.filter(isCounty), regions: [], at: when === 'past' ? (end ?? a.issued_at) : startOf(a), alert: a });
+    out.push({ id: a.key, when, mark, counties: a.areas.filter(isCounty), regions: region ? [region] : [], at: when === 'past' ? (end ?? a.issued_at) : startOf(a), alert: a });
   }
   const messages = rso?.messages ?? [];
   const threatened = threatenedVoivodeships(messages.filter((m) => isValid(m, t)), t);
@@ -179,10 +183,10 @@ export function sirensModel(
   now: Date,
 ): SirensModel {
   const t = now.getTime();
-  const rcb = snap.alerts.filter((a) => a.source === RCB);
+  const rcb = snap.alerts.filter((a) => a.source === RCB && !saidByMessage(a, rso));
   const here = (a: Alert) => !code || a.areas.includes(code);
   const inForce = rcb.filter((a) => a.state === 'active' && !a.exercise);
-  const unplaced = inForce.filter((a) => !a.areas.some(isCounty));
+  const unplaced = inForce.filter((a) => !a.areas.some(isCounty) && mayReach(a, code));
   const threats = inForce.filter((a) => here(a) && isAirThreat(a));
   const watches = inForce.filter((a) => here(a) && isAirWatch(a));
   const drills = rcb

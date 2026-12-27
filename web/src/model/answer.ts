@@ -1,7 +1,7 @@
 // The first thing the page says about a place: is there an RCB alert in force,
 // and if not, which weather to expect. Fixed rules; never "you are safe".
 
-import { isAirThreat, isAirWatch, isSevere, type AreaCard } from './alerts';
+import { isAirThreat, isAirWatch, isSevere, unplacedRcb, type AreaCard } from './alerts';
 import { relativeTime } from './brief';
 import { isDrought } from './hydro';
 import type { PanelModel } from './panel';
@@ -55,7 +55,7 @@ function names(cards: AreaCard[]): string {
   return titles.length > NAMED ? `${titles.slice(0, NAMED).join(', ')} i inne` : titles.join(', ');
 }
 
-export function answerFor(model: PanelModel, snap: Snapshot, sources: Source[], county: boolean, now: Date): Answer {
+export function answerFor(model: PanelModel, snap: Snapshot, sources: Source[], county: string | null, now: Date): Answer {
   const category = (id: string) => sources.find((s) => s.id === id)?.category;
   const current = (cat: string) => {
     const of = snap.sources.filter((s) => category(s.id) === cat);
@@ -72,7 +72,7 @@ export function answerFor(model: PanelModel, snap: Snapshot, sources: Source[], 
   if (!current('rcb')) {
     return { tone: 'unknown', cards: [], title: 'Nie wiemy, czy są alerty', text: 'Nie udało się ostatnio odczytać Alertów RCB. Sprawdź na stronie RCB.' };
   }
-  if (county && unplacedRcb(snap, sources).length) {
+  if (county && unplacedRcb(snap, sources, county).length) {
     return { tone: 'unknown', cards: [], title: 'Jest alert RCB, ale nie wiemy, czy dotyczy tego miejsca', text: 'Przeczytaj jego treść.' };
   }
   const weather = model.own.filter((c) => category(c.alert.source) === 'meteo');
@@ -97,7 +97,3 @@ export function answerFor(model: PanelModel, snap: Snapshot, sources: Source[], 
   ].filter(Boolean);
   return { tone: 'calm', cards: [], title: none ? 'Brak alertów' : 'Brak alertów RCB', text: text.join(' ') };
 }
-
-/** RCB alerts in force whose area our rules did not recognise: a county must not look free of them. */
-export const unplacedRcb = (snap: Snapshot, sources: Source[]) =>
-  snap.alerts.filter((a) => a.state === 'active' && !a.exercise && !a.areas.length && sources.find((s) => s.id === a.source)?.category === 'rcb');

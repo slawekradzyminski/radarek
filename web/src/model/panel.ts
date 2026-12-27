@@ -1,12 +1,14 @@
 // What the panel and the map tooltip say about one county or the whole
 // country. Pure, so the panel and the tooltip count the same way.
 
-import { cardsFor, coverage, filterGap, isAlarmLevel, type AreaCard } from './alerts';
+import { cardsFor, coverage, filterGap, isAlarmLevel, unplacedRcb, type AreaCard } from './alerts';
 import { airWord, alertsWord, appliesWord, hydroWord, plural } from './format';
 import { timeText } from './brief';
 import { reaches, type HydroIndex } from './hydro';
 import { hiddenText } from './wording';
 import type { Snapshot, Source } from '../types';
+
+const UNPLACED = 'Jest alert RCB, ale nie wiemy, czy dotyczy tego powiatu';
 
 export interface PanelModel {
   /** Alerts placed on the county (or, for the country, on counties). */
@@ -62,9 +64,13 @@ export function panelModel(snap: Snapshot, sources: Source[], code: string | nul
   const cancelled = count('cancelled');
   const upcoming = count('upcoming');
   const left = own.length - active - cancelled - upcoming;
+  const unplaced = unplacedRcb(snap, sources, code).length > 0;
   const bits = [
+    unplaced ? UNPLACED : '',
     active
       ? `${active} ${plural(active, 'obowiązujący alert', 'obowiązujące alerty', 'obowiązujących alertów')}`
+      : unplaced
+        ? ''
       : regionalActive || stationsActive
         ? 'Brak obowiązujących alertów dla powiatu'
         : 'Brak obowiązujących alertów',
@@ -75,7 +81,7 @@ export function panelModel(snap: Snapshot, sources: Source[], code: string | nul
     upcoming ? `${upcoming} ${upcoming === 1 ? 'zaplanowany' : 'zaplanowane'}` : '',
     left ? `${left} już nie ${left === 1 ? 'obejmuje' : 'obejmują'} obszaru` : '',
   ].filter(Boolean);
-  const summary = cards.length ? bits.join(' · ') : 'Brak obowiązujących alertów';
+  const summary = cards.length || unplaced ? bits.join(' · ') : 'Brak obowiązujących alertów';
   return { ...base, summary };
 }
 
@@ -98,6 +104,8 @@ export function tooltipLines(snap: Snapshot, sources: Source[], code: string, ca
   const own = named(cards.filter((c) => c.coversNow && !c.regional && !c.station && !c.exercise));
   const unread = snap.sources.some((s) => s.state !== 'current' && ['rcb', 'meteo'].includes(sources.find((x) => x.id === s.id)?.category ?? ''));
   let line = unread ? 'Nie mamy aktualnych danych o alertach' : 'Brak alertów w tym powiecie';
+  const unplaced = categories.has('rcb') && unplacedRcb(snap, sources, code).length > 0;
+  if (unplaced) line = UNPLACED;
   if (gap.inForce) line = `Brak wyników dla filtra · ukryto ${hiddenText(gap)}`;
   const rivers = cards.filter((c) => c.regional && c.coversNow);
   const here = rivers.filter((c) => reaches(c.alert, code, areas) === true);
@@ -112,8 +120,8 @@ export function tooltipLines(snap: Snapshot, sources: Source[], code: string, ca
     ...(here.length ? ['Rzeki, w powiecie lub jego części:', ...named(here)] : []),
     regional ? `${regional} ${hydroWord(regional)} w województwie` : '',
   ].filter(Boolean);
-  if (n) return [...own, ...(gap.inForce ? [`Filtr ukrywa ${gap.inForce}`] : []), ...apart];
+  if (n) return [...own, ...(unplaced ? [UNPLACED] : []), ...(gap.inForce ? [`Filtr ukrywa ${gap.inForce}`] : []), ...apart];
   if (!apart.length) return [line];
-  if (here.length && !gap.inForce) return apart;
+  if (here.length && !gap.inForce && !unplaced) return apart;
   return gap.inForce ? [...apart, `Filtr ukrywa ${hiddenText(gap)}`] : [line, ...apart];
 }

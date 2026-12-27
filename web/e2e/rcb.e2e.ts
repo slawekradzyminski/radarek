@@ -121,7 +121,9 @@ test.describe('phase 7: Alert RCB', () => {
   test('a siren exercise is not an alert', async ({ page }) => {
     await page.goto('/?powiat=1261');
     await expect(page.locator('.panel__summary')).toContainText('1 trening syren');
-    await expect(page.locator('.panel__summary')).toContainText('Brak obowiązujących alertów');
+    // Another alert in this data has no recognised county, so "no alerts" would be a guess.
+    await expect(page.locator('.panel__summary')).toContainText('nie wiemy, czy dotyczy tego powiatu');
+    await expect(page.locator('.panel__summary')).not.toContainText('obowiązując');
     const card = page.locator('#exercises .card');
     await expect(card.locator('.state')).toHaveText('Ćwiczenia od 21 grudnia 17:00');
     // RCB gave the day only, so no hour is made up.

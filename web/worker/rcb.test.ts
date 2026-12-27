@@ -104,8 +104,11 @@ it('takes from RSO only recent copies of Alert RCB', () => {
     message('3', { title: 'Zagrożenie atakiem z powietrza' }),
     message('4', { kind: 'drill' }),
     message('5', { published: '2026-12-19T12:00:00.000Z' }),
+    message('6', { title: 'uwaga uwagaALERT RCB - Alarm POWIETRZNY' }),
+    message('7', { title: 'Alert-RCB ZAGROŻENIE Z POWIETRZA' }),
+    message('8', { title: 'Uwaga', text: 'na terenie województwa wysłano Alert RCB o treści:' }),
   );
-  expect(copiesIn(list, at).map((m) => [m.id, m.gone_at])).toEqual([['1', null], ['2', '2026-12-21T21:00:00.000Z']]);
+  expect(copiesIn(list, at).map((m) => [m.id, m.gone_at])).toEqual([['1', null], ['2', '2026-12-21T21:00:00.000Z'], ['6', null], ['7', null], ['8', null]]);
 });
 
 it('RCB and RSO are one reading, and only a difference counts as a change', async () => {

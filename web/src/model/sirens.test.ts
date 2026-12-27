@@ -111,3 +111,14 @@ it('an alert read from a message in RSO is not listed twice and is known by coun
   expect(verdict([a], file([m]))).toBe('threat');
   expect(verdict([a], file([m]), '0601')).toBe('none');
 });
+
+it('a voivode\'s threat without readable counties speaks with its own message, for its voivodeship', () => {
+  const copy = alert({ key: 'rcb-alert/rso-77/1', areas: [], unassigned: ['województwo podkarpackie, obszar podany w treści komunikatu'] });
+  const said = file([msg('threat', { id: '77', voivodeships: ['18'] })]);
+  expect(model([copy], said, '1861').verdict).toBe('threat-region');
+  expect(model([copy], said, '0201').verdict).toBe('none');
+  // Taken down without an end: we do not know.
+  const gone = file([msg('threat', { id: '77', voivodeships: ['18'], gone_at: fresh })]);
+  expect(model([copy], gone, '1861').verdict).toBe('read');
+  expect(model([copy], gone, '0201').verdict).toBe('none');
+});

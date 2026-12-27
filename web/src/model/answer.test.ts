@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
 import type { Alert, Snapshot, Source } from '../types';
-import { coverage, isSevere, plannedCoverage, regionalCoverage } from './alerts';
+import { coverage, isSevere, plannedCoverage, regionalCoverage, withoutPlace } from './alerts';
 import { answerFor, cancelledTogether, sameMessage } from './answer';
-import { panelModel } from './panel';
+import { panelModel, tooltipLines } from './panel';
 
 const src = (id: string, category: string): Source => ({ id, name: id, publisher: 'P', category, url: '', stale_after_minutes: 90 });
 const sources = [src('m', 'meteo'), src('r', 'rcb'), src('h', 'hydro')];
@@ -16,7 +16,7 @@ const snap = (alerts: Alert[], stale: string[] = []): Snapshot => {
   for (const a of alerts) for (const c of a.areas) (by_area[c] ??= []).push({ key: a.key, covers_now: a.state === 'active', revisions: [1] });
   return { at: now.toISOString(), alerts, by_area, sources: sources.map((s) => ({ id: s.id, state: stale.includes(s.id) ? 'stale' : 'current', last_check: null, last_success: null, last_error: null, alert_count: 0 })) };
 };
-const answer = (s: Snapshot, code: string | null) => answerFor(panelModel(s, sources, code), s, sources, !!code, now);
+const answer = (s: Snapshot, code: string | null) => answerFor(panelModel(s, sources, code), s, sources, code, now);
 const THREAT = 'Zagrożenie atakiem z powietrza';
 
 it('a threat from the air goes first, before other RCB alerts, only in its counties', () => {
@@ -24,6 +24,15 @@ it('a threat from the air goes first, before other RCB alerts, only in its count
   expect(answer(s, '0662')).toMatchObject({ tone: 'alarm', cards: [{ alert: { key: 't' } }, { alert: { key: 'w' } }] });
   expect(answer(s, '0201')).toMatchObject({ tone: 'calm', title: 'Brak alertów' });
   expect(answer(snap([alert('u', 'r', ['0662'], { title: 'Atak powietrzny na Ukrainę' })]), '0662').tone).toBe('watch');
+});
+
+it('a threat a voivode repeated without readable counties leaves none of its voivodeship free of alerts', () => {
+  const s = snap([alert('rso-1/1', 'r', [], { title: THREAT, unassigned: ['województwo podkarpackie, obszar podany w treści komunikatu'] })]);
+  expect(answer(s, '1861')).toMatchObject({ tone: 'unknown', title: expect.stringContaining('nie wiemy, czy dotyczy') });
+  expect(tooltipLines(s, sources, '1861', new Set(['rcb']))).toEqual([expect.stringContaining('nie wiemy, czy dotyczy')]);
+  expect(panelModel(s, sources, '1861').summary).toContain('nie wiemy, czy dotyczy');
+  expect(answer(s, '0201')).toMatchObject({ tone: 'calm', title: 'Brak alertów' });
+  expect(answer(s, null)).toMatchObject({ tone: 'alarm', cards: [{ alert: { key: 'rso-1/1' } }] });
 });
 
 it('"no alerts" needs a fresh read of RCB and no alert of unknown area', () => {
@@ -86,4 +95,10 @@ it('cancelled RCB alerts of one title are one row, those in force are not touche
     (a) => ({ alert: a, coversNow: a.state === 'active', history: [] }),
   );
   expect(cancelledTogether(cards, (c) => c.alert.source === 'r').map((g) => g.map((c) => c.alert.key).join())).toEqual(['a,b', 'c', 'd', 'e']);
+});
+
+it('only alerts in force or ahead are listed as without a place', () => {
+  const states = ['active', 'upcoming', 'expired', 'cancelled', 'withdrawn'] as const;
+  const s = snap([...states.map((state) => alert(state, 'r', [], { state, unassigned: ['?'] })), alert('placed', 'r', ['0662'])]);
+  expect(withoutPlace(s).map((a) => a.key)).toEqual(['active', 'upcoming']);
 });

@@ -378,6 +378,7 @@ fn review71_an_exercise_is_not_in_the_count_of_the_source() {
 
 // ---------- the same alerts in RSO ----------
 
+const IN_LUBELSKIE: &str = "województwo lubelskie, obszar podany w treści komunikatu";
 const EAST_RSO: &str = "Chełm, chełmski, włodawski";
 
 fn rso(id: &str, text: &str, from: &str) -> serde_json::Value {
@@ -487,7 +488,7 @@ fn a_message_taken_down_is_shown_until_its_own_end() {
 }
 
 #[test]
-fn one_alert_in_two_voivodeships_is_one_and_an_unread_list_is_left_out() {
+fn one_alert_in_two_voivodeships_is_one_and_an_unread_list_is_in_no_county() {
     let mut other = rso("11", "Zagrożenie atakiem z powietrza. Dotyczy: Rzeszów, rzeszowski", "2026-12-19T16:33:00Z");
     other["voivodeships"] = json!(["18"]);
     let p = parse_listing(&both(&[], &[threat_in_rso(), other]), t("2026-12-19T16:40:00Z")).unwrap();
@@ -499,7 +500,8 @@ fn one_alert_in_two_voivodeships_is_one_and_an_unread_list_is_left_out() {
     ] {
         let p =
             parse_listing(&both(&[], &[rso("12", text, "2026-12-19T16:33:00Z")]), t("2026-12-19T16:40:00Z")).unwrap();
-        assert_eq!((p.alerts.len(), p.notes.len()), (0, 1), "{text}");
+        assert_eq!((p.alerts.len(), p.notes.len()), (1, 1), "{text}");
+        assert_eq!(p.alerts[0].areas, [IN_LUBELSKIE], "{text}");
     }
     let drill = format!("ĆWICZENIA. Zagrożenie atakiem z powietrza. Dotyczy: {EAST_RSO}");
     let p = parse_listing(&both(&[], &[rso("13", &drill, "2026-12-19T16:33:00Z")]), t("2026-12-19T16:40:00Z")).unwrap();
@@ -535,11 +537,14 @@ fn a_letter_of_a_voivode_names_counties_by_voivodeship() {
     assert_eq!((&q.alerts[0].text, &q.alerts[0].areas), (&p.alerts[0].text, &p.alerts[0].areas));
     // Two whole letters in one message: which is for whom is not guessed.
     again["text"] = json!(format!("{text}\n{text}"));
-    assert_eq!(parse_listing(&both(&[], &[again]), t("2026-12-19T16:40:00Z")).unwrap().alerts.len(), 0);
+    let twice = parse_listing(&both(&[], &[again]), t("2026-12-19T16:40:00Z")).unwrap();
+    assert_eq!(twice.alerts.len(), 1);
+    assert!(twice.alerts[0].areas[0].starts_with("województwo podkarpackie, "));
     // Counties of another voivodeship than the message is for: not placed.
     m["voivodeships"] = json!(["06"]);
     let p = parse_listing(&both(&[], &[m]), t("2026-12-19T16:40:00Z")).unwrap();
-    assert_eq!((p.alerts.len(), p.notes.len()), (0, 1));
+    assert_eq!((p.alerts.len(), p.notes.len()), (1, 1));
+    assert_eq!(p.alerts[0].areas, [IN_LUBELSKIE]);
 }
 
 #[test]
@@ -597,4 +602,90 @@ fn an_end_without_counties_ends_what_its_voivode_has_taken_down() {
     let gone = watch("30", EAST_RSO, "2026-12-19T16:00:00Z", true);
     let got = state_of(&[gone, over(&format!("{end}\nChełm, narnijski"))]);
     assert_eq!(got, [("rso-30/1".to_string(), IssuerStatus::Active)]);
+}
+
+fn in_podkarpackie(id: &str, text: &str, from: &str) -> serde_json::Value {
+    let mut m = rso(id, text, from);
+    m["voivodeships"] = json!(["18"]);
+    m
+}
+
+const LETTER: &str = "Szanowni Państwo,\nzgodnie z decyzją dyrektora RCB, do użytkowników sieci telefonii komórkowych w powiatach na terenie województw(a):\n";
+
+#[test]
+fn letters_of_other_shapes_name_all_their_counties() {
+    let read = |text: &str| {
+        let p = parse_listing(
+            &both(&[], &[in_podkarpackie("40", text, "2026-12-19T16:33:00Z")]),
+            t("2026-12-19T16:40:00Z"),
+        )
+        .unwrap();
+        assert_eq!((p.alerts.len(), p.notes.len()), (1, 0), "{:?}", p.notes);
+        p.alerts.into_iter().next().unwrap()
+    };
+    // The SMS on the line of the introduction; told to take shelter, it is a threat.
+    let a = read(&format!("{LETTER}  PODKARPACKIEGO: dębicki, Rzeszów\nwysłano Alert RCB o treści:  UWAGA! Rosyjski atak powietrzny na Ukrainie. Znajdz bezpieczne schronienie"));
+    assert_eq!(a.areas, ["1803", "1863"]);
+    assert_eq!(a.title.as_deref(), Some("Zagrożenie atakiem z powietrza"));
+    assert_eq!(a.text, "UWAGA! Rosyjski atak powietrzny na Ukrainie. Znajdz bezpieczne schronienie");
+    // The list goes over two lines: none of it is lost.
+    let b = read(&format!("{LETTER} ALARM POWIETRZNY -  DLA  POWIATÓW: - MIASTO KROSNO; - MIASTO PRZEMYŚL; - POWIAT BIESZCZADZKI;\n- POWIAT KROŚNIEŃSKI; - POWIAT LESKI"));
+    assert_eq!(b.areas, ["1801", "1807", "1821", "1861", "1862"]);
+    assert_eq!((b.title.as_deref(), b.text.as_str()), (Some("Zagrożenie atakiem z powietrza"), "ALARM POWIETRZNY"));
+}
+
+#[test]
+fn a_threat_without_counties_is_shown_until_it_is_taken_down_and_called_off() {
+    let whole = "na terenie województwa wysłano Alert RCB o treści:\nUWAGA! Zagrożenie atakiem z powietrza.";
+    let threat = in_podkarpackie("41", whole, "2026-12-19T16:00:00Z");
+    let mut gone = threat.clone();
+    gone["gone_at"] = json!("2026-12-19T16:31:00Z");
+    let end = in_podkarpackie("42", "Odwołano alarm powietrzny.", "2026-12-19T16:30:00Z");
+    let read = |articles: &[serde_json::Value], list: &[serde_json::Value]| {
+        let p = parse_listing(&both(articles, list), t("2026-12-19T16:40:00Z")).unwrap();
+        p.alerts.into_iter().filter(|a| a.event == "rso-41/1").map(|a| a.status).collect::<Vec<_>>()
+    };
+    assert_eq!(read(&[], std::slice::from_ref(&threat)), [IssuerStatus::Active]);
+    assert_eq!(read(&[], std::slice::from_ref(&gone)), [IssuerStatus::Active]);
+    assert_eq!(read(&[], &[threat, end.clone()]), [IssuerStatus::Active]);
+    assert_eq!(read(&[], &[gone, end.clone()]), [IssuerStatus::Cancelled]);
+    // An end alone, or an alarm that lasts "until called off".
+    assert!(parse_listing(&both(&[], &[end]), t("2026-12-19T16:40:00Z")).unwrap().alerts.is_empty());
+    let lasting = in_podkarpackie("41", "Alarm powietrzny obowiązuje do odwołania.", "2026-12-19T16:00:00Z");
+    assert_eq!(read(&[], &[lasting]), [IssuerStatus::Active]);
+}
+
+#[test]
+fn a_threat_taken_down_as_another_voivode_calls_off_all_of_poland_is_over() {
+    let east = threat_in_rso();
+    let placed = in_podkarpackie("50", "Alarm powietrzny. Dotyczy: Rzeszów", "2026-12-19T16:32:00Z");
+    let unread = in_podkarpackie("51", "Alarm powietrzny.", "2026-12-19T16:33:00Z");
+    let gone = |m: &serde_json::Value, at: &str| {
+        let mut m = m.clone();
+        m["gone_at"] = json!(at);
+        m
+    };
+    let mut state = FeedState::default();
+    let first = [east.clone(), placed.clone(), unread.clone()];
+    rcb::apply(&mut state, t("2026-12-19T16:36:00Z"), Fetch::Body(both(&[], &first)));
+    let down = "2026-12-19T16:41:00Z";
+    let list = [gone(&east, down), gone(&placed, down), gone(&unread, down), end_in_rso()];
+    let r = rcb::apply(&mut state, t("2026-12-19T16:43:00Z"), Fetch::Body(both(&[], &list)));
+    assert_eq!(r.rejected, None);
+    let list_now = shown(&state, "2026-12-19T16:43:00Z");
+    assert!(list_now.iter().all(|(_, s, _)| *s != AlertState::Active), "{list_now:?}");
+
+    let active = |list: &[serde_json::Value]| {
+        let p = parse_listing(&both(&[], list), t("2026-12-19T18:00:00Z")).unwrap();
+        p.alerts
+            .iter()
+            .filter(|a| a.status != IssuerStatus::Cancelled && a.valid_until > Some(t("2026-12-19T18:00:00Z")))
+            .count()
+    };
+    // Still listed, taken down long after, or with an end for some places only: not over.
+    assert_eq!(active(&[placed.clone(), end_in_rso()]), 1);
+    assert_eq!(active(&[gone(&placed, "2026-12-19T17:30:00Z"), end_in_rso()]), 1);
+    let partial =
+        rso("8", &format!("Odwołano zagrożenie atakiem z powietrza. Dotyczy: {EAST_RSO}"), "2026-12-19T16:40:00Z");
+    assert_eq!(active(&[gone(&placed, down), partial]), 1);
 }

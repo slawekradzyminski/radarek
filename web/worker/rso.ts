@@ -60,7 +60,7 @@ export function kindOf(text: string, inAirCategory: boolean): SirenKind | null {
   if (!air && !siren && !(drill && /alarmowani/.test(t))) return null;
   // The air category may hold a drill too; only the words of a threat contradict it.
   if (drill) return /(atakiem|zagrozenie) z powietrza/.test(t) ? 'unclear' : 'drill';
-  if (/odwola|zakonczy|minelo/.test(t)) return 'end';
+  if (/odwola|zakonczy|minelo/.test(t.replace(/do odwolania/g, ''))) return 'end';
   return air ? 'threat' : 'siren';
 }
 
