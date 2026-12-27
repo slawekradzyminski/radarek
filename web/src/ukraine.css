@@ -1,23 +1,18 @@
 /* The page /ukraina; the frame of the page is in sirens.css. */
-.ua-page { display: grid; gap: 24px; }
+.ua-page { display: grid; gap: 16px; }
+.page main .ua-page .verdict { margin: 0; padding: 14px 20px; }
+.ua-page .verdict h2 { margin: 0; }
+.ua-page .verdict p { margin: 4px 0 0; }
 .ua-page__map { min-width: 0; }
 .page main .verdict--ua-red { border: 2px solid var(--ua-red-line); }
 .page main .verdict--ua-yellow { border: 2px solid var(--ua-yellow-line); }
-.ua-side { margin-top: 20px; }
-.ua-side p { margin: 0 0 8px; }
-.ua-side > a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
-.ua-poland { margin: 0 0 8px; padding: 0; list-style: none; }
-.ua-poland li { display: flex; flex-direction: column; align-items: flex-start; padding: 6px 0; }
-.ua-poland a { display: inline-flex; align-items: center; min-height: 44px; color: inherit; }
-
-.ua-map { display: block; width: 100%; max-height: 640px; border-radius: 12px; background: var(--map-water); }
-.ua-map--wait { aspect-ratio: 1; }
-.ua-map--wait.ua-map--all { aspect-ratio: 3 / 2; }
+.ua-map { display: block; width: 100%; border-radius: 12px; background: var(--map-water); }
+.ua-map--wait { aspect-ratio: 3 / 2; }
 /* As on the main map: what is left of the background is the sea. */
 .um-land { fill: var(--map-abroad); }
 .um-border { fill: none; stroke: var(--map-abroad-line); stroke-width: 1.2; vector-effect: non-scaling-stroke; }
 .um-border--coast { stroke-width: .8; }
-.um-land-name { fill: var(--ink-3); stroke: var(--map-abroad); paint-order: stroke; stroke-linejoin: round; font-weight: 500; pointer-events: none; }
+.um-land-name { font-size: calc(19 * var(--unit)); stroke-width: .2em; fill: var(--ink-3); stroke: var(--map-abroad); paint-order: stroke; stroke-linejoin: round; font-weight: 500; pointer-events: none; }
 .um-land-name--sea { stroke: var(--map-water); font-style: italic; }
 /* The fill covers the borders inside. */
 .um-poland { fill: var(--map-abroad); stroke: var(--map-abroad-line); stroke-width: 2.4; paint-order: stroke; }
@@ -35,9 +30,8 @@
 .um-place--part { fill-opacity: .5; }
 .um-place--red:hover, .um-place--yellow:hover, .um-place--stale:hover { filter: brightness(.94); }
 .um-city { pointer-events: none; }
-.um-city circle { fill: var(--ink); }
-.um-city text { fill: var(--ink); stroke: var(--page); paint-order: stroke; stroke-linejoin: round; font-weight: 600; }
-.um-city--abroad text { stroke: var(--map-abroad); }
+.um-city circle { r: calc(4 * var(--unit)); fill: var(--ink); }
+.um-city text { font-size: calc(22 * var(--unit)); stroke-width: .24em; fill: var(--ink); stroke: var(--page); paint-order: stroke; stroke-linejoin: round; font-weight: 600; }
 
 .ua-rows { margin: 8px 0 16px; padding: 0; list-style: none; border-bottom: 1px solid var(--line); }
 .ua-rows li { display: flex; gap: 14px; padding: 12px 8px; border-top: 1px solid var(--line); }
@@ -49,7 +43,23 @@
 .ua-page .ua__more { font-size: 15px; }
 #ua-abroad { margin-top: 24px; }
 
+/* `--unit` is a 600th of the map's width: letters keep about the same size on the screen. */
+@media (max-width: 599px) {
+  .ua-map { width: calc(100% + 40px); margin: 0 -20px; border-radius: 0; }
+}
+@media (min-width: 600px) {
+  .um-land-name { font-size: calc(13 * var(--unit)); }
+  .um-city text { font-size: calc(15 * var(--unit)); }
+  .um-city circle { r: calc(3 * var(--unit)); }
+}
 @media (min-width: 960px) {
-  .ua-page { grid-template-columns: minmax(340px, 420px) minmax(0, 1fr); gap: 28px 56px; }
-  .ua-map { max-height: max(420px, 60vh); }
+  /* The answer in one line, and the whole map in the window under it. */
+  .page main .ua-page .verdict { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 24px; }
+  .ua-page .verdict p { margin: 0; }
+  .ua-page .verdict .verdict__read { margin-left: auto; }
+  .ua-map { max-height: max(480px, calc(100vh - 220px)); }
+  .um-land-name { font-size: calc(8.5 * var(--unit)); }
+  .um-city text { font-size: calc(10 * var(--unit)); }
+  .um-city circle { r: calc(2 * var(--unit)); }
+  .ua-rows { display: grid; grid-template-columns: 1fr 1fr; column-gap: 40px; }
 }

@@ -14,9 +14,8 @@ export const GAUGES_URL = '/data/wodowskazy.json';
 export const UKRAINE_URL = '/data/alarmy-ua.json';
 export const RAIONS_URL = '/geo/rejony-ua.json';
 export const REGIONS_URL = '/geo/obwody-ua.json';
-/** For the page /ukraina: all raions of the country, and the outlines of the three oblasts next to Poland. */
+/** For the page /ukraina: all raions of the country. */
 export const ALL_RAIONS_URL = '/geo/rejony-cale-ua.json';
-export const NEAR_REGIONS_URL = '/geo/obwody-przy-polsce-ua.json';
 export const RIVERS_URL = '/geo/rzeki.json';
 export const NEIGHBOURS_URL = '/geo/sasiedzi.json';
 export const HYDRO_AREAS_URL = '/geo/obszary-hydro.json';

@@ -2,7 +2,7 @@
 // next to Poland, and obwody-ua.json, all the regions of Ukraine, for the layer
 // of alarms in Ukraine and the page /ukraina, with the ids used by alerts.in.ua (`uid`); the Polish
 // names are in src/model/raions.ts. For the page also rejony-cale-ua.json, all raions by
-// their Ukrainian names, and obwody-przy-polsce-ua.json, the outlines of the three oblasts.
+// their Ukrainian names.
 // Source: OCHA, Ukraine - Subnational Administrative Boundaries, CC BY-IGO.
 //   node scripts/raions.mjs [WORK_DIR]     about 67 MB, needs curl and unzip
 import { execFileSync } from 'node:child_process';
@@ -15,7 +15,6 @@ import { RAIONS, REGIONS } from '../src/model/raions.ts';
 const URL_ = 'https://data.humdata.org/dataset/d23f529f-31e4-4021-a65b-13987e5cfb42/resource/329f4f3d-66e6-4e52-bc39-b06525b511cf/download/ukr_admin_boundaries.geojson.zip';
 const OUT = new URL('../public/geo/rejony-ua.json', import.meta.url);
 const OUT_REGIONS = new URL('../public/geo/obwody-ua.json', import.meta.url);
-const OUT_NEAR = new URL('../public/geo/obwody-przy-polsce-ua.json', import.meta.url);
 const OUT_ALL = new URL('../public/geo/rejony-cale-ua.json', import.meta.url);
 /** OCHA codes of the oblasts: Volyn, Lviv, Zakarpattia. */
 const OBLASTS = { UA07: '8', UA46: '27', UA21: '11' };
@@ -48,14 +47,6 @@ if (found.size !== RAIONS.length || geo.features.length !== RAIONS.length) throw
 const text = JSON.stringify(geo);
 writeFileSync(OUT, text);
 console.log(`${geo.features.length} raions, ${Math.round(text.length / 1024)} kB`);
-
-// The outlines of the three oblasts, from the same lines.
-const { 'out.json': near } = await mapshaper.applyCommands(`-i in.json -dissolve oblast -o out.json format=geojson precision=0.001`, {
-  'in.json': JSON.stringify({ ...geo, features: geo.features.map((f) => ({ ...f, properties: { oblast: RAIONS.find((r) => r.uid === f.properties.uid).oblast } })) }),
-});
-const near3 = JSON.parse(near);
-near3.features = near3.features.map((f) => ({ ...f, properties: { uid: f.properties.oblast } }));
-writeFileSync(OUT_NEAR, JSON.stringify(near3));
 
 // All raions of the country: seen from twice as far away as the counties of
 // Poland, so smoothed twice as much. The regions are made of them, as the

@@ -1,9 +1,8 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import geo from '../../public/geo/rejony-ua.json';
 import regions from '../../public/geo/obwody-ua.json';
 import country from '../../public/geo/rejony-cale-ua.json';
-import { KM_TO_POLAND, RAIONS, REGIONS } from './raions';
+import { RAIONS, REGIONS } from './raions';
 import { alarmText, raionStates, regionStates, raionMarks, sinceText, standingStates, standingText, uaAnswer, uaBrief, uaFreshness, type UaAlarm, type UaFile, type UaRegionAlarm } from './ukraine';
 
 const at = '2026-12-23T19:50:00Z';
@@ -15,19 +14,6 @@ describe('alarms in Ukraine', () => {
   it('every raion has a shape', () => {
     expect(geo.features.map((f) => f.properties.uid).sort()).toEqual(RAIONS.map((r) => r.uid).sort());
     expect(regions.features.map((f) => f.properties.uid).sort()).toEqual(REGIONS.map((r) => r.uid).sort());
-  });
-
-  it('the distances to Poland are those of the shapes', () => {
-    const poland = JSON.parse(readFileSync(new URL('../../public/geo/wojewodztwa.geojson', import.meta.url), 'utf8')) as typeof geo;
-    const km = ([lon, lat]: number[]) => [lon * 111.2 * Math.cos((50 * Math.PI) / 180), lat * 111.2];
-    const points = (g: { type: string; coordinates: unknown }) => ((g.type === 'Polygon' ? [g.coordinates] : g.coordinates) as number[][][][]).flat(2).map(km);
-    const border = poland.features.flatMap((f) => points(f.geometry)).filter(([x]) => x > km([22, 0])[0]);
-    for (const f of geo.features) {
-      const ends = points(f.geometry);
-      const near = Math.min(...border.map(([x, y]) => Math.min(...ends.map(([a, b]) => Math.hypot(a - x, b - y)))));
-      // Between corners of the outlines, not between the lines, so a little more at most.
-      expect(Math.abs(near - KM_TO_POLAND[f.properties.uid]), f.properties.uid).toBeLessThan(3);
-    }
   });
 
   it('three minutes without a check make the data out of date, an hour useless', () => {
@@ -112,14 +98,19 @@ describe('alarms in Ukraine', () => {
     expect(standingStates({ ...file([]), country: null }, after(0))).toEqual([]);
   });
 
-  it('the answer of the page says where, since when and how high, and never "none" without knowing', () => {
-    const say = (alarms: UaAlarm[], min = 0) => uaAnswer(file(alarms), false, after(min));
-    expect(say([alarm()])).toEqual({ title: 'Alarm w 1 rejonie przy Polsce', text: 'Trwa od 20:29. Najwyższy poziom: żółty (drony).', level: 'yellow' });
-    expect(say([alarm({ raions: ['40', '38'] }), alarm({ id: '2', raions: ['93'], level: 'red', since: '2026-12-23T19:40:00Z' })])).toEqual({ title: 'Alarm w 3 rejonach przy Polsce', text: 'Pierwszy trwa od 20:29. Najwyższy poziom: czerwony (rakiety lub zmasowany atak).', level: 'red' });
-    expect(say([alarm(), alarm({ id: '2', raions: [], part: 'X' })]).title).toBe('Alarm w 2 miejscach przy Polsce');
-    expect(say([])).toMatchObject({ title: 'Przy Polsce nie ma teraz alarmu', level: 'none' });
-    for (const [answer, text] of [[say([], 4), 'nie było wtedy alarmu'], [say([alarm()], 4), 'Alarm trwał wtedy w 1 rejonie'], [say([], 61), 'Nie mamy aktualnych danych'], [uaAnswer(null, true, after(0)), 'Nie mamy aktualnych danych']] as const) {
-      expect(answer).toMatchObject({ title: 'Nie wiemy, czy przy Polsce trwa alarm', level: 'unknown' });
+  it('the answer of the page says where and how high, and never "none" without knowing', () => {
+    const far = (id: string, region: string | null, over: Partial<UaRegionAlarm> = {}): UaRegionAlarm => ({ id, region, part: null, raion: false, type: 'air_raid', level: 'yellow', threats: ['drones'], since: '2026-12-23T19:29:00Z', ...over });
+    const say = (country: UaRegionAlarm[] | null, min = 0) => uaAnswer({ ...file([]), country }, false, after(min));
+    const crimea = far('9', '29', { since: '2022-12-10T22:00:00Z' });
+    expect(say([far('1', '8'), crimea])).toEqual({ title: 'Alarm w 1 obwodzie', text: 'Najwyższy poziom: żółty (drony).', level: 'yellow' });
+    expect(say([far('1', '8'), far('2', '27', { level: 'red' })])).toEqual({ title: 'Alarm w 2 obwodach', text: 'Najwyższy poziom: czerwony (rakiety lub zmasowany atak).', level: 'red' });
+    // The city of Kyiv is no oblast, and a place may be unknown.
+    expect(say([far('1', '8'), far('2', '31')]).title).toBe('Alarm w 2 miejscach');
+    expect(say([far('1', null, { part: 'X', level: 'red' })])).toMatchObject({ title: 'Alarm w 1 miejscu', level: 'red' });
+    expect(say([])).toEqual({ title: 'Na Ukrainie nie ma teraz nowych alarmów', text: '', level: 'none' });
+    expect(say([crimea])).toMatchObject({ text: 'Trwają tylko alarmy dłuższe niż dwa tygodnie.', level: 'none' });
+    for (const [answer, text] of [[say([], 4), 'Nie było wtedy bieżących alarmów'], [say([far('1', '8')], 4), 'Alarm trwał wtedy w 1 obwodzie'], [say(null), 'Nie mamy teraz listy'], [say([], 61), 'Nie mamy aktualnych danych'], [uaAnswer(null, true, after(0)), 'Nie mamy aktualnych danych']] as const) {
+      expect(answer).toMatchObject({ title: 'Nie wiemy, gdzie na Ukrainie trwają alarmy', level: 'unknown' });
       expect(answer.text).toContain(text);
     }
     expect(uaAnswer(null, false, after(0)).title).toBe('Sprawdzam alarmy…');

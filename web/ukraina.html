@@ -29,14 +29,14 @@
         if (theme === 'dark') document.querySelector('meta[name="theme-color"]').content = '#0f172a';
       })();
     </script>
-    <title>Alarmy na Ukrainie przy granicy z Polską · Radarek</title>
-    <meta name="description" content="Sprawdź, czy w obwodach Ukrainy przy Polsce trwa teraz alarm powietrzny: które rejony, jaki poziom i od kiedy. Obok alerty RCB o zagrożeniu z powietrza w Polsce." />
+    <title>Alarmy na Ukrainie · Radarek</title>
+    <meta name="description" content="Mapa alarmów powietrznych na Ukrainie: gdzie trwa teraz alarm, jaki ma poziom i od kiedy trwa. Sprawdzamy ją co minutę." />
     <link rel="canonical" href="https://radarek.pl/ukraina" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Radarek" />
     <meta property="og:locale" content="pl_PL" />
-    <meta property="og:title" content="Alarmy na Ukrainie przy granicy z Polską · Radarek" />
-    <meta property="og:description" content="Sprawdź, czy w obwodach Ukrainy przy Polsce trwa teraz alarm powietrzny: które rejony, jaki poziom i od kiedy. Obok alerty RCB o zagrożeniu z powietrza w Polsce." />
+    <meta property="og:title" content="Alarmy na Ukrainie · Radarek" />
+    <meta property="og:description" content="Mapa alarmów powietrznych na Ukrainie: gdzie trwa teraz alarm, jaki ma poziom i od kiedy trwa. Sprawdzamy ją co minutę." />
     <meta property="og:url" content="https://radarek.pl/ukraina" />
     <meta property="og:image" content="https://radarek.pl/og.png" />
     <meta property="og:image:width" content="1200" />
@@ -54,18 +54,16 @@
     <main class="page__main">
       <h1>Alarmy na Ukrainie</h1>
       <div id="root"><p class="note">Wczytuję alarmy…</p></div>
-      <noscript><p class="note">Bieżące alarmy wymagają JavaScriptu. Bez niego sprawdź <a href="https://alerts.in.ua/">alerts.in.ua</a>, a o zagrożeniu w Polsce <a href="https://www.gov.pl/web/rcb/komunikaty">komunikaty RCB</a>.</p></noscript>
+      <noscript><p class="note">Bieżące alarmy wymagają JavaScriptu. Bez niego sprawdź <a href="https://alerts.in.ua/">alerts.in.ua</a>.</p></noscript>
       <details class="limits" id="limits">
         <summary>Skąd są te informacje i czego nie wiemy</summary>
         <ul>
           <li>Alarmy ogłaszają władze Ukrainy. Bierzemy je z wolontariackiego serwisu <a href="https://alerts.in.ua/">alerts.in.ua</a> i sprawdzamy co minutę. Zmianę widać tu zwykle po 1–3 minutach.</li>
-          <li>To alarmy dla Ukrainy, a nie ostrzeżenie dla Polski. Alarm przy granicy nie znaczy, że zagrożenie dotrze do Polski, a jego brak nie znaczy, że w Polsce jest bezpiecznie.</li>
           <li>Pokazujemy, gdzie ogłoszono alarm. Nie wiemy, gdzie lecą drony lub rakiety.</li>
-          <li>Odległość liczymy od najbliższego punktu rejonu do granicy Polski, na uproszczonych mapach.</li>
           <li>Jeśli alerts.in.ua poda alert z innego kraju, pokażemy go pod listą. Gdy go nie ma, nie znaczy to, że w tym kraju jest spokojnie.</li>
           <li>Granice: OCHA (<a href="https://creativecommons.org/licenses/by/3.0/igo/">CC BY 3.0 IGO</a>) i PRG, GUGiK, uproszczone.</li>
         </ul>
-        <p class="note">O zagrożeniu w Polsce informuje RCB. Radarek nie zastępuje SMS-a od RCB ani poleceń służb. <a href="https://github.com/slawekradzyminski/radarek/blob/main/docs/przetwarzanie-danych.md#alarmy-na-ukrainie">Jak przetwarzamy dane</a></p>
+        <p class="note">Radarek nie zastępuje SMS-a od RCB ani poleceń służb. <a href="https://github.com/slawekradzyminski/radarek/blob/main/docs/przetwarzanie-danych.md#alarmy-na-ukrainie">Jak przetwarzamy dane</a></p>
       </details>
       <p class="contact">Kontakt w sprawie Radarka: <a href="mailto:kontakt@radarek.pl">kontakt@radarek.pl</a>. W nagłym wypadku dzwoń pod 112.</p>
       <p class="contact"><a href="/prywatnosc">Polityka prywatności</a></p>

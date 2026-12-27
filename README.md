@@ -10,7 +10,7 @@ Strona [radarek.pl/syreny](https://radarek.pl/syreny) odpowiada na pytanie „Dl
 
 Strona [radarek.pl/schronienie](https://radarek.pl/schronienie) po wpisaniu adresu pokazuje najbliższe punkty schronienia z rejestru Państwowej Straży Pożarnej, z odległością i dostępnością. Zamiast adresu można użyć lokalizacji urządzenia. Podpowiedzi powstają w przeglądarce z rejestru TERYT (GUS), a adresu szuka państwowa usługa GUGiK, bezpośrednio z przeglądarki. Do strony prowadzą też łatwiejsze adresy, na przykład `/schron`, `/ukrycie` i słowa z literówką ([`web/src/model/aliases.ts`](web/src/model/aliases.ts)).
 
-Strona [radarek.pl/ukraina](https://radarek.pl/ukraina) mówi, czy w obwodach Ukrainy przy Polsce trwa teraz alarm: w których rejonach, na jakim poziomie i od kiedy. To alarmy dla Ukrainy, a nie ostrzeżenia dla Polski, więc alert RCB jest na niej osobno.
+Strona [radarek.pl/ukraina](https://radarek.pl/ukraina) pokazuje na dużej mapie, gdzie na Ukrainie trwa teraz alarm: w których rejonach, na jakim poziomie i od kiedy. Alerty RCB dla Polski są na mapie głównej i na `/syreny`.
 
 ## Co znajdziesz na mapie
 
@@ -121,7 +121,7 @@ Uproszczone granice PRG (GUGiK) leżą w `web/public/geo/`. Pochodzenie, datę i
 
 `npm --prefix web run grafika` rysuje `web/public/og.png`, obrazek widoczny przy udostępnionym linku. Celowo nie ma na nim żadnych ostrzeżeń.
 
-`rejony-ua.json` to granice 17 rejonów przy Polsce, `obwody-przy-polsce-ua.json` to zarys ich trzech obwodów, `rejony-cale-ua.json` to wszystkie rejony Ukrainy, a `obwody-ua.json` wszystkie obwody, z danych OCHA (CC BY 3.0 IGO). Odświeżenie: `npm --prefix web run rejony-ua` (pobiera ok. 67 MB).
+`rejony-ua.json` to granice 17 rejonów przy Polsce, `rejony-cale-ua.json` to wszystkie rejony Ukrainy, a `obwody-ua.json` wszystkie obwody, z danych OCHA (CC BY 3.0 IGO). Odświeżenie: `npm --prefix web run rejony-ua` (pobiera ok. 67 MB).
 
 ## Alarmy na Ukrainie
 

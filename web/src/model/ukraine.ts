@@ -244,9 +244,7 @@ export function uaBrief(file: UaFile | null, failed: boolean, now: Date): UaBrie
   return { text: String(places), near: true, level: file!.alarms.some((a) => a.level === 'red') ? 'red' : 'yellow' };
 }
 
-const NEAR = 'w obwodach wołyńskim, lwowskim i zakarpackim';
-
-/** The answer of the page /ukraina: is there an alarm near Poland now? */
+/** The answer of the page /ukraina: where in Ukraine is there an alarm now? */
 export interface UaAnswer {
   title: string;
   text: string;
@@ -254,16 +252,19 @@ export interface UaAnswer {
 }
 export function uaAnswer(file: UaFile | null, failed: boolean, now: Date): UaAnswer {
   if (!file && !failed) return { title: 'Sprawdzam alarmy…', text: '', level: 'unknown' };
+  const unknown = (text: string): UaAnswer => ({ title: 'Nie wiemy, gdzie na Ukrainie trwają alarmy', text, level: 'unknown' });
   const fresh = uaFreshness(file, now);
-  const places = file ? raionStates(file).length + file.alarms.filter((a) => !a.raions.length).length : 0;
-  const where = `${places} ${file?.alarms.some((a) => !a.raions.length) ? plural(places, 'miejscu', 'miejscach', 'miejscach') : plural(places, 'rejonie', 'rejonach', 'rejonach')}`;
-  if (fresh !== 'fresh') {
-    const last = fresh === 'stale' ? `Ostatni udany odczyt jest z ${formatTime(file!.last_success!)}. ${places ? `Alarm trwał wtedy w ${where} przy Polsce.` : 'Przy Polsce nie było wtedy alarmu.'}` : 'Nie mamy aktualnych danych z alerts.in.ua.';
-    return { title: 'Nie wiemy, czy przy Polsce trwa alarm', text: last, level: 'unknown' };
-  }
-  if (!places) return { title: 'Przy Polsce nie ma teraz alarmu', text: `Sprawdzamy to ${NEAR}.`, level: 'none' };
-  const level = file!.alarms.some((a) => a.level === 'red') ? 'red' : 'yellow';
-  const first = [...file!.alarms].sort((a, b) => a.since.localeCompare(b.since))[0];
-  const since = `${places > 1 ? 'Pierwszy trwa' : 'Trwa'} ${sinceText(first, now, false)}.`;
-  return { title: `Alarm w ${where} przy Polsce`, text: `${since} Najwyższy poziom: ${level === 'red' ? 'czerwony' : 'żółty'} (${LEVEL_MEANS[level]}).`, level };
+  if (fresh === 'gone') return unknown('Nie mamy aktualnych danych z alerts.in.ua.');
+  const country = file!.country;
+  if (!country) return unknown('Nie mamy teraz listy alarmów dla całej Ukrainy.');
+  const states = regionStates(file, now);
+  const lost = country.filter((a) => !a.region && !isStanding(a, now));
+  const places = states.length + lost.length;
+  // Kyiv, Sevastopol and Crimea are not oblasts.
+  const oblasts = !lost.length && states.every((s) => s.name.startsWith('obwód'));
+  const where = `${places} ${oblasts ? plural(places, 'obwodzie', 'obwodach', 'obwodach') : plural(places, 'miejscu', 'miejscach', 'miejscach')}`;
+  if (fresh === 'stale') return unknown(`Ostatni udany odczyt jest z ${formatTime(file!.last_success!)}. ${places ? `Alarm trwał wtedy w ${where}.` : 'Nie było wtedy bieżących alarmów.'} Mogło się to już zmienić.`);
+  if (!places) return { title: 'Na Ukrainie nie ma teraz nowych alarmów', text: country.length ? 'Trwają tylko alarmy dłuższe niż dwa tygodnie.' : '', level: 'none' };
+  const level = [...states, ...lost].some((a) => a.level === 'red') ? 'red' : 'yellow';
+  return { title: `Alarm w ${where}`, text: `Najwyższy poziom: ${level === 'red' ? 'czerwony' : 'żółty'} (${LEVEL_MEANS[level]}).`, level };
 }

@@ -52,7 +52,7 @@
   i polskie nazwy. Zalewy, które Natural Earth zalicza do jezior (warstwa `ne_10m_lakes`), wycinamy z lądu. Morze to tło mapy. Położenie podpisów ustaliliśmy sami. Polskiego wybrzeża i granic Polski z tego źródła nie rysujemy, bo nasze są z PRG. Obszar Polski i jej wody (`scripts/prg/morze.geojson`, z BDOO i PRG) wycinamy z tego lądu, żeby nie wystawał spod naszego wybrzeża. Cieśninę Pilawską, której w źródle nie ma, dodaliśmy sami; jej szerokość na mapie jest umowna. Granice sąsiadów przedłużamy do najbliższego punktu granicy z PRG.
 - **Warunki:** domena publiczna.
 
-# Rejony i obwody Ukrainy — `rejony-ua.json`, `obwody-przy-polsce-ua.json`, `rejony-cale-ua.json`, `obwody-ua.json`
+# Rejony i obwody Ukrainy — `rejony-ua.json`, `rejony-cale-ua.json`, `obwody-ua.json`
 
 - **Źródło:** OCHA, [Ukraine - Subnational Administrative Boundaries](https://data.humdata.org/dataset/cod-ab-ukr), na podstawie danych przedsiębiorstwa „Kartographia”, wydanie z 11 listopada 2026.
 - **Data pobrania:** 23 grudnia 2026, 17 rejonów obwodów wołyńskiego, lwowskiego i zakarpackiego. Obwody całej Ukrainy pobrano 26 grudnia 2026.
