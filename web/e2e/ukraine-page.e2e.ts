@@ -19,6 +19,7 @@ async function open(page: Page, answer: () => object | null, rcb: string | null 
   });
   await page.goto('/ukraina');
 }
+const near = (page: Page) => page.getByRole('button', { name: 'Przy Polsce' }).click();
 const verdict = (page: Page) => page.locator('#verdict');
 /** The RCB file with one alert in force of this title. */
 const withAlert = (title: string) => {
@@ -33,6 +34,7 @@ test('says first whether there is an alarm near Poland, then where and how far',
   await open(page, () => file());
   await expect(verdict(page).locator('h2')).toHaveText('Alarm w 3 rejonach przy Polsce');
   await expect(verdict(page)).toContainText('Pierwszy trwa od 16:06. Najwyższy poziom: czerwony');
+  await near(page);
   const rows = page.locator('#ua-list li');
   await expect(rows).toHaveCount(3);
   await expect(rows.nth(0)).toContainText('Rejon jaworowski');
@@ -46,19 +48,30 @@ test('says first whether there is an alarm near Poland, then where and how far',
   await expect(page.locator('.um-place--red')).toHaveCount(1);
 });
 
-test('all of Ukraine by oblast, and back', async ({ page }) => {
+test('all of Ukraine by oblast comes first, the raions next to Poland on request', async ({ page }) => {
   await open(page, () => file());
-  await page.getByRole('button', { name: 'Cała Ukraina' }).click();
+  await expect(page.getByRole('button', { name: 'Cała Ukraina' })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.um-place')).toHaveCount(27);
   await expect(page.locator('#ua-list li')).toHaveCount(2);
   await expect(page.locator('#ua-list')).toContainText('Alarm powietrzny: rakiety balistyczne');
   await expect(page.locator('#ua-standing')).toContainText('Alarmy dłuższe niż dwa tygodnie: 1');
-  await page.getByRole('button', { name: 'Przy Polsce' }).click();
+  await near(page);
   await expect(page.locator('.um-place')).toHaveCount(17);
+  await page.getByRole('button', { name: 'Cała Ukraina' }).click();
+  await expect(page.locator('.um-place')).toHaveCount(27);
+});
+
+test('without the list for the whole country the answer for Poland stays', async ({ page }) => {
+  await open(page, () => file(ALARMS, { country: null }));
+  await expect(page.locator('.ua-page__map')).toContainText('Nie mamy teraz listy alarmów dla całej Ukrainy');
+  await expect(verdict(page).locator('h2')).toHaveText('Alarm w 3 rejonach przy Polsce');
+  await near(page);
+  await expect(page.locator('#ua-list li')).toHaveCount(3);
 });
 
 test('a place picked on the map is told under it, also one without an alarm', async ({ page }) => {
   await open(page, () => file());
+  await near(page);
   await page.locator('.um-place[data-uid="41"]').click();
   await expect(page.locator('#ua-picked')).toHaveText('Rejon kamień-koszyrski: bez alarmu');
   await page.locator('.um-place[data-uid="40"]').click();
@@ -69,6 +82,7 @@ test('a place picked on the map is told under it, also one without an alarm', as
 test('no alarm is said only of a fresh read; a failed one leaves it unknown', async ({ page }) => {
   let body: object | null = file([]);
   await open(page, () => body);
+  await near(page);
   await expect(verdict(page).locator('h2')).toHaveText('Przy Polsce nie ma teraz alarmu');
   await expect(page.locator('.ua-page__map')).toContainText('Brak alarmów w obwodach');
   body = null;
@@ -83,6 +97,7 @@ test('no alarm is said only of a fresh read; a failed one leaves it unknown', as
 test('out of date alarms lose their colours and how long they last', async ({ page }) => {
   let up = true;
   await open(page, () => (up ? file() : null));
+  await near(page);
   await expect(page.locator('.um-place--red')).toHaveCount(1);
   up = false;
   await page.clock.runFor(4 * 60_000);
@@ -129,6 +144,7 @@ test('alerts of other countries have their own list, without those of Poland', a
 test('without the shapes the list is complete', async ({ page }) => {
   await page.route('**/geo/rejony-ua.json', (r) => r.fulfill({ status: 500, body: '' }));
   await open(page, () => file());
+  await near(page);
   await expect(page.locator('.ua-page__map')).toContainText('Nie udało się wczytać mapy');
   await expect(page.locator('#ua-list li')).toHaveCount(3);
 });

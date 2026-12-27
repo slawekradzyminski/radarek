@@ -93,7 +93,7 @@ function PlaceRow({ s, all, now, known, picked }: { s: PlaceState; all: boolean;
 export function UkrainePage() {
   const { file, failed, now } = useUkraine(true, UA_REFETCH_MS);
   const rcb = useJsonFile<DemoData>(DATA_URL, true);
-  const [all, setAll] = useState(false);
+  const [all, setAll] = useState(true);
   const [picked, setPicked] = useState<string | null>(null);
   const fresh = uaFreshness(file, now);
   const known = fresh === 'fresh';
@@ -136,11 +136,11 @@ export function UkrainePage() {
 
       <section className="ua-page__map" aria-label="Mapa i lista alarmów na Ukrainie">
         <div className="tabs" role="group" aria-label="Obszar">
-          <button type="button" aria-pressed={!all} onClick={() => scope(false)}>
-            Przy Polsce
-          </button>
           <button type="button" aria-pressed={all} onClick={() => scope(true)}>
             Cała Ukraina
+          </button>
+          <button type="button" aria-pressed={!all} onClick={() => scope(false)}>
+            Przy Polsce
           </button>
         </div>
         <UkraineMap key={String(all)} all={all} states={states} data={!read ? 'none' : known ? 'known' : 'last'} picked={picked} onPick={(uid) => setPicked(uid === picked ? null : uid)} />
