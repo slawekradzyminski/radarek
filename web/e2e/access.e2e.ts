@@ -6,7 +6,8 @@ const view = readFileSync(new URL('./fixtures/imgw-view.json', import.meta.url),
 const NOW = '2026-12-21T15:30:00Z';
 const ALARMS = JSON.stringify({
   last_check: NOW, last_success: NOW, last_error: null, source_updated: null, last_modified: null,
-  alarms: [{ id: '1', raions: ['40'], part: null, type: 'air_raid', level: 'yellow', threats: ['drones'], since: '2026-12-21T15:06:00Z' }],
+  alarms: [],
+  country: [{ id: '1', region: '8', part: null, raion: false, type: 'air_raid', level: 'yellow', threats: ['drones'], since: '2026-12-21T15:06:00Z' }],
 });
 
 test.beforeEach(async ({ page }) => {
@@ -46,14 +47,14 @@ test('"Wróć do teraz" leaves the keyboard at the heading', async ({ page }) =>
   await expect(page.locator('h1')).toBeFocused();
 });
 
-test('a raion and the way back to the list keep the keyboard in the panel', async ({ page }) => {
+test('an oblast and the way back to the list keep the keyboard in the panel', async ({ page }) => {
   await page.goto('/');
   await press(page, page.locator('#ua-toggle'));
   await expect(page.locator('#ua-close')).toBeFocused();
-  const row = page.locator('#ua-panel').getByRole('button', { name: /Rejon kowelski/ });
+  const row = page.locator('#ua-panel').getByRole('button', { name: /Obwód wołyński/ });
   await press(page, row);
   await expect(page.locator('#ua-panel h2')).toBeFocused();
-  await press(page, page.getByRole('button', { name: 'Wszystkie rejony' }));
+  await press(page, page.getByRole('button', { name: 'Wszystkie obwody' }));
   await expect(row).toBeFocused();
 });
 

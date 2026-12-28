@@ -123,11 +123,11 @@ Uproszczone granice PRG (GUGiK) leżą w `web/public/geo/`. Pochodzenie, datę i
 
 `npm --prefix web run grafika` rysuje `web/public/og.png`, obrazek widoczny przy udostępnionym linku. Celowo nie ma na nim żadnych ostrzeżeń.
 
-`rejony-ua.json` to granice 17 rejonów przy Polsce, `rejony-cale-ua.json` to wszystkie rejony Ukrainy, a `obwody-ua.json` wszystkie obwody, z danych OCHA (CC BY 3.0 IGO). Odświeżenie: `npm --prefix web run rejony-ua` (pobiera ok. 67 MB).
+`rejony-ua.json` to granice 17 rejonów przy Polsce (od 28.12.2026 nieużywane na mapie), `rejony-cale-ua.json` to wszystkie rejony Ukrainy, a `obwody-ua.json` wszystkie obwody, z danych OCHA (CC BY 3.0 IGO). Odświeżenie: `npm --prefix web run rejony-ua` (pobiera ok. 67 MB).
 
 ## Alarmy na Ukrainie
 
-Warstwa mapy z danymi [alerts.in.ua](https://alerts.in.ua/), włączana przyciskiem, który od razu mówi, czy przy Polsce trwa alarm. Pokazuje rejony przy Polsce albo obwody całej Ukrainy. Zasady: [`docs/przetwarzanie-danych.md`](docs/przetwarzanie-danych.md#alarmy-na-ukrainie). Token jest sekretem Workera `ALERTS_IN_UA_TOKEN` i trzeba go dodać przed wdrożeniem. Lokalnie `vite preview` czyta go z pliku `web/.env`, który jest poza repozytorium. Plik dla `npm run dev` tworzy, z tokenem w zmiennej środowiskowej:
+Warstwa mapy z danymi [alerts.in.ua](https://alerts.in.ua/), włączana przyciskiem, który od razu mówi, w ilu obwodach trwa alarm. Pokazuje całą Ukrainę z podziałem na obwody. Zasady: [`docs/przetwarzanie-danych.md`](docs/przetwarzanie-danych.md#alarmy-na-ukrainie). Token jest sekretem Workera `ALERTS_IN_UA_TOKEN` i trzeba go dodać przed wdrożeniem. Lokalnie `vite preview` czyta go z pliku `web/.env`, który jest poza repozytorium. Plik dla `npm run dev` tworzy, z tokenem w zmiennej środowiskowej:
 
 ```bash
 node web/scripts/ukraine-read.mjs data/ukraina/alarmy.json

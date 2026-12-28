@@ -10,7 +10,7 @@ import { Filters } from '../components/Filters';
 import { HistoryView } from '../components/HistoryView';
 import { BrandMark } from '../components/Icons';
 import { Legend } from '../components/Legend';
-import { MapView, type FireGeo, type Land, type MapHandle, type RaionGeo, type Rivers } from '../components/MapView';
+import { MapView, type FireGeo, type Land, type MapHandle, type RegionGeo, type Rivers } from '../components/MapView';
 import { NotifySection } from '../components/NotifySection';
 import { Patterns } from '../components/Patterns';
 import { Search } from '../components/Search';
@@ -36,9 +36,9 @@ import { areasOf, countyAt, hydroIndex, hydroShapes, reaches, type HydroGeo } fr
 import { announcedStart, dayKey, endOfDay, historyEvents, snapshotAt, type HistoryEvent } from '../model/history';
 import { countySpots, hydroSpots, warningLabels } from '../model/mapLabels';
 import { panelModel, tooltipLines } from '../model/panel';
-import { raionStates, regionStates, standingStates, uaBrief, uaFreshness } from '../model/ukraine';
+import { regionStates, standingStates, uaBrief, uaFreshness } from '../model/ukraine';
 import type { Alert, AreaInfo, DemoData, Source } from '../types';
-import { DEMO, FIRE_URL, FIRE_ZONES_URL, GAUGES_URL, HYDRO_AREAS_URL, LIVE, NEIGHBOURS_URL, PHONE_QUERY, RAIONS_URL, REGIONS_URL, RIVERS_URL, UA_BRIEF_MS, UA_REFETCH_MS } from './config';
+import { DEMO, FIRE_URL, FIRE_ZONES_URL, GAUGES_URL, HYDRO_AREAS_URL, LIVE, NEIGHBOURS_URL, PHONE_QUERY, REGIONS_URL, RIVERS_URL, UA_BRIEF_MS, UA_REFETCH_MS } from './config';
 import { countyPlaces, pageTitle, placePath, type Place } from '../model/slugs';
 import { readTime, shareUrl, writeUrl } from './url';
 
@@ -167,18 +167,15 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
 
   // Alarms in Ukraine: a layer of the present, apart from everything counted above.
   const [uaPicked, setUaPicked] = useState(false);
-  const [raion, setRaion] = useState<string | null>(null);
+  const [region, setRegion] = useState<string | null>(null);
   const uaOn = LIVE && uaPicked && !historyOpen;
-  const [uaAll, setUaAll] = useState(false);
   // Read also while the layer is off: its button says whether there is an alarm.
   const ua = useUkraine(LIVE && !historyOpen, uaOn ? UA_REFETCH_MS : UA_BRIEF_MS);
-  const raionFile = useJsonFile<RaionGeo>(RAIONS_URL, uaOn && !uaAll);
-  const regionFile = useJsonFile<RaionGeo>(REGIONS_URL, uaOn && uaAll);
-  const uaShapes = uaAll ? regionFile : raionFile;
+  const uaShapes = useJsonFile<RegionGeo>(REGIONS_URL, uaOn);
   const uaState = uaFreshness(ua.file, ua.now);
-  const uaStates = useMemo(() => (uaState === 'gone' ? [] : uaAll ? regionStates(ua.file, ua.now) : raionStates(ua.file)), [ua.file, uaState, uaAll]);
-  const uaStanding = useMemo(() => (uaState === 'gone' || !uaAll ? [] : standingStates(ua.file, ua.now)), [ua.file, uaState, uaAll]);
-  const ukraine = useMemo(() => (uaOn ? { geo: uaShapes.data, states: uaStates, standing: uaStanding, stale: uaState !== 'fresh', picked: raion, all: uaAll } : null), [uaOn, uaShapes.data, uaStates, uaStanding, uaState, raion, uaAll]);
+  const uaStates = useMemo(() => (uaState === 'gone' ? [] : regionStates(ua.file, ua.now)), [ua.file, uaState]);
+  const uaStanding = useMemo(() => (uaState === 'gone' ? [] : standingStates(ua.file, ua.now)), [ua.file, uaState]);
+  const ukraine = useMemo(() => (uaOn ? { geo: uaShapes.data, states: uaStates, standing: uaStanding, stale: uaState !== 'fresh', picked: region } : null), [uaOn, uaShapes.data, uaStates, uaStanding, uaState, region]);
 
   const slugs = useMemo(() => new Map(countyPlaces(areas).map((p) => [p.code, p.slug])), [areas]);
   const slug = commune?.slug ?? (selected ? slugs.get(selected)! : null);
@@ -212,8 +209,7 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
 
   const showUkraine = (on: boolean) => {
     setUaPicked(on);
-    setUaAll(false);
-    setRaion(null);
+    setRegion(null);
     // The close button is gone; the keyboard goes back to the one on the map.
     if (!on) requestAnimationFrame(() => document.getElementById('ua-toggle')?.focus({ preventScroll: true }));
   };
@@ -335,7 +331,7 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
             gauges={highGauges}
             fire={fireOnMap}
             ukraine={ukraine}
-            onRaion={setRaion}
+            onRegion={setRegion}
             uaBrief={uaBrief(ua.file, ua.failed, ua.now)}
             onUkraine={LIVE && !historyOpen && !uaOn ? () => showUkraine(true) : null}
             selected={selected}
@@ -349,13 +345,8 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
               data={ua}
               noShapes={uaShapes.failed && !uaShapes.data}
               states={uaStates}
-              all={uaAll}
-              onAll={(all) => {
-                setUaAll(all);
-                setRaion(null);
-              }}
-              picked={raion}
-              onPick={setRaion}
+              picked={region}
+              onPick={setRegion}
             />
           )}
           <Legend snap={shown} sourceOf={sourceOf} coverage={cov} planned={planned} regional={regionalCov} stations={stations} shapes={shapes} gauges={highGauges} fire={fireOnMap?.degrees ?? null} ukraine={ukraine} />

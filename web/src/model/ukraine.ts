@@ -1,10 +1,9 @@
 /**
- * Alarms in Ukraine, from alerts.in.ua: raion by raion in the oblasts next to
- * Poland, and by oblast for the whole country. They are
+ * Alarms in Ukraine, from alerts.in.ua: by oblast for the whole country. They are
  * a layer of their own: never a warning for a Polish county, never counted.
  */
 import { formatDateTime, formatDay, formatTime, plural } from './format';
-import { RAIONS, REGIONS } from './raions';
+import { REGIONS } from './raions';
 
 export type UaLevel = 'red' | 'yellow';
 
@@ -50,6 +49,7 @@ export interface UaFile {
   /** When the source last changed its list, and its header for the next read. */
   source_updated: string | null;
   last_modified: string | null;
+  /** Of the three oblasts next to Poland; only pages opened before the layer showed all of Ukraine read it. */
   alarms: UaAlarm[];
   /** All of Ukraine; null when that list could not be read, missing in files from before it. */
   country?: UaRegionAlarm[] | null;
@@ -121,7 +121,7 @@ export function sinceText(a: Pick<AlarmBase, 'since'>, now: Date, known: boolean
   return `od ${from}, trwa ${h ? `${h} godz.${min % 60 ? ` ${min % 60} min` : ''}` : `${min} min`}`;
 }
 
-/** A place on the map under an alarm: a raion next to Poland, or a region of the whole country. */
+/** A place on the map under an alarm. */
 export interface PlaceState<A extends AlarmBase = AlarmBase> {
   uid: string;
   name: string;
@@ -130,23 +130,9 @@ export interface PlaceState<A extends AlarmBase = AlarmBase> {
   partial: boolean;
   alarms: A[];
 }
-export type RaionState = PlaceState<UaAlarm> & { oblast: string };
 export type RegionState = PlaceState<UaRegionAlarm>;
 
 const rank = (a: AlarmBase) => (a.part ? 2 : 0) + (a.level === 'red' ? 0 : 1);
-
-/** Raions under an alarm, the red ones and the newest first. */
-export function raionStates(file: UaFile | null): RaionState[] {
-  if (!file) return [];
-  return RAIONS.flatMap(({ uid, name, oblast }) => {
-    const alarms = file.alarms.filter((a) => a.raions.includes(uid)).sort((a, b) => rank(a) - rank(b) || a.since.localeCompare(b.since));
-    if (!alarms.length) return [];
-    const partial = alarms.every((a) => a.part);
-    // A red alarm in one commune does not make the whole raion red.
-    const told = alarms.filter((a) => partial || !a.part);
-    return [{ uid, name, oblast, partial, alarms, level: told.some((a) => a.level === 'red') ? 'red' : 'yellow' } satisfies RaionState];
-  }).sort(redFirst);
-}
 
 const redFirst = (a: PlaceState, b: PlaceState) => (a.level === b.level ? b.alarms[0].since.localeCompare(a.alarms[0].since) : a.level === 'red' ? -1 : 1);
 
@@ -217,7 +203,7 @@ export function raionMarks(file: UaFile | null, now: Date, places: RaionPlace[])
   return places.map(({ region, raion }) => {
     const here = alarms.filter((a) => a.region === region);
     const whole = here.filter((a) => !a.part || (a.raion && a.at === raion));
-    // As in raionStates: a red alarm in one commune does not make the whole raion red.
+    // A red alarm in one commune does not make the whole raion red.
     const inside = here.filter((a) => a.part && !a.raion && a.at === raion);
     // A place not on the map could be anywhere in its region.
     // The source gives a city no raion, but declares its commune at the same moment, with one.
@@ -229,19 +215,31 @@ export function raionMarks(file: UaFile | null, now: Date, places: RaionPlace[])
   });
 }
 
-/** The button on the map: what is in force near Poland, before anyone opens the layer. */
+/** How many places have a current alarm: "3 obwodach", or "3 miejscach" when one of them is not an oblast. */
+function placesNow(file: UaFile, now: Date) {
+  const states = regionStates(file, now);
+  const lost = file.country!.filter((a) => !a.region && !isStanding(a, now));
+  const count = states.length + lost.length;
+  // Kyiv, Sevastopol and Crimea are not oblasts.
+  const oblasts = !lost.length && states.every((s) => s.name.startsWith('obwód'));
+  const where = `${count} ${oblasts ? plural(count, 'obwodzie', 'obwodach', 'obwodach') : plural(count, 'miejscu', 'miejscach', 'miejscach')}`;
+  const level: UaLevel = [...states, ...lost].some((a) => a.level === 'red') ? 'red' : 'yellow';
+  return { count, where, level };
+}
+
+/** The button on the map: what is in force in Ukraine, before anyone opens the layer. */
 export interface UaBrief {
   text: string;
-  /** The text is about the places near Poland. */
-  near?: boolean;
+  /** For a phone, where a longer one would cover counties. */
+  short?: string;
   level: UaLevel | 'none' | 'unknown';
 }
 export function uaBrief(file: UaFile | null, failed: boolean, now: Date): UaBrief {
   if (!file && !failed) return { text: 'sprawdzam…', level: 'unknown' };
-  if (uaFreshness(file, now) !== 'fresh') return { text: 'nie wiemy', level: 'unknown' };
-  if (!file!.alarms.length) return { text: 'brak', near: true, level: 'none' };
-  const places = raionStates(file).length + file!.alarms.filter((a) => !a.raions.length).length;
-  return { text: String(places), near: true, level: file!.alarms.some((a) => a.level === 'red') ? 'red' : 'yellow' };
+  if (uaFreshness(file, now) !== 'fresh' || !file!.country) return { text: 'nie wiemy', level: 'unknown' };
+  const { count, where, level } = placesNow(file!, now);
+  // Some alarms stand for years, so there is never "none" at all.
+  return count ? { text: `w ${where}`, short: `teraz: ${count}`, level } : { text: 'brak nowych', short: 'brak', level: 'none' };
 }
 
 /** The answer of the page /ukraina: where in Ukraine is there an alarm now? */
@@ -257,14 +255,8 @@ export function uaAnswer(file: UaFile | null, failed: boolean, now: Date): UaAns
   if (fresh === 'gone') return unknown('Nie mamy aktualnych danych z alerts.in.ua.');
   const country = file!.country;
   if (!country) return unknown('Nie mamy teraz listy alarmów dla całej Ukrainy.');
-  const states = regionStates(file, now);
-  const lost = country.filter((a) => !a.region && !isStanding(a, now));
-  const places = states.length + lost.length;
-  // Kyiv, Sevastopol and Crimea are not oblasts.
-  const oblasts = !lost.length && states.every((s) => s.name.startsWith('obwód'));
-  const where = `${places} ${oblasts ? plural(places, 'obwodzie', 'obwodach', 'obwodach') : plural(places, 'miejscu', 'miejscach', 'miejscach')}`;
-  if (fresh === 'stale') return unknown(`Ostatni udany odczyt jest z ${formatTime(file!.last_success!)}. ${places ? `Alarm trwał wtedy w ${where}.` : 'Nie było wtedy bieżących alarmów.'} Mogło się to już zmienić.`);
-  if (!places) return { title: 'Na Ukrainie nie ma teraz nowych alarmów', text: country.length ? 'Trwają tylko alarmy dłuższe niż dwa tygodnie.' : '', level: 'none' };
-  const level = [...states, ...lost].some((a) => a.level === 'red') ? 'red' : 'yellow';
+  const { count, where, level } = placesNow(file!, now);
+  if (fresh === 'stale') return unknown(`Ostatni udany odczyt jest z ${formatTime(file!.last_success!)}. ${count ? `Alarm trwał wtedy w ${where}.` : 'Nie było wtedy bieżących alarmów.'} Mogło się to już zmienić.`);
+  if (!count) return { title: 'Na Ukrainie nie ma teraz nowych alarmów', text: country.length ? 'Trwają tylko alarmy dłuższe niż dwa tygodnie.' : '', level: 'none' };
   return { title: `Alarm w ${where}`, text: `Najwyższy poziom: ${level === 'red' ? 'czerwony' : 'żółty'} (${LEVEL_MEANS[level]}).`, level };
 }

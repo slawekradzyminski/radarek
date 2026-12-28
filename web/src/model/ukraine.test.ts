@@ -3,7 +3,7 @@ import geo from '../../public/geo/rejony-ua.json';
 import regions from '../../public/geo/obwody-ua.json';
 import country from '../../public/geo/rejony-cale-ua.json';
 import { RAIONS, REGIONS } from './raions';
-import { alarmText, raionStates, regionStates, raionMarks, sinceText, standingStates, standingText, uaAnswer, uaBrief, uaFreshness, type UaAlarm, type UaFile, type UaRegionAlarm } from './ukraine';
+import { alarmText, regionStates, raionMarks, sinceText, standingStates, standingText, uaAnswer, uaBrief, uaFreshness, type UaAlarm, type UaFile, type UaRegionAlarm } from './ukraine';
 
 const at = '2026-12-23T19:50:00Z';
 const alarm = (over: Partial<UaAlarm> = {}): UaAlarm => ({ id: '1', raions: ['40'], part: null, type: 'air_raid', level: 'yellow', threats: ['drones'], since: '2026-12-23T19:29:00Z', ...over });
@@ -39,17 +39,6 @@ describe('alarms in Ukraine', () => {
     expect(sinceText(alarm(), after(3), false)).toBe('od 20:29');
     expect(sinceText(alarm(), after(600), true)).toMatch(/^od 23 grudnia/);
     expect(sinceText(alarm({ since: '2024-05-20T09:31:00Z' }), after(0), true)).toBe('od 20 maja 2024, trwa 947 dni');
-  });
-
-  it('an alarm in one commune does not colour the whole raion as its own', () => {
-    const part = alarm({ id: '2', part: 'Громада', level: 'red' });
-    expect(raionStates(file([part]))).toMatchObject([{ uid: '40', partial: true, level: 'red' }]);
-    expect(raionStates(file([part, alarm()]))).toMatchObject([{ uid: '40', partial: false, level: 'yellow', alarms: [{ id: '1' }, { id: '2' }] }]);
-  });
-
-  it('red raions come first, then the newest; an unplaced alarm is in none', () => {
-    const list = [alarm(), alarm({ id: '2', raions: ['38'], since: '2026-12-23T19:40:00Z' }), alarm({ id: '3', raions: ['93'], level: 'red', since: '2026-12-23T18:00:00Z' }), alarm({ id: '4', raions: [], part: 'X' })];
-    expect(raionStates(file(list)).map((r) => r.uid)).toEqual(['93', '38', '40']);
   });
 
   const far = (over: Partial<UaRegionAlarm> = {}): UaRegionAlarm => ({ id: '9', region: '25', part: 'Ніжинський район', raion: true, type: 'air_raid', level: 'yellow', threats: [], since: '2026-12-23T18:00:00Z', ...over });
@@ -119,8 +108,15 @@ describe('alarms in Ukraine', () => {
   it('the button tells an alarm from none, and none from not knowing', () => {
     expect(uaBrief(null, false, after(0)).text).toBe('sprawdzam…');
     expect(uaBrief(null, true, after(0))).toEqual({ text: 'nie wiemy', level: 'unknown' });
-    expect(uaBrief(file([alarm()]), false, after(4))).toEqual({ text: 'nie wiemy', level: 'unknown' });
-    expect(uaBrief(file([]), false, after(0))).toEqual({ text: 'brak', near: true, level: 'none' });
-    expect(uaBrief(file([alarm({ raions: ['40', '38'] }), alarm({ id: '2', raions: [], part: 'X', level: 'red' })]), false, after(0))).toEqual({ text: '3', near: true, level: 'red' });
+    const brief = (country: UaRegionAlarm[] | null, min = 0) => uaBrief({ ...file([]), country }, false, after(min));
+    const unknown = { text: 'nie wiemy', level: 'unknown' };
+    expect(brief([far()], 4)).toEqual(unknown);
+    // Without the list of the country nothing is known, also when the oblasts next to Poland were read.
+    expect(brief(null)).toEqual(unknown);
+    expect(brief([])).toEqual({ text: 'brak nowych', short: 'brak', level: 'none' });
+    expect(brief([far({ since: '2022-12-10T22:22:00Z' })])).toEqual({ text: 'brak nowych', short: 'brak', level: 'none' });
+    expect(brief([far()])).toEqual({ text: 'w 1 obwodzie', short: 'teraz: 1', level: 'yellow' });
+    expect(brief([far(), far({ region: '8', level: 'red' })])).toEqual({ text: 'w 2 obwodach', short: 'teraz: 2', level: 'red' });
+    expect(brief([far(), far({ region: '31', part: null })])).toEqual({ text: 'w 2 miejscach', short: 'teraz: 2', level: 'yellow' });
   });
 });
