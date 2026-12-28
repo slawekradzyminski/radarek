@@ -100,6 +100,21 @@ it('asks again for a listed article that is not found', async () => {
   expect(s.asked()).toBe(4);
 });
 
+it('asks for the article under its other addresses, and never takes the home page for it', async () => {
+  const redirects: unknown[] = [];
+  const asked: string[] = [];
+  const fetcher = (async (url: string, init: RequestInit) => {
+    asked.push(url.replace('https://www.gov.pl/web/rcb/', ''));
+    redirects.push(init.redirect);
+    if (asked.length === 1) return new Response(entry('22.12.2026', 'a') + entry('01.12.2026', 'c'));
+    return url.endsWith('/a/') ? new Response(article('A')) : new Response('', { status: 301, headers: { location: '/' } });
+  }) as unknown as typeof fetch;
+  const r = (await readRcb(URL, at, fetcher)) as { body: string };
+  expect(JSON.parse(r.body).articles[0]).toMatchObject({ path: '/web/rcb/a', html: '<div class="editor-content"><p>A</p></div>' });
+  expect(asked).toEqual(['komunikaty', 'a', 'a/']);
+  expect(redirects).toEqual([undefined, 'manual', 'manual']);
+});
+
 it('one article not found does not hold back the others: ours stays, one never read is named', async () => {
   const list = ['new', 'a', 'b'].map((x) => entry('22.12.2026', x)).join('') + entry('01.12.2026', 'c');
   const kept = { date: '22.12.2026', path: '/web/rcb/a', title: 'Alert RCB - test', html: 'A before' };

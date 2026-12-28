@@ -17,11 +17,13 @@ const PASSING = /^(timeout|network|http: HTTP 5\d\d)/;
 
 /**
  * gov.pl answers from several caches, each with its own copy. On 28.12.2026
- * some of them said 404 for two hours about an article that was on the list and
- * open elsewhere, so a listed article is asked for again: another one may answer.
+ * some of them remembered for hours that an article was not there (a redirect
+ * to the home page, or 404), though it was on the list. A connection stays with
+ * one cache, so asking for the same address again gives the same answer. The
+ * same article written otherwise is remembered apart; other parameters are not.
  */
-const NOT_FOUND = /^http: HTTP 404/;
-const NOT_FOUND_TRIES = 5;
+const NOT_FOUND = /^http: HTTP (30[1278]|404)/;
+const WRITTEN = ['', '/', '?show-bip=true', '/', ''];
 const NOT_FOUND_PAUSE_MS = 250;
 
 interface Entry {
@@ -115,15 +117,16 @@ export async function readRcb(url: string, at: Date, fetcher: typeof fetch = fet
     const name = page.replace(SITE, '');
     waiting.add(name);
     let tries = 1;
-    let r = await readFeed(page, fetcher, 'text/html', pageLimit);
+    // Followed, the redirect would give the home page in place of the article.
+    const get: typeof fetch = listed ? (input, init) => fetcher(input, { ...init, redirect: 'manual' }) : fetcher;
+    let r = await readFeed(page, get, 'text/html', pageLimit);
     if ('failed' in r && PASSING.test(r.failed) && !over) {
       tries = 2;
-      r = await readFeed(page, fetcher, 'text/html', pageLimit);
+      r = await readFeed(page, get, 'text/html', pageLimit);
     }
-    while (listed && 'failed' in r && NOT_FOUND.test(r.failed) && tries < NOT_FOUND_TRIES && !over) {
+    while (listed && 'failed' in r && NOT_FOUND.test(r.failed) && tries < WRITTEN.length && !over) {
       await new Promise((go) => setTimeout(go, NOT_FOUND_PAUSE_MS));
-      tries++;
-      r = await readFeed(page, fetcher, 'text/html', pageLimit);
+      r = await readFeed(page + WRITTEN[tries++], get, 'text/html', pageLimit);
     }
     waiting.delete(name);
     return 'failed' in r ? { failed: `${r.failed} (${name}${tries > 1 ? `, ${tries} tries` : ''})` } : r;
