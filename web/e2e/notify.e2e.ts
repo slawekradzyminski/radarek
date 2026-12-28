@@ -136,11 +136,27 @@ test('the service worker shows a notification, and its end takes its place', asy
   const registrationId = await id;
   const push = (title: string, tag: string) =>
     cdp.send('ServiceWorker.deliverPushMessage', { origin: new URL(baseURL!).origin, registrationId, data: JSON.stringify({ web_push: 8030, notification: { title, body: 'powiat testowy', navigate: 'https://radarek.pl/krakow', tag } }) });
-  const shown = () => page.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map((n) => n.title));
+  // The list of what is shown is kept here. The browser's own is not reliable on a Mac: all
+  // browsers share one notification centre and close each other's, and Chromium drops from
+  // its list a notification that is only just being shown when somebody reads the list.
+  const worker = context.serviceWorkers()[0];
+  await worker.evaluate(() => {
+    const sw = self as unknown as { registration: ServiceWorkerRegistration; list: Pick<Notification, 'title' | 'tag' | 'close'>[] };
+    const show = sw.registration.showNotification.bind(sw.registration);
+    sw.list = [];
+    sw.registration.showNotification = async (title, options) => {
+      await show(title, options);
+      const tag = options!.tag!;
+      const shown = { title, tag, close: () => void (sw.list = sw.list.filter((n) => n !== shown)) };
+      sw.list = [...sw.list.filter((n) => n.tag !== tag), shown];
+    };
+    sw.registration.getNotifications = async () => [...sw.list] as Notification[];
+  });
+  const shown = () => worker.evaluate(() => (self as unknown as { list: Notification[] }).list.map((n) => n.title).sort());
   await push('Silny wiatr', 'imgw-meteo/1#2');
   await push('Zagrożenie', 'rcb-alert/a#1');
-  await expect.poll(async () => (await shown()).sort()).toEqual(['Silny wiatr', 'Zagrożenie']);
+  await expect.poll(shown).toEqual(['Silny wiatr', 'Zagrożenie']);
   await push('Odwołano: zagrożenie', 'rcb-alert/a#9');
-  await expect.poll(async () => (await shown()).sort()).toEqual(['Odwołano: zagrożenie', 'Silny wiatr']);
+  await expect.poll(shown).toEqual(['Odwołano: zagrożenie', 'Silny wiatr']);
   await browser.close();
 });

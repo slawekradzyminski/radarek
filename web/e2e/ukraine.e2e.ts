@@ -116,7 +116,7 @@ test('all of Ukraine fits on the map after the switch, and the panel hides neith
     .toBe(0);
   if (isMobile) return;
   // The west of Poland goes under the panel; the counties at the border with Ukraine must not.
-  const hidden = await page.evaluate(() => {
+  const hidden = () => page.evaluate(() => {
     const p = document.querySelector('#ua-panel')!.getBoundingClientRect();
     const under = (el: Element) => { const b = el.getBoundingClientRect(); return b.left < p.right && b.right > p.left && b.top < p.bottom && b.bottom > p.top; };
     const areas = [...document.querySelectorAll('path.area')];
@@ -124,7 +124,8 @@ test('all of Ukraine fits on the map after the switch, and the panel hides neith
     const border = areas.filter((a) => a.getBoundingClientRect().right > west);
     return { border: border.length > 0, count: [...border, ...document.querySelectorAll('path.raion')].filter(under).length };
   });
-  expect(hidden).toEqual({ border: true, count: 0 });
+  // The map may still be on its way.
+  await expect.poll(hidden).toEqual({ border: true, count: 0 });
 });
 
 test('the button says without a click whether there is an alarm near Poland', async ({ page, isMobile }) => {
