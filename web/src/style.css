@@ -36,6 +36,11 @@
   --ua-yellow: #e0a526;
   --ua-yellow-line: #7a5200;
   --river: #7fb2dc;
+  /* The danger of forest fires, from low to high. */
+  --fire-1: #f3e3c3;
+  --fire-2: #e39a62;
+  --fire-3: #a83c17;
+  --fire-line: #6b2a10;
   --air: #0f766e;
   --air-line: #115e59;
   --drill: #0369a1;
@@ -106,6 +111,10 @@
     --ua-yellow: #a87a18;
     --ua-yellow-line: #ffd36b;
     --river: #3f78a8;
+    --fire-1: #4d4030;
+    --fire-2: #a45a2a;
+    --fire-3: #f07b45;
+    --fire-line: #ffc9a8;
     --air: #2dd4bf;
     --air-line: #115e59;
     --drill: #0284c7;
@@ -549,6 +558,16 @@ details[open] > .card__head::after { transform: rotate(-135deg); margin-top: 10p
 .gauge-row > :nth-child(even) { text-align: right; }
 .gauge-row .is-warning { color: var(--warn); font-weight: 700; }
 .gauge-row .is-alarm { color: var(--danger); font-weight: 700; }
+.fire { font-size: 15px; line-height: 1.5; }
+.fire p { margin: 0 0 8px; }
+.fire__here { display: flex; align-items: center; gap: 10px; font-size: 16px; }
+.fire__list { margin: 0 0 10px; padding: 0; list-style: none; }
+.fire__list li { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; padding: 6px 0; }
+.fire__list li > :last-child { color: var(--ink-3); }
+.fire-mark { width: 18px; height: 14px; border-radius: 3px; flex: none; border: 1px solid var(--fire-line); background: var(--map-base); }
+.fire-mark--1 { background: var(--fire-1); }
+.fire-mark--2 { background: var(--fire-2); }
+.fire-mark--3 { background: var(--fire-3); }
 .regional__elsewhere { margin-top: 12px; }
 
 /* Phase 5: GIOŚ measurements, marked at the station and never as a county. */

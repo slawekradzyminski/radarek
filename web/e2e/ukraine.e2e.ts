@@ -31,6 +31,8 @@ const COUNTRY = [
 
 test('the layer is off until asked for, and leaves the Polish alerts as they were', async ({ page }) => {
   await open(page, () => file(ALARMS));
+  // The danger of forest fires comes in a file of its own, a moment after the list.
+  await expect(page.locator('#fold-fire .fold__note')).not.toBeEmpty();
   const list = await page.locator('#list').innerText();
   const answer = await page.locator('.answer').innerText();
   await expect(page.locator('path.raion')).toHaveCount(0);

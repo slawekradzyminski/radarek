@@ -12,6 +12,7 @@
 import wasm from './radarek_wasm.wasm?module';
 import { aliasOf } from '../src/model/aliases.ts';
 import { FEEDS, readFeed } from './feed';
+import { FIRE_KEY, refreshFire } from './fire';
 import { GAUGES_KEY, refreshGauges } from './gauges';
 import { HISTORY_KEY } from './history';
 import { placePage } from './places';
@@ -92,7 +93,7 @@ async function runSources(env: Env): Promise<Response> {
   const at = new Date();
   // Apart from the adapter's sources: its failure or a rollback does not touch the other.
   const sirens = refreshSirens(env.RADAREK, at);
-  const runs = await Promise.allSettled([cycle(env, alertsOf(env, sirens, at, true), at), sirens, refreshGauges(env.RADAREK, at)]);
+  const runs = await Promise.allSettled([cycle(env, alertsOf(env, sirens, at, true), at), sirens, refreshGauges(env.RADAREK, at), refreshFire(env.RADAREK, at)]);
   const errors = runs.flatMap((r) => (r.status === 'rejected' ? [String(r.reason)] : []));
   return Response.json({ errors }, { status: errors.length ? 500 : 200 });
 }
@@ -134,6 +135,13 @@ export default {
       const gauges = await env.RADAREK.get(GAUGES_KEY);
       if (!gauges) return Response.json({ error: 'no_data_yet: the water levels have not been read yet' }, { status: 503, headers: { 'cache-control': 'no-store' } });
       return new Response(gauges, {
+        headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=60' },
+      });
+    }
+    if (url.pathname === '/data/pozary.json') {
+      const fire = await env.RADAREK.get(FIRE_KEY);
+      if (!fire) return Response.json({ error: 'no_data_yet: the danger of forest fires has not been read yet' }, { status: 503, headers: { 'cache-control': 'no-store' } });
+      return new Response(fire, {
         headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=60' },
       });
     }

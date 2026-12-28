@@ -5,16 +5,18 @@ import { plural } from '../model/format';
 import type { PanelModel } from '../model/panel';
 import { hasProblem, sourceHealthText } from '../model/wording';
 import type { AreaInfo, DemoData, Snapshot } from '../types';
+import { countryFireText, countyFire, countyFireText, type FireAreas, type FireNow } from '../model/fire';
 import type { Gauge } from '../model/gauges';
 import { cancelledTogether } from '../model/answer';
 import { AlertCard, type CardContext } from './AlertCard';
 import { CancelledCard } from './CancelledCard';
+import { FireSection } from './FireSection';
 import { GaugeSection } from './GaugeSection';
 import { RegionalSection } from './RegionalSection';
 import { StationSection } from './StationSection';
 
 /** Kinds that wait folded; an open one is also drawn on the map. */
-export type Folded = 'hydro' | 'air';
+export type Folded = 'hydro' | 'air' | 'fire';
 
 interface Props {
   data: DemoData;
@@ -35,6 +37,8 @@ interface Props {
     gauges: Gauge[] | null;
     gaugesFailed: boolean;
   };
+  /** The danger of forest fires; null in the demo. `geo` is read when the list is opened or a county picked. */
+  fire: { now: FireNow; loading: boolean; geo: FireAreas | null; noShapes: boolean } | null;
 }
 
 const warnings = (n: number) => `${n} ${plural(n, 'ostrzeżenie', 'ostrzeżenia', 'ostrzeżeń')}`;
@@ -58,7 +62,7 @@ function Fold({ kind, title, note, severe, open, onOpen, children }: { kind: Fol
 }
 
 /** Everything under the answer, by urgency: warnings, exercises, then rivers and air. */
-export function AlertList({ data, snap, model, shown, area, ctx, open, onOpen, onSelect, sirensUrl, rivers: layer }: Props) {
+export function AlertList({ data, snap, model, shown, area, ctx, open, onOpen, onSelect, sirensUrl, rivers: layer, fire }: Props) {
   const source = (scope: string) => data.sources.find((s) => scopeOf(s) === scope);
   const isCurrent = (id: string) => snap.sources.find((s) => s.id === id)?.state === 'current';
   const voivodeship = area ? (data.areas[area.teryt.slice(0, 2)]?.label ?? null) : null;
@@ -123,7 +127,32 @@ export function AlertList({ data, snap, model, shown, area, ctx, open, onOpen, o
       )}
     </Fold>
   );
-  const later = [!riversSevere && riversFold, !airSevere && airFold].filter(Boolean);
+  const fireFold = fire && (
+    <Fold
+      key="fire"
+      kind="fire"
+      title="Zagrożenie pożarowe lasów"
+      severe={false}
+      note={
+        fire.loading
+          ? ''
+          : fire.now.state === 'off'
+            ? 'sezon zakończony'
+            : fire.now.state === 'unknown'
+              ? 'brak aktualnych danych'
+              : !area
+                ? countryFireText(fire.now).replace(/^zagrożenie /, '')
+                : fire.geo
+                  ? countyFireText(countyFire(fire.now, fire.geo, area.teryt)).replace(/^zagrożenie /, '')
+                  : ''
+      }
+      open={open.has('fire')}
+      onOpen={onOpen}
+    >
+      {fire.loading ? <p className="fold__empty">Wczytuję dane…</p> : <FireSection now={fire.now} geo={fire.geo} noShapes={fire.noShapes} county={area?.teryt ?? null} />}
+    </Fold>
+  );
+  const later = [!riversSevere && riversFold, !airSevere && airFold, fireFold].filter(Boolean);
   const failing = snap.sources.filter(hasProblem).length;
   const unassigned = withoutPlace(snap);
 

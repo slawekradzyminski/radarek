@@ -1,5 +1,6 @@
-import { COLORS, HYDRO_SHAPES, PLANNED, REGIONAL_FILL, THREAT, UKRAINE } from '../app/config';
+import { COLORS, FIRE, HYDRO_SHAPES, PLANNED, REGIONAL_FILL, THREAT, UKRAINE } from '../app/config';
 import type { CoverageInfo, Planned, StationPin } from '../model/alerts';
+import { DEGREES, type Degree } from '../model/fire';
 import { gaugeState, type Gauge } from '../model/gauges';
 import type { HydroShape } from '../model/hydro';
 import { HYDRO_NAMES } from '../model/mapLabels';
@@ -15,6 +16,8 @@ interface Props {
   stations: StationPin[];
   shapes: Map<string, HydroShape>;
   gauges: Gauge[];
+  /** Degrees of the danger of forest fires by zone; null while they are not drawn. */
+  fire: Map<string, Degree> | null;
   /** Null while the layer of alarms in Ukraine is off. */
   ukraine: { states: PlaceState[]; standing: Standing[]; stale: boolean; all: boolean } | null;
 }
@@ -32,7 +35,7 @@ const UaSwatch = ({ kind }: { kind: keyof typeof UKRAINE }) => (
 );
 
 /** Only what is on the map now, named after the warning when there is just one. */
-export function Legend({ snap, sourceOf, coverage, planned, regional, stations, shapes, gauges, ukraine }: Props) {
+export function Legend({ snap, sourceOf, coverage, planned, regional, stations, shapes, gauges, fire, ukraine }: Props) {
   const infos = [...coverage.values()];
   const kinds = new Set(planned.values());
   const weather = (state: string) => {
@@ -53,6 +56,7 @@ export function Legend({ snap, sourceOf, coverage, planned, regional, stations, 
     [...shapes.values()].some((s) => s.kind === 'drought') && { text: `Rzeki: ${HYDRO_NAMES.drought.toLowerCase()}`, mark: <Swatch {...HYDRO_SHAPES.drought} /> },
     gauges.some((g) => gaugeState(g) === 'warning') && { text: 'Wodowskaz: stan ostrzegawczy', mark: <span className="gauge-pin" /> },
     gauges.some((g) => gaugeState(g) === 'alarm') && { text: 'Wodowskaz: stan alarmowy', mark: <span className="gauge-pin gauge-pin--alarm" /> },
+    ...([3, 2, 1] as const).map((d) => !!fire && [...fire.values()].includes(d) && { text: `Lasy: ${DEGREES[d]}`, mark: <Swatch {...FIRE[d]} /> }),
     regional.size > 0 && { text: 'Rzeki: liczba ostrzeżeń w województwie, nie w każdym powiecie', mark: <Swatch fill={REGIONAL_FILL} stroke={COLORS.hydro.stroke} /> },
     stations.some((s) => !s.alarm) && { text: 'Stacja GIOŚ: poziom informowania', mark: <span className="station-pin station-pin--dot" /> },
     stations.some((s) => s.alarm) && { text: 'Stacja GIOŚ: poziom alarmowy', mark: <span className="station-pin station-pin--dot station-pin--alarm" /> },

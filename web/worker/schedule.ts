@@ -1,6 +1,6 @@
 /** The two crons of the Worker, shared with cloudflare.config.ts. */
 
-/** IMGW, RCB, GIOŚ, the voivodes' messages and the river gauges. */
+/** IMGW, RCB, GIOŚ, the voivodes' messages, the river gauges and the danger of forest fires. */
 export const SOURCES_CRON = '*/10 * * * *';
 /**
  * The alarms in Ukraine, which last about 25 minutes, and the alerts of RCB

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AlertList, type Folded } from '../components/AlertList';
 import { Attribution } from '../components/Attribution';
+import { fireTooltip } from '../components/FireSection';
 import { AnswerSection, PlaceRow } from '../components/AnswerSection';
 import { Banner } from '../components/Health';
 import { Clock } from '../components/Clock';
@@ -9,7 +10,7 @@ import { Filters } from '../components/Filters';
 import { HistoryView } from '../components/HistoryView';
 import { BrandMark } from '../components/Icons';
 import { Legend } from '../components/Legend';
-import { MapView, type Land, type MapHandle, type RaionGeo, type Rivers } from '../components/MapView';
+import { MapView, type FireGeo, type Land, type MapHandle, type RaionGeo, type Rivers } from '../components/MapView';
 import { Patterns } from '../components/Patterns';
 import { Search } from '../components/Search';
 import { ThemeButton } from '../components/ThemeButton';
@@ -27,6 +28,7 @@ import { coverage as coverageOf, isSevere, plannedCoverage, regionalCoverage, st
 import { answerFor } from '../model/answer';
 import { unplacedRcb } from '../model/alerts';
 import { formatDateTime } from '../model/format';
+import { fireNow, type FireFile } from '../model/fire';
 import { freshGauges, gaugeState, type GaugeFile } from '../model/gauges';
 import { areasOf, countyAt, hydroIndex, hydroShapes, reaches, type HydroGeo } from '../model/hydro';
 import { announcedStart, dayKey, endOfDay, historyEvents, snapshotAt, type HistoryEvent } from '../model/history';
@@ -34,7 +36,7 @@ import { countySpots, hydroSpots, warningLabels } from '../model/mapLabels';
 import { panelModel, tooltipLines } from '../model/panel';
 import { raionStates, regionStates, standingStates, uaBrief, uaFreshness } from '../model/ukraine';
 import type { Alert, AreaInfo, DemoData, Source } from '../types';
-import { DEMO, GAUGES_URL, HYDRO_AREAS_URL, LIVE, NEIGHBOURS_URL, PHONE_QUERY, RAIONS_URL, REGIONS_URL, RIVERS_URL, UA_BRIEF_MS, UA_REFETCH_MS } from './config';
+import { DEMO, FIRE_URL, FIRE_ZONES_URL, GAUGES_URL, HYDRO_AREAS_URL, LIVE, NEIGHBOURS_URL, PHONE_QUERY, RAIONS_URL, REGIONS_URL, RIVERS_URL, UA_BRIEF_MS, UA_REFETCH_MS } from './config';
 import { countyPlaces, pageTitle, placePath, type Place } from '../model/slugs';
 import { readTime, shareUrl, writeUrl } from './url';
 
@@ -146,6 +148,12 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
   const highGauges = useMemo(() => (riversOpen && gauges ? gauges.filter((g) => gaugeState(g) !== 'normal') : []), [riversOpen, gauges]);
   const gaugeCounty = useMemo(() => new Map((selected && gauges ? gauges : []).map((g) => [g.id, countyAt(geo.counties, g.lat, g.lon)])), [gauges, !selected, geo]);
   const placeGauges = useMemo(() => (selected && gauges ? gauges.filter((g) => gaugeCounty.get(g.id) === selected) : gauges), [gauges, selected, gaugeCounty]);
+  // The danger of forest fires: not an alert, so its list and the map have it, and the answer does not.
+  const fireFile = useJsonFile<FireFile>(FIRE_URL, LIVE, data.default_time);
+  const fire = useMemo(() => fireNow(fireFile.data, now), [fireFile.data, now]);
+  const fireOpen = !historyOpen && unfolded.has('fire');
+  const fireZones = useJsonFile<FireGeo>(FIRE_ZONES_URL, LIVE && fire.state === 'fresh' && (fireOpen || !!selected));
+  const fireOnMap = useMemo(() => (fireOpen && fire.state === 'fresh' && fireZones.data ? { geo: fireZones.data, degrees: fire.degrees } : null), [fireOpen, fire, fireZones.data]);
   const warnings = useMemo(
     () => warningLabels([...countySpots(shown, data.sources, kinds, areas), ...hydroSpots(shapes, hydroFile.data, phone)]),
     [shown, data, kinds, areas, shapes, hydroFile.data, phone],
@@ -321,13 +329,14 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
             warnings={warnings}
             rivers={riversOpen ? riverFile.data : null}
             gauges={highGauges}
+            fire={fireOnMap}
             ukraine={ukraine}
             onRaion={setRaion}
             uaBrief={uaBrief(ua.file, ua.failed, ua.now)}
             onUkraine={LIVE && !historyOpen && !uaOn ? () => showUkraine(true) : null}
             selected={selected}
             phone={phone}
-            tooltip={(code) => tooltipLines(shown, data.sources, code, kinds, areaIndex, historyOpen ? new Date(moment) : healthNow)}
+            tooltip={(code) => [...tooltipLines(shown, data.sources, code, kinds, areaIndex, historyOpen ? new Date(moment) : healthNow), ...(fireOnMap ? [fireTooltip(fire, fireOnMap.geo, code)] : [])]}
             onSelect={(code) => select(code, false)}
           />
           {uaOn && (
@@ -345,7 +354,7 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
               onPick={setRaion}
             />
           )}
-          <Legend snap={shown} sourceOf={sourceOf} coverage={cov} planned={planned} regional={regionalCov} stations={stations} shapes={shapes} gauges={highGauges} ukraine={ukraine} />
+          <Legend snap={shown} sourceOf={sourceOf} coverage={cov} planned={planned} regional={regionalCov} stations={stations} shapes={shapes} gauges={highGauges} fire={fireOnMap?.degrees ?? null} ukraine={ukraine} />
         </main>
 
         <div className="list" id="list" tabIndex={-1}>
@@ -368,7 +377,7 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
               }}
             />
           ) : (
-            <AlertList data={data} snap={snap} model={model} shown={answer.cards} area={area} ctx={ctx} open={unfolded} onOpen={onFold} onSelect={(code) => select(code, true)} sirensUrl={LIVE ? placePath(true, slug) : null} rivers={{ reach: (c) => (selected ? reaches(c.alert, selected, areaIndex) : areasOf(c.alert, areaIndex) ? true : null), loading: areasLoading, gauges: placeGauges, gaugesFailed: gaugeFile.failed || (!!gaugeFile.data && !gaugeFile.data.last_success) }} />
+            <AlertList data={data} snap={snap} model={model} shown={answer.cards} area={area} ctx={ctx} open={unfolded} onOpen={onFold} onSelect={(code) => select(code, true)} sirensUrl={LIVE ? placePath(true, slug) : null} rivers={{ reach: (c) => (selected ? reaches(c.alert, selected, areaIndex) : areasOf(c.alert, areaIndex) ? true : null), loading: areasLoading, gauges: placeGauges, gaugesFailed: gaugeFile.failed || (!!gaugeFile.data && !gaugeFile.data.last_success) }} fire={LIVE ? { now: fire, loading: !fireFile.data && !fireFile.failed, geo: fireZones.data, noShapes: fireZones.failed && !fireZones.data } : null} />
           )}
           <Attribution sources={data.sources} />
           <Contact />

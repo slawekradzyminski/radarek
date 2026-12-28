@@ -76,7 +76,8 @@ export function Attribution({ sources }: { sources: Source[] }) {
           {rcb
             ? ' Alerty RCB, w tym o zagrożeniu z powietrza, z ostatnich trzech dni.'
             : ' Komunikaty Alert RCB nie są jeszcze podłączone.'}
-          {air && ' Do tego powiadomienia GIOŚ o przekroczeniu poziomu informowania lub alarmowego na stacjach pomiarowych. Pożary lasów nie są podłączone.'}
+          {air && ' Do tego powiadomienia GIOŚ o przekroczeniu poziomu informowania lub alarmowego na stacjach pomiarowych.'}
+          {' Zagrożenie pożarowe lasów w strefach prognostycznych, w sezonie od marca do września.'}
         </p>
         {air && (
           <p id="attribution-gios">
@@ -100,6 +101,17 @@ export function Attribution({ sources }: { sources: Source[] }) {
             ). Treść komunikatu cytujemy, a obszar i termin odczytaliśmy z tekstu.
           </p>
         )}
+        <p id="attribution-fire">
+          Zagrożenie pożarowe lasów:{' '}
+          <a href="https://www.bdl.lasy.gov.pl/" {...ext}>
+            Bank Danych o Lasach
+          </a>{' '}
+          i{' '}
+          <a href="https://bazapozarow.ibles.pl/zagrozenie/" {...ext}>
+            Instytut Badawczy Leśnictwa
+          </a>
+          . Dane przetworzyliśmy: granice stref są uproszczone, a kolory nasze. Stopień podajemy bez zmian. Nie jest ostrzeżeniem i nie wliczamy go do alertów.
+        </p>
         <p id="attribution-ua">
           Alarmy na Ukrainie:{' '}
           <a href="https://alerts.in.ua/" {...ext}>
@@ -154,6 +166,10 @@ export function Attribution({ sources }: { sources: Source[] }) {
               alertów.
             </li>
           )}
+          <li>
+            Stopień zagrożenia pożarowego lasów pobieramy co 10 minut z Banku Danych o Lasach. Powiatowi przypisujemy strefy, które zajmują co najmniej 1% jego powierzchni, i podajemy najwyższy stopień. Stopień starszy niż 26 godzin
+            przestajemy pokazywać i piszemy, że nie mamy aktualnych danych.
+          </li>
           <li>
             Alarmy na Ukrainie sprawdzamy co minutę. Rodzaj zagrożenia podajemy tylko wtedy, gdy podało go źródło. Po 3 minutach bez udanego sprawdzenia oznaczamy je jako nieaktualne, a po godzinie
             przestajemy pokazywać. Błąd odczytu nie kończy alarmu.

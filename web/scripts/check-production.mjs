@@ -41,6 +41,18 @@ else {
   console.log(`gauges: ${stations.length} stations, last success ${silent} min ago${last_error ? `, last error ${last_error}` : ''}`);
   if (silent > 90 || last_error?.startsWith('invalid_response')) problems.push(`gauges: last success ${silent} min ago, ${last_error ?? 'no error'}`);
 }
+const forests = await fetch(new URL('/data/pozary.json', url), { signal: AbortSignal.timeout(20_000) });
+if (!forests.ok) problems.push(`fire: HTTP ${forests.status}`);
+else {
+  const { last_success, last_error, zones } = await forests.json();
+  const silent = minutes(last_success);
+  const newest = zones.map((z) => z.at).sort().at(-1);
+  console.log(`fire: ${zones.length} zones of ${newest}, last success ${silent} min ago${last_error ? `, last error ${last_error}` : ''}`);
+  if (silent > 180 || last_error?.startsWith('invalid_response')) problems.push(`fire: last success ${silent} min ago, ${last_error ?? 'no error'}`);
+  // From the second day of the season to its end the page needs a degree younger than 26 hours.
+  const day = new Date().toISOString().slice(5, 10);
+  if (day >= '03-02' && day <= '09-30' && minutes(newest) > 26 * 60) problems.push(`fire: the newest degree is of ${newest}`);
+}
 const alarms = await fetch(new URL('/data/alarmy-ua.json', url), { signal: AbortSignal.timeout(20_000) });
 if (!alarms.ok) problems.push(`ukraine: HTTP ${alarms.status}`);
 else {

@@ -1,7 +1,8 @@
 import L from 'leaflet';
 import { useEffect, useImperativeHandle, useRef, type Ref } from 'react';
-import { BASE_FILL, BASE_STROKE, COLORS, HYDRO_SHAPES, PLANNED, REGION_STROKE, REGIONAL_FILL, RIVER, THREAT, UKRAINE } from '../app/config';
+import { BASE_FILL, BASE_STROKE, COLORS, FIRE, HYDRO_SHAPES, PLANNED, REGION_STROKE, REGIONAL_FILL, RIVER, THREAT, UKRAINE } from '../app/config';
 import type { CoverageInfo, Planned, StationPin } from '../model/alerts';
+import type { Degree, FireAreas } from '../model/fire';
 import { gaugeState, type Gauge } from '../model/gauges';
 import type { HydroGeo, HydroShape } from '../model/hydro';
 import { beside, besidePoland, citiesAt, clearest, fitting, type Box, type WarningLabel } from '../model/mapLabels';
@@ -35,6 +36,7 @@ export interface UkraineOnMap {
   /** All of Ukraine by oblast, not the raions next to Poland. */
   all: boolean;
 }
+export type FireGeo = FireAreas & GeoJSON.FeatureCollection<GeoJSON.Geometry, { zone: string; counties: string[] }>;
 export type RaionGeo = GeoJSON.FeatureCollection<GeoJSON.Geometry, { uid: string; lx: number; ly: number }>;
 
 export interface MapHandle {
@@ -78,6 +80,8 @@ interface Props {
   rivers: Rivers | null;
   /** River gauges over a threshold. */
   gauges: Gauge[];
+  /** The danger of forest fires by zone; null until its list is opened. */
+  fire: { geo: FireGeo; degrees: Map<string, Degree> } | null;
   /** Null while the layer is off. */
   ukraine: UkraineOnMap | null;
   onRaion: (uid: string) => void;
@@ -111,7 +115,7 @@ function fillFor(info: CoverageInfo): string {
  * The county map. Leaflet owns its DOM; React passes in what to show and the
  * effects below apply it. Layers are built once per boundary file.
  */
-export function MapView({ ref, counties, voivodeships, coverage, planned, regional, stations, shapes, hydroGeo, land, warnings, rivers, gauges, ukraine, onRaion, onUkraine, uaBrief, selected, phone, tooltip, onSelect }: Props) {
+export function MapView({ ref, counties, voivodeships, coverage, planned, regional, stations, shapes, hydroGeo, land, warnings, rivers, gauges, fire, ukraine, onRaion, onUkraine, uaBrief, selected, phone, tooltip, onSelect }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const layers = useRef(new Map<string, L.Path>());
@@ -198,7 +202,7 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
     });
     map.current = m;
     // Above the counties, below the pins; a click goes through to the county.
-    for (const [name, z] of [['land', 390], ['ukraine', 390], ['land-names', 391], ['hydro', 405], ['rivers', 410], ['veil', 415]] as const) {
+    for (const [name, z] of [['land', 390], ['ukraine', 390], ['land-names', 391], ['fire', 402], ['hydro', 405], ['rivers', 410], ['veil', 415]] as const) {
       const pane = m.createPane(name);
       pane.style.zIndex = String(z);
       if (name !== 'ukraine') pane.style.pointerEvents = 'none';
@@ -358,6 +362,35 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
     }).addTo(map.current);
     return () => void layer.remove();
   }, [shapes, hydroGeo, counties, voivodeships]);
+
+  // Zones of the danger of forest fires; their borders are not those of counties.
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !fire) return;
+    const degreeOf = (f?: GeoJSON.Feature) => fire.degrees.get(f!.properties!.zone);
+    const layer = L.geoJSON(fire.geo, {
+      pane: 'fire',
+      interactive: false,
+      filter: (f) => !!degreeOf(f),
+      style: (f) => {
+        const degree = degreeOf(f) as 1 | 2 | 3;
+        return { className: `fire-zone fire-zone--${degree}`, fillColor: FIRE[degree].fill, fillOpacity: 0.85, color: FIRE[degree].stroke, weight: 0.8, opacity: 0.6 };
+      },
+    }).addTo(m);
+    // A warning keeps its own colour: its counties again, above the zones.
+    const alerts = L.layerGroup().addTo(m);
+    for (const code of new Set([...planned.keys(), ...coverage.keys()])) {
+      const county = layers.current.get(code) as L.Polygon | undefined;
+      if (!county) continue;
+      const { fillColor, color, weight, dashArray } = county.options;
+      L.polygon(county.getLatLngs() as L.LatLng[][], { ...({ smoothFactor: SMOOTH } as L.PolylineOptions), pane: 'fire', interactive: false, fillColor, fillOpacity: 1, color, weight, dashArray, className: 'over-fire' }).addTo(alerts);
+    }
+    return () => {
+      layer.remove();
+      alerts.remove();
+    };
+    // After the effect that colours the counties, whose colours it copies.
+  }, [fire, coverage, planned, selected, counties, voivodeships]);
 
   // Rivers for orientation, only with the river list open.
   useEffect(() => {

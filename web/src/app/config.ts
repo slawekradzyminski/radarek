@@ -11,6 +11,8 @@ export const DATA_URL = LIVE ? '/data/imgw.json' : '/data/demo.json';
 export const HISTORY_URL = '/data/history.json';
 export const SIRENS_URL = '/data/syreny.json';
 export const GAUGES_URL = '/data/wodowskazy.json';
+export const FIRE_URL = '/data/pozary.json';
+export const FIRE_ZONES_URL = '/geo/strefy-pozarowe.json';
 export const UKRAINE_URL = '/data/alarmy-ua.json';
 export const RAIONS_URL = '/geo/rejony-ua.json';
 export const REGIONS_URL = '/geo/obwody-ua.json';
@@ -73,6 +75,12 @@ export const UKRAINE = {
   yellow: { fill: 'var(--ua-yellow)', stroke: 'var(--ua-yellow-line)' },
   stale: { fill: 'var(--edge)', stroke: 'var(--ink-3)' },
   standing: { fill: 'var(--map-region)', stroke: 'var(--map-region)' },
+};
+/** The danger of forest fires by degree; none has no colour. */
+export const FIRE = {
+  1: { fill: 'var(--fire-1)', stroke: 'var(--fire-line)' },
+  2: { fill: 'var(--fire-2)', stroke: 'var(--fire-line)' },
+  3: { fill: 'var(--fire-3)', stroke: 'var(--fire-line)' },
 };
 export const RIVER = 'var(--river)';
 export const BASE_FILL = 'var(--map-base)';

@@ -33,6 +33,13 @@
 - **Warunki:** plik nie jest częścią danepubliczne.imgw.pl, a odpowiedź IMGW-PIB z 22 grudnia 2026 dotyczy adresów API z ostrzeżeniami.
   Warunki dla tego pliku nie są potwierdzone.
 
+# Strefy zagrożenia pożarowego lasów — `strefy-pozarowe.json`
+
+- **Źródło:** Bank Danych o Lasach i Instytut Badawczy Leśnictwa, [usługa BDL](https://mapserver.bdl.lasy.gov.pl/ArcGIS/rest/services/WMS_zagrozenie_pozarowe_w_lasach/MapServer/0). Dane zostały przetworzone.
+- **Data pobrania:** 28 grudnia 2026, 60 stref i obszar bez prognozy (`brak`).
+- **Przetworzenie:** [`web/scripts/fire-zones.mjs`](../../scripts/fire-zones.mjs). Granice są uproszczone do około 600 m i przycięte do granic powiatów z PRG. Każda strefa ma listę powiatów, w których zajmuje co najmniej 1% powierzchni powiatu lub strefy.
+- **Warunki:** [regulamin BDL](https://www.bdl.lasy.gov.pl/portal/regulamin). BDL potwierdził 28 grudnia 2026, że takie wykorzystanie jest z nim zgodne, i zalecił podawać oba źródła.
+
 # Rzeki — `rzeki.json`
 
 - **Źródło:** Baza Danych Obiektów Ogólnogeograficznych (BDOO), Główny Urząd Geodezji i Kartografii, wydanie 2026,

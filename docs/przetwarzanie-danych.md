@@ -39,6 +39,16 @@ Kod: [`web/worker/gauges.ts`](../web/worker/gauges.ts). Co 10 minut pobieramy `h
 2. **Które stacje.** Tylko te, które mają współrzędne, oba progi i pomiar z ostatnich 6 godzin. Dla kraju wymieniamy wodowskazy powyżej progu, a dla powiatu wszystkie w jego uproszczonych granicach. Wodowskaz na brzegu morza, do 3 km od narysowanego lądu, przypisujemy do najbliższego powiatu. Wodowskaz na rzece granicznej może więc trafić do sąsiedniego powiatu.
 3. **Błędy.** Nieudany odczyt nie zmienia danych. Każdy pomiar ma własną godzinę i znika po 6 godzinach. Gdy nie mamy żadnego odczytu, piszemy, że nie znamy stanów wody.
 
+## Zagrożenie pożarowe lasów
+
+Źródła: Bank Danych o Lasach (BDL) i Instytut Badawczy Leśnictwa (IBL). IBL ustala stopień, a BDL go udostępnia. Kod: [`web/worker/fire.ts`](../web/worker/fire.ts) i [`web/src/model/fire.ts`](../web/src/model/fire.ts). Co 10 minut pobieramy z usługi BDL stopnie bez granic. BDL odświeża je w sezonie dziesięć razy dziennie, od 6:10 do 15:10.
+
+1. **Co pokazujemy.** Stopień w brzmieniu BDL (brak zagrożenia, małe, średnie, duże) i godzinę, na którą go podano. Kolory są nasze. To nie jest ostrzeżenie ani informacja o pożarze, więc nie wliczamy go do alertów. Na mapie strefy pojawiają się po rozwinięciu listy.
+2. **Powiat.** Strefy nie pokrywają się z powiatami. Powiatowi przypisujemy strefy, które zajmują co najmniej 1% jego powierzchni (lub leżą w nim co najmniej w 1%), i podajemy najwyższy stopień z dopiskiem „w części powiatu”, gdy pozostałe strefy mają inny. Granice opisuje [`ZRODLO.md`](../web/public/geo/ZRODLO.md).
+3. **Sezon.** Trwa zwykle od 1 marca do 30 września. Poza nim piszemy „sezon zakończony”, a nie „brak zagrożenia”. Jeśli BDL poda wtedy aktualny stopień, pokażemy go.
+4. **Świeżość.** Stopień starszy niż 26 godzin przestajemy pokazywać i piszemy, że nie mamy aktualnych danych. To nasza zasada: ostatni stopień z danego dnia wystarcza do porannego odczytu.
+5. **Błędy.** Niepełna lista, nieznany kod albo dwa różne stopnie tej samej strefy na jedną godzinę odrzucają cały odczyt. Zostają poprzednie stopnie, każdy z własną godziną.
+
 ## Alarmy na Ukrainie
 
 Kod: [`web/worker/ukraine.ts`](../web/worker/ukraine.ts), [`web/src/model/ukraine.ts`](../web/src/model/ukraine.ts). Osobny cron co minutę pobiera `https://api.alerts.in.ua/v1/alerts/active.json`. Nie uruchamia pozostałych źródeł. Token jest tylko w Workerze.

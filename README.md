@@ -14,7 +14,7 @@ Strona [radarek.pl/ukraina](https://radarek.pl/ukraina) pokazuje na dużej mapie
 
 ## Co znajdziesz na mapie
 
-Łączymy ostrzeżenia IMGW-PIB, powiadomienia GIOŚ i alerty RCB, w tym o zagrożeniach z powietrza. Docelowo chcemy pokazywać również ostrzeżenia o pożarach i inne publiczne komunikaty służb.
+Łączymy ostrzeżenia IMGW-PIB, powiadomienia GIOŚ i alerty RCB, w tym o zagrożeniach z powietrza. W sezonie od marca do września mapa pokazuje też stopień zagrożenia pożarowego lasów w strefach IBL, z Banku Danych o Lasach. Docelowo chcemy pokazywać również inne publiczne komunikaty służb.
 
 Jeśli dla wybranego miejsca obowiązują jednocześnie ostrzeżenie przed burzą i alert o zagrożeniu powodziowym, zobaczysz oba. Przy każdym sprawdzisz:
 
@@ -115,7 +115,7 @@ Uproszczone granice PRG (GUGiK) leżą w `web/public/geo/`. Pochodzenie, datę i
 
 ### Rzeki i obszary ostrzeżeń hydrologicznych
 
-`rzeki.json` (BDOO, GUGiK), `obszary-hydro.json` (IMGW-PIB) i tło `sasiedzi.json` (Natural Earth) leżą obok granic i są opisane w tym samym pliku. Odświeżenie: `npm --prefix web run rzeki` (pobiera ok. 130 MB), `npm --prefix web run obszary-hydro` i `npm --prefix web run sasiedzi`.
+`rzeki.json` (BDOO, GUGiK), `obszary-hydro.json` (IMGW-PIB) i tło `sasiedzi.json` (Natural Earth) leżą obok granic i są opisane w tym samym pliku. Odświeżenie: `npm --prefix web run rzeki` (pobiera ok. 130 MB), `npm --prefix web run obszary-hydro`, `npm --prefix web run strefy-pozarowe` (strefy pożarowe z BDL) i `npm --prefix web run sasiedzi`.
 
 ### Rejony Ukrainy
 
@@ -139,7 +139,7 @@ https://radarek.pl pokazuje [ostrzeżenia meteorologiczne](https://danepubliczne
 
 ### Wdrożenie
 
-Strona to Worker Cloudflare: pliki statyczne z buildu Vite oraz kod z [`web/worker/index.ts`](web/worker/index.ts). Co 10 minut cron czyta listy IMGW, a dwa razy na godzinę także listę GIOŚ. Adapter w Rust, skompilowany do WebAssembly ([`wasm/`](wasm/)), przetwarza odpowiedź, a Worker zapisuje stan i plik dla strony w KV. Strona czyta ten plik pod `/data/imgw.json`, a 14-dniową historię pod `/data/history.json`. Komunikaty wojewodów o syrenach są osobno pod `/data/syreny.json`, a stany wody pod `/data/wodowskazy.json`. Drugi cron co minutę czyta alarmy na Ukrainie i zapisuje je pod `/data/alarmy-ua.json`, a także alerty RCB i ich kopie w RSO. Gdy alert się zmienił, od razu powstaje nowy plik dla strony. Konfiguracja: [`web/cloudflare.config.ts`](web/cloudflare.config.ts). Adresy: radarek.pl, www.radarek.pl i https://radarek-demo.slawomir-radzyminski.workers.dev. Strefa radarek.pl jest w Cloudflare (serwery nazw `adele.ns.cloudflare.com` i `damian.ns.cloudflare.com`). Poczta zostaje w OVH: rekordy MX i SPF są przepisane do strefy ręcznie.
+Strona to Worker Cloudflare: pliki statyczne z buildu Vite oraz kod z [`web/worker/index.ts`](web/worker/index.ts). Co 10 minut cron czyta listy IMGW, a dwa razy na godzinę także listę GIOŚ. Adapter w Rust, skompilowany do WebAssembly ([`wasm/`](wasm/)), przetwarza odpowiedź, a Worker zapisuje stan i plik dla strony w KV. Strona czyta ten plik pod `/data/imgw.json`, a 14-dniową historię pod `/data/history.json`. Komunikaty wojewodów o syrenach są osobno pod `/data/syreny.json`, stany wody pod `/data/wodowskazy.json`, a zagrożenie pożarowe lasów pod `/data/pozary.json`. Drugi cron co minutę czyta alarmy na Ukrainie i zapisuje je pod `/data/alarmy-ua.json`, a także alerty RCB i ich kopie w RSO. Gdy alert się zmienił, od razu powstaje nowy plik dla strony. Konfiguracja: [`web/cloudflare.config.ts`](web/cloudflare.config.ts). Adresy: radarek.pl, www.radarek.pl i https://radarek-demo.slawomir-radzyminski.workers.dev. Strefa radarek.pl jest w Cloudflare (serwery nazw `adele.ns.cloudflare.com` i `damian.ns.cloudflare.com`). Poczta zostaje w OVH: rekordy MX i SPF są przepisane do strefy ręcznie.
 
 Wdrożenie wymaga `cf auth login` oraz rustup z celem `wasm32-unknown-unknown`:
 

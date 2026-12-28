@@ -5,7 +5,7 @@ Stan sprawdzony 21 grudnia 2026, a RSO, GDDKiA, zakazy wstępu i woda 22 grudnia
 | Źródło | Decyzja | Powód |
 |---|---|---|
 | GIOŚ, jakość powietrza | **podłączone** | otwarta licencja, publiczne API, znana stacja i powiat |
-| Lasy Państwowe / IBL, zagrożenie pożarowe lasów | **odłożone** | zgłoszenie do BDL wysłane 21.12.2026, czekamy na odpowiedź, a sezon jest zamknięty |
+| Lasy Państwowe / IBL, zagrożenie pożarowe lasów | **w kodzie od 28.12.2026** | BDL potwierdził warunki 28.12.2026, sezon trwa od 1 marca do 30 września |
 | Alert RCB, zagrożenia z powietrza | **podłączone w fazie 7** | brak API, ale artykuły podają powiaty i godziny w stałym układzie |
 | alerts.in.ua, alarmy na Ukrainie | **działa od 23.12.2026** | odczyt co minutę, [ocena niżej](#alertsinua-alarmy-na-ukrainie) |
 | Regionalny System Ostrzegania | **podłączone na `/syreny`** | działa eksport XML, na razie używamy tylko komunikatów o syrenach |
@@ -28,7 +28,9 @@ Stan sprawdzony 21 grudnia 2026, a RSO, GDDKiA, zakazy wstępu i woda 22 grudnia
 - **Pochodzenie.** Prognozy Instytutu Badawczego Leśnictwa w Banku Danych o Lasach. Usługa `WMS_zagrozenie_pozarowe_w_lasach` zwraca strefy z datą, godziną, kodem i opisem.
 - **Warunki.** [Regulamin BDL](https://www.bdl.lasy.gov.pl/portal/regulamin) dopuszcza bezpłatne ponowne wykorzystanie. Trzeba podać źródło i czas oraz poinformować o przetworzeniu. Informacje te należy też wysłać na adres bdl@bdl.lasy.gov.pl. Sama usługa ma puste pola licencji.
 - **Zakres i aktualizacje.** Strefy prognostyczne nie pokrywają się z powiatami. Ostatni odczyt w usłudze ma datę 22 października 2026, godz. 13. Poza sezonem trzeba pokazać „sezon zakończony”, a nie „brak zagrożenia”.
-- **Co dalej.** Zgłoszenie wysłane 21 grudnia 2026. Pytamy w nim o warunki, podpis IBL, terminy sezonu, godziny aktualizacji i zalecaną usługę. Warstwę podłączymy po odpowiedzi, przed wiosną 2027.
+- **Odpowiedź BDL z 28 grudnia 2026 (BDLPOMOC-3865).** Opisane przez nas wykorzystanie jest zgodne z warunkami. BDL zaleca podać jako źródła zarówno BDL, jak i IBL. Sezon trwa standardowo od 1 marca do 30 września. BDL aktualizuje dane o 6:10, 9:10, 9:20, 9:30, 11:10, 13:10, 13:20, 13:30, 14:10 i 15:10. Częstotliwości pobierania nie ogranicza.
+- **Granice stref.** WMS zwraca w GeoJSON same atrybuty, bez geometrii. Strefy z granicami i stopniem podaje [ta sama usługa przez REST](https://mapserver.bdl.lasy.gov.pl/ArcGIS/rest/services/WMS_zagrozenie_pozarowe_w_lasach/MapServer/0), zapytaniem `query`. Sprawdzone 28.12.2026. Poza sezonem sprawdzone strefy mają kod `-2`, „brak danych”.
+- **Co dalej.** Warstwa jest napisana, a zasady opisuje [przetwarzanie danych](przetwarzanie-danych.md#zagrożenie-pożarowe-lasów). Usługa nie wyjaśnia pola `typ` (teraz wszędzie `f`). Na początku marca 2027 trzeba sprawdzić prawdziwe odczyty.
 
 ## Zagrożenia z powietrza i Alert RCB
 
