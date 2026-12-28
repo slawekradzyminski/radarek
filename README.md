@@ -43,6 +43,8 @@ Strona to React 19 z Vite i Leaflet (`web/src`):
 
 Gwiazdka przy nazwie powiatu zapamiętuje go w `localStorage` tej przeglądarki, a Radarek otwiera się potem na nim. Zapamiętany wybór zostaje w przeglądarce, ale nazwa miejsca jest też w adresie strony, a ten widzą serwer i statystyki odwiedzin.
 
+„Powiadamiaj mnie” przy powiecie włącza powiadomienia Web Push, także przy zamkniętej stronie. Wtedy powiat trafia na serwer razem z adresem nadanym przez przeglądarkę. Na iPhonie i iPadzie trzeba najpierw dodać Radarka do ekranu początkowego. Service worker ([`web/public/sw.js`](web/public/sw.js)) tylko pokazuje powiadomienia i nie przechowuje stron. Zasady i budowa: [`docs/plan-powiadomienia.md`](docs/plan-powiadomienia.md). Ikony rysuje `node web/scripts/icons.mjs`.
+
 Odwiedziny liczy Cloudflare Web Analytics, bez plików cookie. Skrypt dodaje sam Cloudflare (ustawienie konta, także dla odwiedzających z UE), więc nie ma go w tym repozytorium. Co trafia do statystyk i innych usług, opisuje [radarek.pl/prywatnosc](https://radarek.pl/prywatnosc) ([`web/prywatnosc.html`](web/prywatnosc.html)). Zmień tę stronę razem z każdą zmianą w przetwarzaniu danych odwiedzających.
 
 Strona jest ciemna, gdy system używa trybu ciemnego. Przycisk w nagłówku zmienia to dla tej przeglądarki (też w `localStorage`), a powrót do trybu systemu znów za nim podąża. Kolory obu trybów, także na mapie, są zmiennymi na początku `web/src/style.css`.
@@ -149,6 +151,18 @@ rustup target add wasm32-unknown-unknown
 
 ```bash
 npm --prefix web run deploy
+```
+
+Powiadomienia potrzebują kolejki `radarek-powiadomienia`, tabel w D1 i klucza VAPID. Nowe tabele z `web/migrations` dodaje się przed wdrożeniem kodu, który ich używa (w katalogu `web`):
+
+```bash
+npx cf d1 migrations apply 54bc13a2-09c1-43ba-acf1-e35cf4054805 --dir migrations
+```
+
+Klucz tworzy się raz, przed pierwszym wdrożeniem. Zmiana klucza kończy wszystkie subskrypcje, więc kopię z `web/.env.vapid` trzeba przenieść do menedżera haseł, a plik usunąć:
+
+```bash
+node web/scripts/push-key.mjs
 ```
 
 `npx --prefix web vite preview --port 4174` uruchamia build w lokalnym środowisku Workers (cron: patrz niżej).

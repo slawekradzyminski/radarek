@@ -19,13 +19,18 @@ export default defineConfig({
     // it ran (worker/schedule.ts). Placement moves fetch() only, and never the assets.
     placement: { region: 'gcp:europe-central2' },
     domains: ['radarek.pl', 'www.radarek.pl'],
-    assets: { runWorkerFirst: ['/data/imgw.json', '/data/history.json', '/data/syreny.json', '/data/wodowskazy.json', '/data/pozary.json', '/data/alarmy-ua.json'] },
+    assets: { runWorkerFirst: ['/data/imgw.json', '/data/history.json', '/data/syreny.json', '/data/wodowskazy.json', '/data/pozary.json', '/data/alarmy-ua.json', '/data/powiadomienia.json', '/api/powiadomienia'] },
     env: {
       ASSETS: bindings.assets(),
       RADAREK: bindings.kv({ id: '573479bc0f68421f916db889748f7bca' }),
+      // Tables: web/migrations.
+      BAZA: bindings.d1({ id: '54bc13a2-09c1-43ba-acf1-e35cf4054805' }),
+      POWIADOMIENIA: bindings.queue({ name: 'radarek-powiadomienia' }),
+      LIMIT_ZAPISOW: bindings.rateLimit({ namespace: '1001', simple: { limit: 10, period: 60 } }),
+      VAPID_KEY: bindings.secret(),
       SELF: bindings.worker({ worker: 'radarek-demo' }),
       ALERTS_IN_UA_TOKEN: bindings.secret(),
     },
-    triggers: [triggers.scheduled({ schedule: SOURCES_CRON }), triggers.scheduled({ schedule: ALARMS_CRON })],
+    triggers: [triggers.scheduled({ schedule: SOURCES_CRON }), triggers.scheduled({ schedule: ALARMS_CRON }), triggers.queue({ name: 'radarek-powiadomienia', maxBatchSize: 5, maxBatchTimeout: 1, maxRetries: 5 })],
   },
 });

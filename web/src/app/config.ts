@@ -13,6 +13,8 @@ export const SIRENS_URL = '/data/syreny.json';
 export const GAUGES_URL = '/data/wodowskazy.json';
 export const FIRE_URL = '/data/pozary.json';
 export const FIRE_ZONES_URL = '/geo/strefy-pozarowe.json';
+/** Turning notifications on and off (worker/subscribers.ts). */
+export const PUSH_URL = '/api/powiadomienia';
 export const UKRAINE_URL = '/data/alarmy-ua.json';
 export const RAIONS_URL = '/geo/rejony-ua.json';
 export const REGIONS_URL = '/geo/obwody-ua.json';

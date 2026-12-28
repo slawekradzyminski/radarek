@@ -359,6 +359,17 @@ a { color: var(--focus); }
 .answer--alarm .health .dot:not(.dot--warn) { background: #86efac; }
 .answer--alarm :focus-visible { outline-color: #fff; }
 
+/* ---------- notifications ---------- */
+.notify { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding-bottom: 20px; }
+.notify__panel { display: flex; flex-direction: column; gap: 10px; width: 100%; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); font-size: 15px; line-height: 1.45; }
+.notify__panel :is(p, ul, ol) { margin: 0; }
+.notify__panel :is(ul, ol) { padding-left: 20px; }
+.notify__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.notify__error { color: var(--danger); font-weight: 500; }
+.notify__small { font-size: 14px; color: var(--ink-3); }
+.btn--main, .btn--main:hover { background: var(--ink); border-color: var(--ink); color: var(--on-ink); }
+.btn:disabled { opacity: .6; }
+
 .cards { display: flex; flex-direction: column; }
 .cards > :last-child { border-bottom: 1px solid var(--line); }
 .empty {
@@ -637,7 +648,7 @@ details[open] > .card__head::after { transform: rotate(-135deg); margin-top: 10p
 
 /* ---------- dark: the few colours with a single use ---------- */
 @media screen {
-  [data-theme='dark'] .btn:hover { background: var(--hover); }
+  [data-theme='dark'] .btn:not(.btn--main):hover { background: var(--hover); }
   [data-theme='dark'] .btn--icon:not(:hover) { background: transparent; }
   [data-theme='dark'] .answer--alarm .btn--icon:hover { background: #6d28d9; }
   [data-theme='dark'] .siren-link { background: var(--card); color: var(--ink); }

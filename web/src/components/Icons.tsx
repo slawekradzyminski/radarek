@@ -11,6 +11,13 @@ export const StarIcon = ({ filled }: { filled: boolean }) => (
   </svg>
 );
 
+export const BellIcon = ({ on }: { on: boolean }) => (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15Z" strokeLinejoin="round" style={on ? { fill: 'currentColor' } : undefined} />
+    <path d="M10 21h4" strokeLinecap="round" />
+  </svg>
+);
+
 export const CloseIcon = () => (
   <svg viewBox="0 0 24 24" aria-hidden="true">
     <path d="M6 6l12 12M18 6 6 18" />

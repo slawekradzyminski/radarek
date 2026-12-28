@@ -6,30 +6,48 @@
  * (worker/refresh.ts); scripts/imgw-data.mjs lists and rolls back versions.
  * A second cron reads every minute the alarms in Ukraine (worker/ukraine.ts) and
  * the alerts of RCB with their copies in RSO; the data changes when they do.
+ * After each stored cycle it records in D1 which counties get a notification
+ * (worker/notices.ts) and hands them to a queue, whose consumer sends them
+ * (worker/delivery.ts). /api/powiadomienia turns them on and off.
  * Requests for the data file are answered from KV; everything else is a
  * static asset.
  */
 import wasm from './radarek_wasm.wasm?module';
 import { aliasOf } from '../src/model/aliases.ts';
+import type { HydroGeo } from '../src/model/hydro.ts';
+import type { Snapshot } from '../src/types.ts';
+import { deliver, enqueue, pushHealth, type Job } from './delivery';
 import { FEEDS, readFeed } from './feed';
 import { FIRE_KEY, refreshFire } from './fire';
 import { GAUGES_KEY, refreshGauges } from './gauges';
 import { HISTORY_KEY } from './history';
+import { noticeStatus, recordNotices } from './notices';
 import { placePage } from './places';
 import { RCB_KEY, readAlerts, readRcb, type AlertsRead } from './rcb';
 import { SIRENS_KEY, refreshSirens, type SirenFile } from './rso';
 import { VIEW_KEY, refresh, type ProcessOut } from './refresh';
 import { RUN_ALERTS, RUN_SOURCES, alertsDue, isAlertsRun, isSourcesRun, jobFor } from './schedule';
+import { PUSH_API, pushApi } from './subscribers';
 import { ALARMS_KEY, KV_CACHE, refreshAlarms } from './ukraine';
+import { vapidFrom, type Vapid } from './webpush';
 
 interface Env {
   ASSETS: Fetcher;
   RADAREK: KVNamespace;
+  BAZA: D1Database;
+  POWIADOMIENIA: Queue<Job>;
+  /** Per IP address, which is not stored. */
+  LIMIT_ZAPISOW: RateLimit;
+  /** Secret, from scripts/push-key.mjs; without it notifications are not offered. */
+  VAPID_KEY?: string;
   /** This Worker again: a call through it runs near Poland (worker/schedule.ts). */
   SELF: Fetcher;
   /** Secret; without it the layer of alarms in Ukraine has no data. */
   ALERTS_IN_UA_TOKEN?: string;
 }
+
+let vapid: Vapid | undefined;
+const vapidOf = (env: Env): Vapid | null => (env.VAPID_KEY ? (vapid ??= vapidFrom(env.VAPID_KEY, 'mailto:kontakt@radarek.pl')) : null);
 
 interface Core {
   memory: WebAssembly.Memory;
@@ -69,11 +87,32 @@ async function alertsOf(env: Env, sirens: Promise<SirenFile>, at: Date, all: boo
 
 async function cycle(env: Env, alerts: Promise<AlertsRead>, at: Date, extra = false): Promise<void> {
   const read = async (feed: { id: string; url: string }) => (feed.id === 'rcb-alert' ? (await alerts).input : readFeed(feed.url));
-  const out = await refresh(env.RADAREK, { read, process }, at, undefined, extra);
+  let view: ProcessOut['view'];
+  const keepView = async (input: unknown) => {
+    const result = await process(input);
+    view = result.view;
+    return result;
+  };
+  const out = await refresh(env.RADAREK, { read, process: keepView }, at, undefined, extra);
   console.log(JSON.stringify({ at: at.toISOString(), ...out }));
   const { keep, changed } = await alerts;
   // Only what the adapter took: held or failed, it is new again a minute later.
   if ('applied' in out && changed) await env.RADAREK.put(RCB_KEY, keep);
+  // Last, after everything the map needs is stored; held data brings no view.
+  const snap = view?.snapshots?.at(-1) as Snapshot | undefined;
+  if (!snap) return;
+  try {
+    const notices = await recordNotices(env.BAZA, snap, () => hydroAreas(env));
+    console.log(JSON.stringify({ notices, browsers: await enqueue(env.BAZA, env.POWIADOMIENIA, at) }));
+  } catch (e) {
+    console.error(`notices: ${e}`);
+  }
+}
+
+async function hydroAreas(env: Env): Promise<HydroGeo> {
+  const res = await env.ASSETS.fetch('https://radarek.pl/geo/obszary-hydro.json');
+  if (!res.ok) throw new Error(`obszary-hydro.json: HTTP ${res.status}`);
+  return res.json();
 }
 
 /** RCB and RSO every minute; the data is written only when an alert changed. */
@@ -151,6 +190,15 @@ export default {
       // Not cached: three minutes without a check already make it out of date.
       return new Response(alarms, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
     }
+    if (url.pathname === '/data/powiadomienia.json') {
+      // For check-production.mjs: notices that stopped would look like quiet weather.
+      const [status, push] = await Promise.all([noticeStatus(env.BAZA), pushHealth(env.BAZA, !!env.VAPID_KEY)]).catch(() => [null, null]);
+      return Response.json(status ? { ...status, push } : { error: 'no_data_yet: no notices recorded yet' }, { status: status ? 200 : 503, headers: { 'cache-control': 'no-store' } });
+    }
+    if (url.pathname === PUSH_API) {
+      const allowed = async () => (await env.LIMIT_ZAPISOW.limit({ key: request.headers.get('cf-connecting-ip') ?? '' })).success;
+      return pushApi(request, { db: env.BAZA, vapid: vapidOf(env), allowed });
+    }
     const alias = aliasOf(url.pathname);
     // Not permanent: browsers would remember it after the page moves.
     if (alias) return new Response(null, { status: 302, headers: { location: alias + url.search, 'cache-control': 'no-store' } });
@@ -173,4 +221,18 @@ export default {
     if (!r.ok) throw new Error(ran);
     console.log(ran);
   },
-} satisfies ExportedHandler<Env>;
+
+  async queue(batch: MessageBatch<Job>, env: Env): Promise<void> {
+    const key = vapidOf(env);
+    for (const m of batch.messages) {
+      try {
+        if (!key) throw new Error('no VAPID_KEY');
+        await deliver(m.body, { db: env.BAZA, jobs: env.POWIADOMIENIA, vapid: key });
+        m.ack();
+      } catch (e) {
+        console.error(`push: ${e}`);
+        m.retry({ delaySeconds: 60 });
+      }
+    }
+  },
+} satisfies ExportedHandler<Env, Job>;

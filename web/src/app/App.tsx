@@ -11,6 +11,7 @@ import { HistoryView } from '../components/HistoryView';
 import { BrandMark } from '../components/Icons';
 import { Legend } from '../components/Legend';
 import { MapView, type FireGeo, type Land, type MapHandle, type RaionGeo, type Rivers } from '../components/MapView';
+import { NotifySection } from '../components/NotifySection';
 import { Patterns } from '../components/Patterns';
 import { Search } from '../components/Search';
 import { ThemeButton } from '../components/ThemeButton';
@@ -18,6 +19,7 @@ import { UkraineLayer } from '../components/UkraineLayer';
 import { useToast } from '../components/Toast';
 import { readHome, useHomeCounty } from '../hooks/useHomeCounty';
 import { useLiveData } from '../hooks/useLiveData';
+import { usePush } from '../hooks/usePush';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useCommunes } from '../hooks/useCommunes';
 import { useHistoryFile } from '../hooks/useHistoryFile';
@@ -67,6 +69,7 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
   // The commune the person named; the alerts are those of its county.
   const [commune, setCommune] = useState<{ label: string; slug: string } | null>(place?.within ? place : null);
   const [home, saveHome] = useHomeCounty((c) => areaByCode.has(c));
+  const push = usePush((c) => areaByCode.has(c));
   const [pickedTime, setPickedTime] = useState<string | null>(() => {
     const t = readTime(initial.clock, initial.default_time);
     return t === initial.default_time ? null : t;
@@ -297,6 +300,7 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
           ) : (
             <>
               <AnswerSection {...placeProps} answer={answer} summary={model.summary} ctx={ctx} following={following} unplaced={unplacedRcb(snap, data.sources, selected).length} onShowUnplaced={() => select(null, false)} />
+              {push && <NotifySection push={push} area={area} nameOf={nameOf} onDone={showToast} />}
               <Banner snap={snap} sourceOf={sourceOf} healthNow={healthNow} />
             </>
           )}

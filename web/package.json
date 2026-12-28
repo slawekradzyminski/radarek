@@ -15,6 +15,7 @@
     "wasm": "cd .. && RUSTC=\"$(rustup which rustc)\" cargo build --quiet --release -p radarek-wasm --target wasm32-unknown-unknown && cp target/wasm32-unknown-unknown/release/radarek_wasm.wasm web/worker/",
     "deploy": "npm run build && cf deploy",
     "dane": "node scripts/imgw-data.mjs",
+    "powiadomienia": "node scripts/notices-report.mjs",
     "schronienie": "node scripts/shelters.mjs",
     "adresy": "node scripts/teryt.mjs",
     "grafika": "node scripts/og-image.mjs",

@@ -62,5 +62,14 @@ else {
   // The page calls it out of date after 3 minutes; a short break of the source needs no person.
   if (silent > 30 || last_error?.startsWith('invalid_response')) problems.push(`ukraine: last success ${silent} min ago, ${last_error ?? 'no error'}`);
 }
+const dry = await fetch(new URL('/data/powiadomienia.json', url), { signal: AbortSignal.timeout(20_000) });
+if (!dry.ok) problems.push(`notices: HTTP ${dry.status}`);
+else {
+  const { since, last_run, recorded, push } = await dry.json();
+  console.log(`notices: ${recorded} recorded since ${since}, last run ${minutes(last_run)} min ago, sending: ${push}`);
+  // "off": no VAPID_KEY has been set yet. The rest: pushHealth in worker/delivery.ts.
+  if (push !== 'ok' && push !== 'off') problems.push(`notices: sending is ${push}`);
+  if (minutes(last_run) > 40) problems.push(`notices: last run ${minutes(last_run)} min ago`);
+}
 for (const p of problems) console.error(`::error::${p}`);
 process.exitCode = problems.length ? 1 : 0;

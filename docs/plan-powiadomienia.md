@@ -1,18 +1,19 @@
-# Plan: powiadomienia dla powiatu (etap 10)
+# Powiadomienia dla powiatu (etap 10)
 
-Stan z 22 grudnia 2026. Plan zaakceptowany. Etap A jest napisany na osobnej gałęzi `powiadomienia`, ale nie ma go na `main` ani na radarek.pl, więc próba jeszcze nie trwa. Etapy B i C nie są zaczęte.
+Stan z 28 grudnia 2026. Napisane są wszystkie etapy. Właściciel zdecydował, że powstają od razu, bez dwóch tygodni próby na sucho. Dostarczenia na prawdziwy telefon jeszcze nikt nie sprawdził.
 
 ## Cel
 
 Osoba wybiera powiat i włącza powiadomienia. Gdy pojawi się ważne ostrzeżenie dla tego powiatu, telefon lub komputer je pokaże, także przy zamkniętej stronie. Bez konta, e-maila i numeru telefonu.
 
-**Radarek nie zastępuje SMS-a od RCB.** Źródła czytamy co 10 minut, a gov.pl może podać kopię sprzed kolejnych 10. Powiadomienie o zagrożeniu z powietrza może więc przyjść po około 20 minutach. Piszemy to przy włączaniu, a w powiadomieniu podajemy godzinę wydania ostrzeżenia.
+**Radarek nie zastępuje SMS-a od RCB.** Alerty RCB i ich kopie w RSO czytamy co minutę, a IMGW co 10 minut, ale wydawca nieraz publikuje komunikat później, niż wysłał SMS. Powiadomienie o zagrożeniu z powietrza może więc przyjść po kilku, a czasem kilkunastu minutach. Piszemy to przy włączaniu, a w powiadomieniu podajemy godzinę wydania ostrzeżenia.
 
 ## O czym powiadamiamy
 
 | Zdarzenie | Powiadomienie |
 |---|---|
-| Alert RCB dla powiatu | tak |
+| Alert RCB dla powiatu | tak, oprócz informacji „Atak powietrzny na Ukrainę”, która nie ogłasza zagrożenia w Polsce |
+| Zagrożenie z powietrza, które zobaczyliśmy ponad 45 minut po wydaniu | nie |
 | Odwołanie zagrożenia z powietrza przez RCB | tak, jeśli wcześniej wysłaliśmy alarm |
 | IMGW meteo, stopień 2 lub 3 | tak |
 | IMGW hydro, stopień 2 lub 3 | tak, gdy znamy powiaty wszystkich obszarów ostrzeżenia |
@@ -28,22 +29,24 @@ Osoba wybiera powiat i włącza powiadomienia. Gdy pojawi się ważne ostrzeżen
 
 ## Jak to działa
 
-1. **Wykrycie.** Po udanym cyklu Worker porównuje nowy widok z listą zdarzeń już obsłużonych. Zdarzenie to klucz ostrzeżenia, powiat i powód (nowe, wyższy stopień, odwołanie). Unikalny wpis w bazie sprawia, że powtórzony cykl ani przywrócenie starszych danych nie tworzą go drugi raz. Pierwsze uruchomienie tylko zapisuje obecne ostrzeżenia.
-2. **Kolejka.** Zdarzenie trafia do Cloudflare Queues w paczkach odbiorców. Wolna wysyłka nie zatrzymuje odczytu źródeł, a awaria nie psuje mapy.
-3. **Wysyłka.** Osobna obsługa kolejki szyfruje i wysyła wiadomości Web Push. Błąd chwilowy ponawia do końca ważności ostrzeżenia. Kod 404 lub 410 oznacza wygasłą subskrypcję, więc ją usuwa. Wspólny `tag` sprawia, że ewentualny duplikat zastępuje poprzednie powiadomienie.
-4. **Przeglądarka.** Mały service worker tylko pokazuje powiadomienia i obsługuje kliknięcia. Nie przechowuje stron ani danych, żeby nikt nie zobaczył starej mapy.
+1. **Wykrycie** (`web/worker/notices.ts`). Po cyklu, w którym zapisano dane dla mapy, Worker porównuje nowy widok z tabelą `notices`. Klucz to ostrzeżenie, powiat i stopień, więc powtórzony cykl ani przywrócenie starszych danych nie tworzą zdarzenia drugi raz. Kolumna `send` mówi, czy je wysyłamy. Ostrzeżenia z pierwszego uruchomienia są tylko zapisane (`baseline`).
+2. **Kolejka** (`enqueue` w `web/worker/delivery.ts`). Zdarzenie trafia do Cloudflare Queues w paczkach po 50 przeglądarek, bez ich adresów. Wolna wysyłka nie zatrzymuje odczytu źródeł, a awaria nie psuje mapy. Czego nie udało się przekazać kolejce przez 2 godziny, tego już nie wysyłamy.
+3. **Wysyłka** (`deliver`, `web/worker/webpush.ts`). Przed wysłaniem sprawdzamy, czy ostrzeżenie nadal trwa i czy ktoś się nie wypisał. Kody 404 i 410 usuwają subskrypcję. Po 429, 5xx i błędzie sieci ponawiamy tylko nieudane, najwyżej 5 prób, z poszanowaniem `Retry-After` do 15 minut. Awaria między wysyłką a zapisem może dać duplikat, ale wspólny `tag` zastępuje nim poprzednie powiadomienie.
+4. **Przeglądarka** (`web/public/sw.js`). Service worker pokazuje powiadomienia, obsługuje kliknięcia i zgłasza adres zmieniony przez przeglądarkę. Nie przechowuje stron ani danych, żeby nikt nie zobaczył starej mapy.
 
-**Baza.** D1 z dwiema tabelami: subskrypcje (szukane po powiecie) i obsłużone zdarzenia. KV nie nadaje się do tego, bo nie ma wyszukiwania po powiecie ani unikalnych wpisów.
+**Baza.** D1 `radarek`, z danymi w UE. Tabele: `notices` i `notices_run` (zdarzenia), `subscriptions` (przeglądarki i ich powiaty), `push_log` (same liczby wysłanych i nieudanych).
 
-**Biblioteka.** Kandydat to `@block65/webcrypto-web-push` (MIT, jedna zależność, wydana we wrześniu 2026). Przed użyciem trzeba przeczytać kod i sprawdzić szyfrowanie na przykładzie z RFC 8291.
+**Szyfrowanie.** Własny moduł na Web Crypto, bez nowej zależności. Test porównuje wynik z przykładem z RFC 8291 co do bajta.
 
-**Koszt.** Konto ma Workers Paid. W cenie jest milion operacji Queues i 50 milionów zapisów D1 miesięcznie. Zdarzenie dla 10 000 osób w paczkach po 50 to 200 wiadomości, czyli około 600 operacji. Czas procesora na szyfrowanie zmierzymy w etapie B.
+**Koszt.** Konto ma Workers Paid. W cenie jest milion operacji Queues i 50 milionów zapisów D1 miesięcznie. Zdarzenie dla 10 000 osób w paczkach po 50 to 200 wiadomości, czyli około 600 operacji. Czasu procesora na szyfrowanie jeszcze nie zmierzyliśmy.
+
+**Raport i kontrola.** `npm --prefix web run powiadomienia` podaje liczbę powiadomień na powiat, listę zdarzeń, opóźnienia i możliwe powtórzenia. `/data/powiadomienia.json` podaje ostatnie uruchomienie i stan wysyłki: `off` (nie ma klucza), `ok`, `stuck` (kolejka stoi) albo `failing` (ponad 10% nieudanych w ciągu doby). Cogodzinna kontrola produkcji zgłasza dwa ostatnie oraz 40 minut ciszy.
 
 ## iPhone
 
 Web Push działa na iPhonie od iOS 16.4 i tylko w stronie dodanej do ekranu początkowego. Potrzebne są:
 
-- plik manifestu i ikony PNG (dziś jest tylko `favicon.svg`),
+- plik manifestu i ikony PNG,
 - krótka instrukcja „Udostępnij → Do ekranu początkowego”, pokazywana tylko na iPhonie i iPadzie,
 - ponowny wybór powiatu po otwarciu z ekranu początkowego, jeśli przeglądarka go nie przeniesie (do sprawdzenia na telefonie).
 
@@ -53,37 +56,21 @@ Wiadomość ma format [Declarative Web Push](https://webkit.org/?p=16535), któr
 
 - Zapisujemy adres nadany przez przeglądarkę, dwa klucze szyfrujące, powiat i datę. Nie zapisujemy IP, nazwy urządzenia ani lokalizacji.
 - „Wyłącz powiadomienia” od razu usuwa wpis. Zmiana powiatu zastępuje poprzedni.
-- Dziś README mówi, że wybór powiatu nie trafia na serwer. Po włączeniu powiadomień trafi, więc trzeba zmienić ten opis i dodać na stronie krótką informację o danych i kontakt. Jej treść zatwierdza właściciel.
+- Dane opisuje [radarek.pl/prywatnosc](https://radarek.pl/prywatnosc#powiadomienia).
 - Adresy przyjmujemy tylko od znanych usług push (Google, Mozilla, Apple, Microsoft), żeby nikt nie użył Workera do wysyłania żądań gdzie indziej.
 - Zapisy mają limit prób. Adresy subskrypcji nie trafiają do logów.
 - Klucz prywatny VAPID jest sekretem Cloudflare. Jego zmiana unieważnia wszystkie subskrypcje, więc właściciel powinien mieć kopię w menedżerze haseł.
 
-## Etapy
+## Ile tego będzie
 
-| Etap | Co powstaje | Po czym poznamy, że działa |
-|---|---|---|
-| **A. Próba na sucho** | Wykrywanie zdarzeń i ich zapis, bez wysyłki i bez zmian na stronie. | Po dwóch tygodniach wiemy, ile powiadomień dostałby każdy powiat. Każde zdarzenie zgadza się z komunikatem wydawcy, nie ma duplikatów. |
-| **B. Własne urządzenia** | Zapis, wypisanie, wysyłka i manifest pod nieogłoszonym adresem. | Powiadomienie przychodzi na iPhone'a, Androida i komputer przy zamkniętej stronie. Wypisanie usuwa wpis. |
-| **C. Dla wszystkich** | Przycisk „Powiadamiaj mnie” przy powiecie, wiadomość próbna po włączeniu, opis prywatności, kontrola produkcji. | Kontrola zgłasza błąd, gdy kolejka stoi lub ponad 10% wysyłek się nie udaje. |
+Reguły sprawdzone na publicznej historii z 21–28 grudnia (odtworzenie przybliżone, bo historia nie zawiera wszystkich dawnych terminów). Bez informacji „Atak powietrzny na Ukrainę” wyszło 99 powiadomień w kraju, mediana 0 na powiat, najwięcej 5 w powiatach przy granicy na Lubelszczyźnie.
 
-Etap B można budować w czasie próby A. Etap C czeka na jej wynik.
+**Próg:** jeśli typowy powiat dostaje więcej niż 3 powiadomienia w tygodniu bez wyjątkowej pogody, zawężamy zasady. Zima nie pokaże letnich burz, więc wracamy do progu w czerwcu.
 
-**Próg po etapie A:** jeśli typowy powiat dostałby więcej niż 3 powiadomienia w tygodniu bez wyjątkowej pogody, zawężamy zasady. Dwa zimowe tygodnie nie pokażą letnich burz, więc wracamy do progu w czerwcu.
+Do sprawdzania w raporcie:
 
-### Etap A na gałęzi `powiadomienia`
-
-Opis dotyczy kodu, którego nie ma jeszcze na `main`.
-
-- **Reguły i zapis:** `web/worker/notices.ts`, tabele w `web/migrations`. Działa po każdym cyklu, w którym zapisano dane dla mapy, a jego błąd nie wpływa na mapę. Nic nie wysyła i nie ma danych o użytkownikach.
-- **Baza:** D1 `radarek`, z danymi w UE. Nową tabelę dodaje `cf d1 migrations apply <id> --dir migrations` w katalogu `web`, przed wdrożeniem kodu, który jej używa.
-- **Start:** ostrzeżenia obowiązujące przy pierwszym uruchomieniu są zapisane jako `baseline` i nie liczą się w wynikach.
-- **Raport:** `npm --prefix web run powiadomienia` podaje liczbę powiadomień na powiat, listę zdarzeń do porównania z wydawcami, opóźnienia i możliwe powtórzenia. Średnią na tydzień pokazuje dopiero po 7 dniach.
-- **Kontrola:** `/data/powiadomienia.json` podaje początek próby, ostatnie uruchomienie i liczbę zapisów. Cogodzinna kontrola produkcji zgłasza błąd po 40 minutach ciszy.
-
-Do ręcznego sprawdzenia w czasie próby:
-
-- **Powtórzenia IMGW.** IMGW może zastąpić ostrzeżenie nowym, z innym numerem. Dla nas to drugie zdarzenie, więc powiat dostałby to samo dwa razy.
-- **Powód `left`.** RCB odwołuje zagrożenie w części powiatów, a w pozostałych ono trwa. Zapisujemy to osobno, bo powiat mógł też zniknąć z alertu z innej przyczyny. Bez potwierdzenia nie wolno wysłać „odwołano”.
+- **Powtórzenia IMGW.** IMGW może zastąpić ostrzeżenie nowym, z innym numerem. Dla nas to drugie zdarzenie, więc powiat dostaje to samo dwa razy.
+- **Powód `left`.** Powiat zniknął z trwającego alertu RCB. Mogło to być odwołanie części powiatów albo inna przyczyna, więc tylko to zapisujemy i nie wysyłamy „odwołano”.
 
 ## Testy
 
@@ -95,7 +82,6 @@ Do ręcznego sprawdzenia w czasie próby:
 
 ## Czego nie wiemy
 
-- Ile powiadomień wychodzi z obecnych zasad. Historia na produkcji zaczyna się 21 grudnia: do 22 grudnia były w niej 3 wezbrania stopnia 2, a mgły miały stopień 1. Z tego nie da się policzyć średniej.
 - Jak szybko usługi push dostarczają wiadomość na uśpiony telefon.
 
 ## Poza zakresem
