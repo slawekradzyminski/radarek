@@ -9,6 +9,7 @@
         var file = e.target && (e.target.src || e.target.href);
         if (!file || file.indexOf('/assets/') < 0 || window.radarekRetry) return;
         window.radarekRetry = true;
+        document.documentElement.classList.add('late');
         var n = 0;
         try { n = Number(sessionStorage.getItem('reload')) || 0; sessionStorage.setItem('reload', n + 1); } catch (x) { n = 9; }
         if (n < 12) return setTimeout(function () { location.reload(); }, Math.min(1000 * (n + 1), 5000));
@@ -17,6 +18,12 @@
         function show() { document.getElementById('root').innerHTML = '<p id="load-error" style="padding:20px">Nie udało się wczytać strony. Odśwież ją za chwilę. Komunikaty RCB: <a href="https://www.gov.pl/web/rcb/komunikaty">gov.pl/web/rcb</a></p>'; }
       }, true);
     </script>
+    <style>
+      /* Said only when the page is slow to come, so it does not flash each time. */
+      #loading { padding: 20px; animation: loading 0s 1s both; }
+      .late #loading { animation: none; }
+      @keyframes loading { from { visibility: hidden; } }
+    </style>
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#ffffff" />
     <script>
@@ -49,8 +56,8 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   </head>
   <body>
-    <div id="root"></div>
-    <noscript>Radarek potrzebuje JavaScriptu, aby pokazać mapę ostrzeżeń.</noscript>
+    <div id="root"><p id="loading">Wczytuję ostrzeżenia… Komunikaty RCB: <a href="https://www.gov.pl/web/rcb/komunikaty">gov.pl/web/rcb</a></p></div>
+    <noscript><style>#loading { display: none; }</style>Radarek potrzebuje JavaScriptu, aby pokazać mapę ostrzeżeń.</noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

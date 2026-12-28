@@ -60,6 +60,17 @@ test('a missing data file says so instead of showing an empty map', async ({ pag
   await expect(page.locator('#load-error')).toContainText('Nie udało się wczytać ostrzeżeń IMGW');
 });
 
+test('scripts missing right after a deployment leave no blank page, and it loads when they come', async ({ page }) => {
+  let missing = true;
+  await page.route('**/assets/index-*.js', (route) => (missing ? route.fulfill({ status: 404, body: '' }) : route.continue()));
+  await page.goto('/');
+  await expect(page.locator('#loading')).toBeVisible();
+  await expect(page.locator('#loading')).toContainText('Wczytuję ostrzeżenia');
+  missing = false;
+  await expect(page.locator('#map svg path.area').first()).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator('#loading')).toHaveCount(0);
+});
+
 test('the first check still to come and missing boundaries have their own texts', async ({ page }) => {
   await page.unroute('**/data/imgw.json');
   await page.route('**/data/imgw.json', (route) =>
