@@ -14,7 +14,7 @@
 //! is still shown, with its text, but is not placed in any county.
 
 use crate::areas::VOIVODESHIPS;
-use crate::feed::{Applied, FeedState, Fetch};
+use crate::feed::{same_content, Applied, FeedState, Fetch, STALE_RESPONSE};
 use crate::model::{EventRevision, IssuerStatus, Scope, Source};
 use crate::polish_time::{utc_to_warsaw, warsaw_to_utc};
 use chrono::{DateTime, Datelike, Duration, NaiveDate, NaiveTime, Utc};
@@ -193,7 +193,9 @@ fn heading(line: &str) -> Option<Option<NaiveTime>> {
     let lower = line.to_lowercase();
     let mut s = lower.as_str();
     let number = s.trim_start_matches(|c: char| c.is_ascii_digit());
-    if let Some(rest) = number.strip_prefix('.').filter(|r| number.len() < s.len() && r.starts_with(' ')) {
+    // "3.Godz. 16:28" and "3) Godz. 16:28" too, but in "4.06" the digits are an hour.
+    let numbered = |r: &&str| number.len() < s.len() && !r.starts_with(|c: char| c.is_ascii_digit());
+    if let Some(rest) = number.trim_start().strip_prefix(['.', ')']).filter(numbered) {
         s = rest;
     }
     let trim = |s: &'_ str| s.trim_start_matches([' ', '!', '-', '–', ':']).to_owned();
@@ -202,7 +204,7 @@ fn heading(line: &str) -> Option<Option<NaiveTime>> {
     if update {
         s = trim(&s["aktualizacja".len()..]);
     }
-    let hour = ["godz.", "godz", "g."].iter().find_map(|p| s.strip_prefix(p).map(trim));
+    let hour = ["godzina", "godz.", "godz", "g."].iter().find_map(|p| s.strip_prefix(p).map(trim));
     if !update && hour.is_none() {
         return None;
     }
@@ -211,6 +213,20 @@ fn heading(line: &str) -> Option<Option<NaiveTime>> {
         return Some(None);
     }
     clock(&s).filter(|(_, rest)| rest.trim_matches([' ', ':', '.']).is_empty()).map(|(t, _)| Some(t))
+}
+
+/// A short line that must be a heading, though `heading` cannot read it. Taken
+/// for text it would leave its message without an hour, so the article is not
+/// understood.
+fn unread_heading(line: &str) -> bool {
+    let lower = line.to_lowercase();
+    let number = lower.trim_start_matches(|c: char| c.is_ascii_digit());
+    let rest = number.trim_start_matches([' ', '.', ')', '-', '–', ':', '!']);
+    let numbered = number.len() < lower.len() && rest.len() < number.len();
+    line.chars().count() <= 40
+        && !line.contains(['„', '”', '"'])
+        && rest.contains(|c: char| c.is_ascii_digit())
+        && (rest.starts_with("godz") || rest.starts_with("aktualizacja") || numbered && rest.contains("godz"))
 }
 
 const QUOTES: [char; 9] = ['„', '”', '“', '"', '\'', ',', '’', '‚', ' '];
@@ -240,6 +256,9 @@ fn blocks(lines: &[String]) -> Result<Vec<Block>, String> {
             }
             time = Some(t);
             continue;
+        }
+        if unread_heading(line) {
+            return Err(format!("unreadable heading {line:?}"));
         }
         let sent = line.find("Alert RCB").filter(|s| line[*s..].contains("do odbiorców"));
         let Some(sent) = sent else {
@@ -1386,10 +1405,49 @@ fn settle(rev: &mut EventRevision, prev: &EventRevision) {
     }
 }
 
+/// An alert older than its known version is a delayed copy, or a page we
+/// misread. The known version stays, and nothing counts as taken down, since
+/// the rest may be old too. New alerts are still taken: one doubtful message
+/// must not hide them. Returns why the check failed, if it did.
+fn hold(
+    alerts: &mut Vec<EventRevision>,
+    last: &BTreeMap<String, (EventRevision, DateTime<Utc>)>,
+    gone: &BTreeSet<String>,
+    at: DateTime<Utc>,
+) -> Option<String> {
+    let mut why = None;
+    alerts.retain_mut(|rev| {
+        let Some((prev, _)) = last.get(&rev.event) else { return true };
+        let taken_down = gone.contains(&rev.event);
+        if rev.time >= prev.time || !taken_down && same_content(prev, rev) {
+            return true;
+        }
+        why.get_or_insert(format!(
+            "{STALE_RESPONSE}: {} published at {}, but a version from {} is known",
+            rev.event, rev.time, prev.time
+        ));
+        *rev = prev.clone();
+        !taken_down
+    });
+    why.as_ref()?;
+    let listed: BTreeSet<String> = alerts.iter().map(|r| r.event.clone()).collect();
+    let open = |r: &EventRevision| r.status != IssuerStatus::Cancelled && r.valid_until.is_none_or(|u| u > at);
+    let missing = last.values().map(|(r, _)| r).filter(|r| open(r) && !listed.contains(&r.event));
+    alerts.extend(missing.filter(|r| !gone.contains(&r.event)).cloned());
+    why
+}
+
 /// Records one check of the RCB articles made at `at`.
 pub fn apply(state: &mut FeedState, at: DateTime<Utc>, fetch: Fetch) -> Applied {
     let mut skipped = Vec::new();
     let mut failed = None;
+    // Not listed any more when last read.
+    let mut gone: BTreeMap<&str, (u32, bool)> = BTreeMap::new();
+    for r in state.revisions.iter().filter(|r| r.source == SOURCE_ID) {
+        let newest = gone.entry(&r.event).or_default();
+        *newest = (*newest).max((r.revision, r.status == IssuerStatus::Withdrawn));
+    }
+    let gone: BTreeSet<String> = gone.into_iter().filter(|(_, (_, w))| *w).map(|(id, _)| id.to_owned()).collect();
     // The newest version the issuer published, and the latest time of any.
     let mut last: BTreeMap<String, (EventRevision, DateTime<Utc>)> = BTreeMap::new();
     for r in state.revisions.iter().filter(|r| r.source == SOURCE_ID && r.status != IssuerStatus::Withdrawn) {
@@ -1408,7 +1466,7 @@ pub fn apply(state: &mut FeedState, at: DateTime<Utc>, fetch: Fetch) -> Applied 
             let Some((prev, time)) = last.get(&rev.event) else { continue };
             // An article read late may end an alert before its newest version.
             // An end is always taken; an alert back in force with an earlier
-            // time is still a delayed copy, which the caller rejects.
+            // time is still a delayed copy, see `hold`.
             let closed = rev.status == IssuerStatus::Cancelled || rev.valid_until <= Some(rev.time);
             if closed && rev.time < *time {
                 rev.time = *time;
@@ -1417,10 +1475,13 @@ pub fn apply(state: &mut FeedState, at: DateTime<Utc>, fetch: Fetch) -> Applied 
                 settle(rev, prev);
             }
         }
+        if let Some(why) = hold(&mut parsed.alerts, &last, &gone, at) {
+            failed.get_or_insert(why);
+        }
         Ok(parsed.alerts)
     });
     if let (Some(error), Some(check), None) = (failed, state.checks.last_mut(), &applied.rejected) {
-        // RSO was taken, but the articles are old: the check of RCB failed.
+        // What is new was taken, but the articles are old: the check of RCB failed.
         (check.ok, check.error) = (false, Some(error.clone()));
         return Applied { skipped, rejected: Some(error), ..applied };
     }
@@ -1500,6 +1561,16 @@ mod tests {
         let t = |h, m| Some(NaiveTime::from_hms_opt(h, m, 0));
         assert_eq!(heading("7. Godz. 21:06"), t(21, 6));
         assert_eq!(heading("1.  Godz. 4.06"), t(4, 6));
+        assert_eq!(heading("3.Godz. 16:28"), t(16, 28));
+        assert_eq!(heading("2.Aktualizacja - g. 10:53"), t(10, 53));
+        assert_eq!(heading("3) Godzina 16:28"), t(16, 28));
+        assert_eq!(heading("4.06"), None);
+        assert!(
+            ["3. Wysłano o godz. 16:28", "Godz. 16:28 (zmiana)", "Aktualizacja nr 2: 16:28"].map(unread_heading)
+                == [true; 3]
+        );
+        assert!(!unread_heading("w godz. 12-14 na terenie Bolesławca"));
+        assert!(!unread_heading("„Godz. 16:28 syreny”"));
         assert_eq!(heading("Aktualizacja! - godz. 8:33"), t(8, 33));
         assert_eq!(heading("2. Aktualizacja - g. 10:53"), t(10, 53));
         assert_eq!(heading("Aktualizacja! - 23:06"), t(23, 6));

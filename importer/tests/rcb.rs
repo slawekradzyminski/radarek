@@ -95,6 +95,45 @@ fn an_air_threat_followed_from_the_first_message_to_the_end() {
 }
 
 #[test]
+fn a_heading_without_a_space_after_its_number_keeps_its_hour() {
+    let body = listing(&[air(4)]);
+    let tight = body.replace(". Godz.", ".Godz.").replace(". Aktualizacja", ".Aktualizacja");
+    assert_ne!(tight, body);
+    let read = |body: &str| format!("{:?}", parse_listing(body, t("2026-12-19T17:10:00Z")).unwrap().alerts);
+    assert_eq!(read(&tight), read(&body));
+}
+
+#[test]
+fn a_heading_in_an_unknown_shape_leaves_the_article_without_a_county() {
+    let body = listing(&[air(2)]).replace("2. Godz. 17:28", "2. Wysłano o godz. 17:28");
+    let r = only(&body, "2026-12-19T17:00:00Z");
+    assert_eq!(r.areas, [rcb::AREA_IN_TEXT]);
+}
+
+/// 28.12.2026: one alert that seemed older than its known end stopped all of RCB for hours.
+#[test]
+fn a_delayed_copy_of_one_alert_does_not_hide_a_new_one() {
+    let mut state = FeedState::default();
+    let old = |blocks: &[String]| air_article("22.12.2026", "a", blocks);
+    let first = block("Godz. 9:00", THREAT, CHELM);
+    let end = block("Godz. 12:00", END, CHELM);
+    let other = air_article("22.12.2026", "b", &[block("Godz. 12:05", THREAT, WLODAWA)]);
+    let full = listing(&[other, old(&[end, first.clone()])]);
+    assert_eq!(rcb::apply(&mut state, t("2026-12-22T11:10:00Z"), Fetch::Body(full.clone())).rejected, None);
+
+    let new = article("22.12.2026", "c", "Alert RCB - silny wiatr (22.12)", &[block("", "„Silny wiatr.”", EAST)]);
+    let copy = listing(&[new, old(&[first])]);
+    let r = rcb::apply(&mut state, t("2026-12-22T11:20:00Z"), Fetch::Body(copy));
+    // The new one is taken, the end stays, and what the copy lacks is not taken down.
+    assert_eq!((r.new, r.updated.len(), r.withdrawn.len()), (vec!["c/1".to_string()], 0, 0));
+    assert!(r.rejected.unwrap().starts_with("stale_response"));
+    assert!(!state.checks.last().unwrap().ok);
+    let list = shown(&state, "2026-12-22T11:20:00Z");
+    assert!(list.contains(&("a/1".into(), AlertState::Cancelled, 1)), "{list:?}");
+    assert!(list.contains(&("b/1".into(), AlertState::Active, 1)), "{list:?}");
+}
+
+#[test]
 fn an_article_first_read_after_the_end_is_not_in_force() {
     let p = parse_listing(&listing(&[air(4)]), t("2026-12-19T17:10:00Z")).unwrap();
     assert!(!p.alerts.is_empty());

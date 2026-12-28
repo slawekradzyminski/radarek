@@ -85,7 +85,7 @@ fn next_version(prev: &EventRevision, rev: EventRevision) -> EventRevision {
 }
 
 /// Same content apart from the adapter's revision number and status.
-fn same_content(a: &EventRevision, b: &EventRevision) -> bool {
+pub(crate) fn same_content(a: &EventRevision, b: &EventRevision) -> bool {
     let strip = |r: &EventRevision| EventRevision {
         revision: 0,
         // Only a cancellation is part of the content.

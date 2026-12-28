@@ -16,9 +16,14 @@ for (const source of view.sources) {
   const status = latest.sources.find((s) => s.id === source.id);
   const silent = minutes(status?.last_success);
   console.log(`${source.id}: last success ${silent} min ago${status?.last_error ? `, last error ${status.last_error}` : ''}`);
-  // Not an outage but an answer the adapter does not understand: it needs a person, so do not wait.
-  if (status?.last_error?.startsWith('invalid_response')) problems.push(`${source.id}: ${status.last_error}`);
-  if (silent > source.stale_after_minutes) problems.push(`${source.id}: no successful check for ${silent} min`);
+  // Not an outage but an answer the adapter does not understand, or finds older than what it knows: it needs a person, so do not wait.
+  if (/^(invalid|stale)_response/.test(status?.last_error ?? '')) problems.push(`${source.id}: ${status.last_error}`);
+  // Alert RCB is read every minute, and the page file is written every 10.
+  if (silent > (source.id === 'rcb-alert' ? 30 : source.stale_after_minutes)) problems.push(`${source.id}: no successful check for ${silent} min`);
+}
+// An article of RCB in a shape the adapter does not know is shown in no county. Those of voivodes ("rso-") often are.
+for (const a of latest.alerts) {
+  if (a.source === 'rcb-alert' && a.state === 'active' && !a.event.startsWith('rso-') && !a.areas.length) problems.push(`rcb-alert: article not understood: ${a.event}`);
 }
 const rso = await fetch(new URL('/data/syreny.json', url), { signal: AbortSignal.timeout(20_000) });
 if (!rso.ok) problems.push(`rso: HTTP ${rso.status}`);
