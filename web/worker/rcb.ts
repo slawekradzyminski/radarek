@@ -15,6 +15,15 @@ const PAGE_TIMEOUT_MS = 6_000;
 /** Worth asking again at once. Not other statuses: 429 means we already ask too often. */
 const PASSING = /^(timeout|network|http: HTTP 5\d\d)/;
 
+/**
+ * gov.pl answers from several caches, each with its own copy. On 28.12.2026
+ * some of them said 404 for two hours about an article that was on the list and
+ * open elsewhere, so a listed article is asked for again: another one may answer.
+ */
+const NOT_FOUND = /^http: HTTP 404/;
+const NOT_FOUND_TRIES = 5;
+const NOT_FOUND_PAUSE_MS = 250;
+
 interface Entry {
   date: string;
   path: string;
@@ -46,13 +55,16 @@ const iso = (date: string) => date.split('.').reverse().join('-');
 const polishDay = (at: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Warsaw' }).format(at);
 const daysBefore = (at: Date, days: number) => new Date(Date.parse(polishDay(at)) - days * 86_400_000).toISOString().slice(0, 10);
 
-type ReadPage = (url: string) => Promise<FetchInput>;
+type ReadPage = (url: string, listed?: boolean) => Promise<FetchInput>;
 
 /**
- * All of it or a failure: a list with an article missing would look as if RCB
+ * The list or a failure. An article that cannot be read is the copy we had, or
+ * is left out when we never had it, and `failed` says so: the others are still
+ * taken, and the check of RCB counts as failed. Without the articles read
+ * before (`kept` is null) one unread fails it all, as it would look as if RCB
  * had taken an alert down.
  */
-async function readAll(url: string, at: Date, read: ReadPage, kept: Article[]): Promise<FetchInput> {
+async function readAll(url: string, at: Date, read: ReadPage, kept: Article[] | null, all: boolean): Promise<FetchInput> {
   const oldest = daysBefore(at, DAYS - 1);
   const recent: Entry[] = [];
   for (let page = 1; page <= MAX_PAGES; page++) {
@@ -67,31 +79,39 @@ async function readAll(url: string, at: Date, read: ReadPage, kept: Article[]): 
     if (page === MAX_PAGES) return { failed: `invalid_response: more than ${MAX_PAGES} pages of recent RCB entries` };
   }
   // An article gets new messages on its own day and in the night after it.
-  const done = (e: Entry) => (iso(e.date) < daysBefore(at, 1) ? kept.find((x) => x.path === e.path && x.title === e.title) : undefined);
+  const done = (e: Entry) => (!all && iso(e.date) < daysBefore(at, 1) ? kept?.find((x) => x.path === e.path && x.title === e.title) : undefined);
   const articles: Article[] = [];
+  let failed: string | undefined;
   // A few at a time, to be gentle to gov.pl and within the Worker's connection limit.
   for (let i = 0; i < recent.length; i += 4) {
     const part = await Promise.all(recent.slice(i, i + 4).map(async (e) => {
       const old = done(e);
-      return { e, r: old ?? (await read(SITE + e.path)) };
+      return { e, r: old ?? (await read(SITE + e.path, true)) };
     }));
     for (const { e, r } of part) {
-      if ('failed' in r) return r;
+      if ('failed' in r) {
+        if (!kept) return r;
+        failed ??= r.failed;
+        const copy = kept.find((x) => x.path === e.path);
+        if (copy) articles.push(copy);
+        continue;
+      }
       articles.push({ ...e, html: 'html' in r ? r.html : (articleBody(r.body) ?? '') });
     }
   }
-  return { body: JSON.stringify({ articles }) };
+  return { body: JSON.stringify({ articles, failed }) };
 }
 
 /**
  * One time limit for all the pages together. Several slow ones in a row would
  * otherwise outlast the cycle (MAX_CYCLE_MS) and lose the other sources too.
+ * `all`: every article again, also those from before yesterday.
  */
-export async function readRcb(url: string, at: Date, fetcher: typeof fetch = fetch, limit = TIMEOUT_MS, pageLimit = PAGE_TIMEOUT_MS, kept: Article[] = []): Promise<FetchInput> {
+export async function readRcb(url: string, at: Date, fetcher: typeof fetch = fetch, limit = TIMEOUT_MS, pageLimit = PAGE_TIMEOUT_MS, kept: Article[] | null = null, all = false): Promise<FetchInput> {
   /** Pages asked for and not answered yet, to name them when the time runs out. */
   const waiting = new Set<string>();
   let over = false;
-  const read: ReadPage = async (page) => {
+  const read: ReadPage = async (page, listed = false) => {
     const name = page.replace(SITE, '');
     waiting.add(name);
     let tries = 1;
@@ -100,8 +120,13 @@ export async function readRcb(url: string, at: Date, fetcher: typeof fetch = fet
       tries = 2;
       r = await readFeed(page, fetcher, 'text/html', pageLimit);
     }
+    while (listed && 'failed' in r && NOT_FOUND.test(r.failed) && tries < NOT_FOUND_TRIES && !over) {
+      await new Promise((go) => setTimeout(go, NOT_FOUND_PAUSE_MS));
+      tries++;
+      r = await readFeed(page, fetcher, 'text/html', pageLimit);
+    }
     waiting.delete(name);
-    return 'failed' in r ? { failed: `${r.failed} (${name}${tries > 1 ? ', 2 tries' : ''})` } : r;
+    return 'failed' in r ? { failed: `${r.failed} (${name}${tries > 1 ? `, ${tries} tries` : ''})` } : r;
   };
   let timer: ReturnType<typeof setTimeout> | null = null;
   const late = new Promise<FetchInput>((done) => {
@@ -111,7 +136,7 @@ export async function readRcb(url: string, at: Date, fetcher: typeof fetch = fet
     }, limit);
   });
   try {
-    return await Promise.race([readAll(url, at, read, kept), late]);
+    return await Promise.race([readAll(url, at, read, kept, all), late]);
   } finally {
     over = true;
     clearTimeout(timer);
@@ -162,14 +187,14 @@ export async function readAlerts(
   before: string | null,
   sirens: Promise<SirenFile>,
   at: Date,
-  read: (kept: Article[]) => Promise<FetchInput>,
+  read: (kept: Article[] | null) => Promise<FetchInput>,
 ): Promise<AlertsRead> {
   const last: { articles: Article[]; rso: Copy[] } | null = before ? JSON.parse(before) : null;
-  const [rcb, file] = await Promise.all([read(last?.articles ?? []), sirens.catch((e: unknown) => ({ failed: `rso: ${(e as Error).message}` }))]);
+  const [rcb, file] = await Promise.all([read(last?.articles ?? null), sirens.catch((e: unknown) => ({ failed: `rso: ${(e as Error).message}` }))]);
   if ('failed' in file) return { input: { failed: file.failed }, keep: before ?? '', changed: false };
   if ('failed' in rcb && !last) return { input: rcb, keep: '', changed: false };
-  const articles: Article[] = 'failed' in rcb ? last!.articles : JSON.parse(rcb.body).articles;
+  const { articles, failed }: { articles: Article[]; failed?: string } = 'failed' in rcb ? { articles: last!.articles, failed: rcb.failed } : JSON.parse(rcb.body);
   const rso = copiesIn(file, at);
   const keep = JSON.stringify({ articles, rso });
-  return { input: { body: JSON.stringify({ articles, rso, failed: 'failed' in rcb ? rcb.failed : null }) }, keep, changed: keep !== before };
+  return { input: { body: JSON.stringify({ articles, rso, failed: failed ?? null }) }, keep, changed: keep !== before };
 }

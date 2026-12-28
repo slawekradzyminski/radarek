@@ -63,7 +63,7 @@ const RCB_URL = FEEDS.find((f) => f.id === 'rcb-alert')!.url;
 /** `all`: every article again, also those of the days before yesterday. */
 async function alertsOf(env: Env, sirens: Promise<SirenFile>, at: Date, all: boolean): Promise<AlertsRead> {
   const before = await env.RADAREK.get(RCB_KEY, KV_CACHE);
-  return readAlerts(before, sirens, at, (kept) => readRcb(RCB_URL, at, undefined, undefined, undefined, all ? [] : kept));
+  return readAlerts(before, sirens, at, (kept) => readRcb(RCB_URL, at, undefined, undefined, undefined, kept, all));
 }
 
 async function cycle(env: Env, alerts: Promise<AlertsRead>, at: Date, extra = false): Promise<void> {

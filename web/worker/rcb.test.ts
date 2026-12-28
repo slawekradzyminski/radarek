@@ -92,6 +92,29 @@ it('an article from before yesterday is not asked for again when we have it', as
   expect(JSON.parse(r.body).articles[1]).toEqual(kept);
 });
 
+/** Some caches of gov.pl say 404 for a while about an article that is on the list. */
+it('asks again for a listed article that is not found', async () => {
+  const s = inTurn(entry('22.12.2026', 'a') + entry('01.12.2026', 'c'), 404, 404, article('A'));
+  const r = (await readRcb(URL, at, s.fetcher)) as { body: string };
+  expect(JSON.parse(r.body).articles).toHaveLength(1);
+  expect(s.asked()).toBe(4);
+});
+
+it('one article not found does not hold back the others: ours stays, one never read is named', async () => {
+  const list = ['new', 'a', 'b'].map((x) => entry('22.12.2026', x)).join('') + entry('01.12.2026', 'c');
+  const kept = { date: '22.12.2026', path: '/web/rcb/a', title: 'Alert RCB - test', html: 'A before' };
+  const { fetcher } = site({ komunikaty: list, b: article('B') });
+  const r = (await readRcb(URL, at, fetcher, undefined, undefined, [kept])) as { body: string };
+  const { articles, failed } = JSON.parse(r.body);
+  expect(articles.map((x: { path: string }) => x.path)).toEqual(['/web/rcb/a', '/web/rcb/b']);
+  expect(articles[0]).toEqual(kept);
+  expect(failed).toBe('http: HTTP 404 (/web/rcb/new, 5 tries)');
+  // The check is then a failed one, with the articles that were read.
+  const out = await readAlerts(JSON.stringify({ articles: [kept], rso: [] }), Promise.resolve({ since: '', last_check: '', last_success: null, last_error: null, messages: [] }), at, async () => r);
+  expect(JSON.parse((out.input as { body: string }).body)).toMatchObject({ articles, failed });
+  expect(out.changed).toBe(true);
+});
+
 const message = (id: string, more: Partial<SirenMessage> = {}): SirenMessage => ({
   id, kind: 'threat', title: 'ALERT RCB - ROZPOCZĘCIE', text: 'x', from: '2026-12-21T20:00:00.000Z', to: '2026-12-21T22:59:00.000Z', published: '2026-12-21T20:02:00.000Z', voivodeships: ['06'], ...more,
 });
