@@ -49,7 +49,7 @@ export interface UaFile {
   /** When the source last changed its list, and its header for the next read. */
   source_updated: string | null;
   last_modified: string | null;
-  /** Of the three oblasts next to Poland; only pages opened before the layer showed all of Ukraine read it. */
+  /** Of the three oblasts next to Poland, for the button on the map. */
   alarms: UaAlarm[];
   /** All of Ukraine; null when that list could not be read, missing in files from before it. */
   country?: UaRegionAlarm[] | null;
@@ -227,19 +227,21 @@ function placesNow(file: UaFile, now: Date) {
   return { count, where, level };
 }
 
-/** The button on the map: what is in force in Ukraine, before anyone opens the layer. */
+/** The button on the map of Poland: what is in force near Poland, before anyone opens the layer of all Ukraine. */
 export interface UaBrief {
   text: string;
-  /** For a phone, where a longer one would cover counties. */
-  short?: string;
+  /** The text is about the places near Poland. */
+  near?: boolean;
   level: UaLevel | 'none' | 'unknown';
 }
 export function uaBrief(file: UaFile | null, failed: boolean, now: Date): UaBrief {
   if (!file && !failed) return { text: 'sprawdzam…', level: 'unknown' };
-  if (uaFreshness(file, now) !== 'fresh' || !file!.country) return { text: 'nie wiemy', level: 'unknown' };
-  const { count, where, level } = placesNow(file!, now);
-  // Some alarms stand for years, so there is never "none" at all.
-  return count ? { text: `w ${where}`, short: `teraz: ${count}`, level } : { text: 'brak nowych', short: 'brak', level: 'none' };
+  if (uaFreshness(file, now) !== 'fresh') return { text: 'nie wiemy', level: 'unknown' };
+  const { alarms } = file!;
+  if (!alarms.length) return { text: 'brak', near: true, level: 'none' };
+  // Raions, and places that are in none we know.
+  const places = new Set(alarms.flatMap((a) => a.raions)).size + alarms.filter((a) => !a.raions.length).length;
+  return { text: String(places), near: true, level: alarms.some((a) => a.level === 'red') ? 'red' : 'yellow' };
 }
 
 /** The answer of the page /ukraina: where in Ukraine is there an alarm now? */

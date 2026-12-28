@@ -5,7 +5,10 @@ import { expect, test, type Page } from '@playwright/test';
 const view = readFileSync(new URL('./fixtures/imgw-rcb.json', import.meta.url), 'utf8');
 const NOW = '2026-12-21T15:30:30Z';
 const alarm = (id: string, region: string | null, over = {}) => ({ id, region, part: null, raion: false, type: 'air_raid', level: 'yellow', threats: ['drones'], since: '2026-12-21T15:06:00Z', ...over });
-const file = (country: unknown[] | null, over = {}) => ({ last_check: '2026-12-21T15:30:00Z', last_success: '2026-12-21T15:30:00Z', last_error: null, source_updated: null, last_modified: null, alarms: [], country, ...over });
+/** The same alarms as the Worker gives them for the oblasts next to Poland: the button counts these. */
+const near = (id: string, raions: string[], level = 'yellow') => ({ id, raions, part: null, type: 'air_raid', level, threats: ['drones'], since: '2026-12-21T15:06:00Z' });
+const NEAR = [near('1', ['40']), near('2', ['88', '89', '90', '91', '92', '93', '94'], 'red')];
+const file = (country: unknown[] | null, over = {}) => ({ last_check: '2026-12-21T15:30:00Z', last_success: '2026-12-21T15:30:00Z', last_error: null, source_updated: null, last_modified: null, alarms: country?.length ? NEAR : [], country, ...over });
 const ALARMS = [
   alarm('1', '8', { part: 'Ковельський район', raion: true }),
   alarm('2', '27', { level: 'red', threats: [] }),
@@ -69,7 +72,7 @@ const covered = (page: Page) => page.evaluate(() => {
 
 test('the button lies beside Poland on the map, and stays in view over another part of it', async ({ page, isMobile }) => {
   await open(page, () => file(ALARMS));
-  await expect(page.locator('#ua-toggle')).toContainText(isMobile ? 'teraz: 4' : 'w 4 miejscach', { useInnerText: true });
+  await expect(page.locator('#ua-toggle')).toContainText(isMobile ? 'obok: 8' : 'przy Polsce: 8', { useInnerText: true });
   await page.clock.runFor(1500);
   expect(await inside(page)).toBe(true);
   expect(await covered(page)).toBe(0);
@@ -124,15 +127,15 @@ test('all of Ukraine fits on the map after the switch, and the panel hides neith
   expect(hidden).toEqual({ border: true, count: 0 });
 });
 
-test('the button says without a click whether there is an alarm in Ukraine', async ({ page, isMobile }) => {
+test('the button says without a click whether there is an alarm near Poland', async ({ page, isMobile }) => {
   let body: object | null = file(ALARMS);
   await open(page, () => body);
   const button = page.locator('#ua-toggle');
-  await expect(button).toContainText(isMobile ? 'teraz: 4' : 'w 4 miejscach', { useInnerText: true });
+  await expect(button).toContainText(isMobile ? 'obok: 8' : 'przy Polsce: 8', { useInnerText: true });
   await expect(button).toHaveClass(/ua-toggle--red/);
   body = file([], { last_success: '2026-12-21T15:31:00Z' });
   await page.clock.runFor(61_000);
-  await expect(button).toContainText(isMobile ? 'brak' : 'brak nowych', { useInnerText: true });
+  await expect(button).toContainText(isMobile ? 'obok: brak' : 'przy Polsce: brak', { useInnerText: true });
   await expect(button).toHaveClass(/ua-toggle--none/);
   body = null;
   await page.clock.runFor(5 * 60_000);
@@ -159,7 +162,6 @@ test('all of Ukraine at once, with no choice of a part of it', async ({ page }) 
 
 test('without the list of the country the page says so, and claims nothing', async ({ page }) => {
   await open(page, () => file(null));
-  await expect(page.locator('#ua-toggle')).toContainText('nie wiemy');
   await page.locator('#ua-toggle').click();
   await expect(panel(page)).toContainText('Nie mamy teraz listy alarmów dla całej Ukrainy');
   await expect(panel(page)).not.toContainText('Brak bieżących alarmów');

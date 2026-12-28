@@ -108,15 +108,10 @@ describe('alarms in Ukraine', () => {
   it('the button tells an alarm from none, and none from not knowing', () => {
     expect(uaBrief(null, false, after(0)).text).toBe('sprawdzam…');
     expect(uaBrief(null, true, after(0))).toEqual({ text: 'nie wiemy', level: 'unknown' });
-    const brief = (country: UaRegionAlarm[] | null, min = 0) => uaBrief({ ...file([]), country }, false, after(min));
-    const unknown = { text: 'nie wiemy', level: 'unknown' };
-    expect(brief([far()], 4)).toEqual(unknown);
-    // Without the list of the country nothing is known, also when the oblasts next to Poland were read.
-    expect(brief(null)).toEqual(unknown);
-    expect(brief([])).toEqual({ text: 'brak nowych', short: 'brak', level: 'none' });
-    expect(brief([far({ since: '2022-12-10T22:22:00Z' })])).toEqual({ text: 'brak nowych', short: 'brak', level: 'none' });
-    expect(brief([far()])).toEqual({ text: 'w 1 obwodzie', short: 'teraz: 1', level: 'yellow' });
-    expect(brief([far(), far({ region: '8', level: 'red' })])).toEqual({ text: 'w 2 obwodach', short: 'teraz: 2', level: 'red' });
-    expect(brief([far(), far({ region: '31', part: null })])).toEqual({ text: 'w 2 miejscach', short: 'teraz: 2', level: 'yellow' });
+    expect(uaBrief(file([alarm()]), false, after(4))).toEqual({ text: 'nie wiemy', level: 'unknown' });
+    expect(uaBrief(file([]), false, after(0))).toEqual({ text: 'brak', near: true, level: 'none' });
+    expect(uaBrief(file([alarm({ raions: ['40', '38'] }), alarm({ id: '3' }), alarm({ id: '2', raions: [], part: 'X', level: 'red' })]), false, after(0))).toEqual({ text: '3', near: true, level: 'red' });
+    // An alarm far from Poland is for the map behind the button, not for its text.
+    expect(uaBrief({ ...file([]), country: [far()] }, false, after(0))).toMatchObject({ text: 'brak', level: 'none' });
   });
 });

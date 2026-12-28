@@ -227,7 +227,7 @@ a { color: var(--focus); }
 .ua-toggle--red { border-color: var(--ua-red-line); }
 .ua-toggle--yellow { border-color: var(--ua-yellow-line); }
 .ua-toggle__now { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 400; color: var(--ink-2); }
-.ua-toggle__text--phone { display: none; }
+.ua-toggle__near--phone { display: none; }
 .ua-toggle__now .ua__mark { width: 11px; height: 11px; }
 .ua-toggle--red .ua-toggle__now, .ua-toggle--yellow .ua-toggle__now { font-weight: 600; color: var(--ink); }
 .ua-toggle:hover { background: var(--hover); }
@@ -507,8 +507,8 @@ details[open] > .card__head::after { transform: rotate(-135deg); margin-top: 10p
   .ua__panel { position: static; width: auto; max-height: none; margin: 12px 20px 0; }
   .ua-toggle { padding: 4px 8px; font-size: 13px; }
   .ua-toggle__now { gap: 5px; font-size: 12px; }
-  .ua-toggle__text { display: none; }
-  .ua-toggle__text--phone { display: inline; }
+  .ua-toggle__near { display: none; }
+  .ua-toggle__near--phone { display: inline; }
   .ua-toggle .ua__flag { width: 16px; height: 11px; }
   .leaflet-control-zoom { display: none; }
   .facts { grid-template-columns: 84px minmax(0, 1fr); }

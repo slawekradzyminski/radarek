@@ -705,8 +705,14 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
           na Ukrainie
           <span className="ua-toggle__now">
             <span className={`ua__mark ua__mark--${uaBrief.level}`} aria-hidden="true" />
-            <span className="ua-toggle__text">{uaBrief.text}</span>
-            <span className="ua-toggle__text ua-toggle__text--phone">{uaBrief.short ?? uaBrief.text}</span>
+            {uaBrief.near ? (
+              <span>
+                <span className="ua-toggle__near">przy Polsce</span>
+                <span className="ua-toggle__near ua-toggle__near--phone">obok</span>: {uaBrief.text}
+              </span>
+            ) : (
+              uaBrief.text
+            )}
           </span>
         </button>
       )}
