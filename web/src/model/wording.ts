@@ -147,13 +147,14 @@ export function failingInSight(s: SourceStatus, src: Source): boolean {
   return Date.parse(s.last_check) - Date.parse(s.last_success) > AIR_ONE_FAILURE_MS;
 }
 
+/** A time alone would be read as today; after midnight it needs its day. */
+export const momentText = (iso: string, now: Date) => (formatDay(iso) === formatDay(now.toISOString()) ? formatTime(iso) : formatDateTime(iso));
+
 export function sourceHealthText(s: SourceStatus, src: Source, now: Date = new Date()): string {
   if (s.state === 'never') {
     return `${src.name}: brak danych, ${s.last_error ? `żaden odczyt się nie udał (${errorText(s.last_error)})` : 'źródło jeszcze nie odpowiedziało'}`;
   }
-  // A time alone would be read as today; after midnight it needs its day.
-  const sameDay = formatDay(s.last_success!) === formatDay(now.toISOString());
-  const when = sameDay ? formatTime(s.last_success!) : formatDateTime(s.last_success!);
+  const when = momentText(s.last_success!, now);
   if (s.state === 'stale') {
     const err = s.last_error ? ` (${errorText(s.last_error)})` : '';
     return `${src.name}: brak aktualnych danych${err}, ostatni poprawny odczyt ${when}`;

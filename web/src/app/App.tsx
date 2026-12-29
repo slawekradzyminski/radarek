@@ -51,7 +51,7 @@ export interface Geo {
 const availableOf = (d: DemoData) => new Set(d.sources.map((s) => s.category));
 
 export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; place: Place | null }) {
-  const { data, now } = useLiveData(initial);
+  const { data, now, link, retry } = useLiveData(initial);
   const phone = useMediaQuery(PHONE_QUERY);
   const mapRef = useRef<MapHandle>(null);
   const [toast, showToast] = useToast();
@@ -163,7 +163,7 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
   );
   const stations = useMemo(() => stationPins(shown, data.sources, kinds, only('air')), [shown, data, kinds, unfolded, historyOpen]);
   const model = useMemo(() => panelModel(snap, data.sources, selected), [snap, data, selected]);
-  const answer = useMemo(() => answerFor(model, snap, data.sources, selected, healthNow), [model, snap, data, selected, healthNow]);
+  const answer = useMemo(() => answerFor(model, snap, data.sources, selected, healthNow, link), [model, snap, data, selected, healthNow, link]);
 
   // Alarms in Ukraine: a layer of the present, apart from everything counted above.
   const [uaPicked, setUaPicked] = useState(false);
@@ -295,9 +295,9 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
             </section>
           ) : (
             <>
-              <AnswerSection {...placeProps} answer={answer} summary={model.summary} ctx={ctx} following={following} unplaced={unplacedRcb(snap, data.sources, selected).length} onShowUnplaced={() => select(null, false)} />
+              <AnswerSection {...placeProps} answer={answer} summary={model.summary} ctx={ctx} following={following} link={link} unplaced={unplacedRcb(snap, data.sources, selected).length} onShowUnplaced={() => select(null, false)} />
               {push && <NotifySection push={push} area={area} nameOf={nameOf} onDone={showToast} />}
-              <Banner snap={snap} sourceOf={sourceOf} healthNow={healthNow} />
+              <Banner snap={snap} sourceOf={sourceOf} healthNow={healthNow} link={link} onRetry={retry} />
             </>
           )}
         </div>

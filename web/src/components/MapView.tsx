@@ -144,6 +144,7 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
   };
 
   const fitPoland = (animate = false) => {
+    framing.current.userMoved = false;
     const { wide, phone } = latest.current;
     const bounds = wide ? ALL_UKRAINE : POLAND_BOUNDS;
     const edge = phone ? 4 : wide ? 8 : 24;
@@ -164,6 +165,7 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
   const focusArea = (code: string, animate = true) => {
     const layer = layers.current.get(code) as unknown as L.Polygon | undefined;
     if (!layer || !map.current) return;
+    framing.current.userMoved = false;
     const b = layer.getBounds();
     const opts: L.FitBoundsOptions = { padding: latest.current.phone ? [32, 32] : [90, 90], maxZoom: 9 };
     if (animate) map.current.flyToBounds(b, { ...opts, duration: 0.6 });
@@ -265,9 +267,16 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
     });
     resize.observe(el.current!);
     m.on('dragstart', () => (framing.current.userMoved = true));
-    const onWheel = () => (framing.current.userMoved = true);
+    // Every way to zoom by hand; Leaflet's own events do not tell it from ours.
+    const byHand = (e: Event) => {
+      if (e.type === 'touchstart' && (e as TouchEvent).touches.length < 2) return;
+      if (e.type === 'click' && !(e.target as Element).closest('.leaflet-control-zoom')) return;
+      framing.current.userMoved = true;
+    };
     const box = m.getContainer();
-    box.addEventListener('wheel', onWheel, { passive: true });
+    const ways = ['wheel', 'touchstart', 'dblclick', 'click'];
+    // Captured: Leaflet stops the clicks on its buttons.
+    for (const way of ways) box.addEventListener(way, byHand, { passive: true, capture: true });
 
     // Frame the view once layout has settled (fonts, banner, phone header).
     let cancelled = false;
@@ -283,7 +292,7 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
     return () => {
       cancelled = true;
       resize.disconnect();
-      box.removeEventListener('wheel', onWheel);
+      for (const way of ways) box.removeEventListener(way, byHand, { capture: true });
       m.remove();
       map.current = null;
     };

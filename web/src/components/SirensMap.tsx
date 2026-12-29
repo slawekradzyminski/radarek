@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { FETCH_TIMEOUT_MS } from '../app/config';
-import { readJson } from '../hooks/useLiveData';
+import { useMemo } from 'react';
+import { useJsonFile } from '../hooks/useJsonFile';
 import { drawn, projection } from '../model/drawing';
 import type { Mark, SirensMapModel } from '../model/sirens';
 import type { AreaInfo } from '../types';
@@ -31,21 +30,10 @@ interface Props {
 
 /** Where the messages apply. The search and the lists are the way in by keyboard. */
 export function SirensMap({ marks, selected, past, note, onSelect }: Props) {
-  const [geo, setGeo] = useState<{ counties: unknown; regions: unknown } | null>(null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    let left = false;
-    const read = (name: string) => readJson(`/geo/${name}.geojson`, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
-    Promise.all([read('powiaty'), read('wojewodztwa')])
-      .then(([counties, regions]) => !left && setGeo({ counties, regions }))
-      .catch((err) => {
-        console.warn('map failed', err);
-        if (!left) setFailed(true);
-      });
-    return () => {
-      left = true;
-    };
-  }, []);
+  const countyFile = useJsonFile<unknown>('/geo/powiaty.geojson', true);
+  const regionFile = useJsonFile<unknown>('/geo/wojewodztwa.geojson', true);
+  const geo = useMemo(() => (countyFile.data && regionFile.data ? { counties: countyFile.data, regions: regionFile.data } : null), [countyFile.data, regionFile.data]);
+  const failed = !geo && (countyFile.failed || regionFile.failed);
   const counties = useMemo(() => (geo ? draw<AreaInfo>(geo.counties) : []), [geo]);
   const regions = useMemo(() => (geo ? draw<{ woj: string }>(geo.regions) : []), [geo]);
 

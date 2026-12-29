@@ -70,6 +70,51 @@ test('turned on for a county, kept after a reload, moved to another and turned o
   expect(await page.evaluate(() => [localStorage.getItem('test/sub'), localStorage.getItem('radarek/powiadomienia')])).toEqual([null, null]);
 });
 
+/** Notifications on, as an earlier visit left them; `confirmed`: the address the server knew. */
+const left = (page: Page, confirmed: string | null, hoursAgo = 1) =>
+  page.addInitScript(({ confirmed, hoursAgo, key }) => {
+    // Registered by that visit too.
+    navigator.serviceWorker.getRegistration = async () => ({ pushManager: { getSubscription: () => PushManager.prototype.getSubscription() } }) as unknown as ServiceWorkerRegistration;
+    if (localStorage.getItem('radarek/powiadomienia')) return;
+    localStorage.setItem('radarek/powiadomienia', '1263');
+    localStorage.setItem('test/sub', JSON.stringify([...Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))]));
+    if (confirmed) localStorage.setItem('radarek/powiadomienia-zapis', JSON.stringify({ endpoint: confirmed, at: Date.now() - hoursAgo * 3_600_000 }));
+  }, { confirmed, hoursAgo, key: KEY });
+const NOW = 'https://fcm.googleapis.com/fcm/send/test';
+
+test('an address the browser changed is told to the server, once', async ({ page }) => {
+  await left(page, 'https://fcm.googleapis.com/fcm/send/old');
+  const asked = await open(page);
+  await expect.poll(() => asked.length).toBe(1);
+  expect(asked[0]).toMatchObject({ method: 'POST', body: { subscription: { endpoint: NOW }, county: '1263', old: 'https://fcm.googleapis.com/fcm/send/old' } });
+  expect(asked[0].body.test).toBeUndefined();
+  await expect(button(page)).toHaveText('Powiadomienia włączone');
+  await page.reload();
+  await expect(button(page)).toHaveText('Powiadomienia włączone');
+  await page.waitForTimeout(300);
+  expect(asked).toHaveLength(1);
+});
+
+test('the same address is confirmed once a day', async ({ page }) => {
+  await left(page, NOW, 25);
+  const asked = await open(page);
+  await expect.poll(() => asked.length).toBe(1);
+  expect(asked[0].body.old).toBeUndefined();
+});
+
+test('an address the server did not take is not shown as on, until it does', async ({ page }) => {
+  await left(page, 'https://fcm.googleapis.com/fcm/send/old');
+  const asked = await open(page, { answer: 502 });
+  await expect(button(page)).toHaveText('Powiadomienia: brak potwierdzenia');
+  await button(page).click();
+  await expect(page.locator('#notify-panel')).toContainText('mogą nie przychodzić');
+  await page.unroute('**/api/powiadomienia');
+  await page.route('**/api/powiadomienia', (r) => r.fulfill({ json: { ok: true } }));
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(button(page)).toHaveText('Powiadomienia włączone');
+  expect(asked).toHaveLength(1);
+});
+
 test('a refusal in the browser or by the push service leaves them off, and says why', async ({ page }) => {
   const asked = await open(page, { permission: 'denied' });
   await button(page).click();

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { FETCH_TIMEOUT_MS } from '../app/config';
-import { readJson } from '../hooks/useLiveData';
+import { readJson } from '../app/reading';
 import { fill, suggest, type AddressIndex, type AddressShard, type Suggestion } from '../model/suggest';
 import { SearchIcon } from './Icons';
 

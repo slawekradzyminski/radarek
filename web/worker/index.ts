@@ -143,7 +143,7 @@ export default {
     if (isAlertsRun(request)) return runAlerts(env);
     const url = new URL(request.url);
     if (url.pathname === '/data/imgw.json') {
-      const { value: view, metadata } = await env.RADAREK.getWithMetadata<{ at?: string }>(VIEW_KEY);
+      const { value: view, metadata } = await env.RADAREK.getWithMetadata<{ at?: string }>(VIEW_KEY, KV_CACHE);
       if (!view) {
         return Response.json(
           { error: 'no_data_yet: the first IMGW check has not run yet' },
@@ -164,7 +164,7 @@ export default {
       });
     }
     if (url.pathname === '/data/syreny.json') {
-      const sirens = await env.RADAREK.get(SIRENS_KEY);
+      const sirens = await env.RADAREK.get(SIRENS_KEY, KV_CACHE);
       if (!sirens) return Response.json({ error: 'no_data_yet: the voivodes\' messages have not been read yet' }, { status: 503, headers: { 'cache-control': 'no-store' } });
       return new Response(sirens, {
         headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=60' },

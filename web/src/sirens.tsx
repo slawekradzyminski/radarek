@@ -7,20 +7,19 @@ import './sirens.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import counties from '../../wasm/powiaty-index.json';
-import { DATA_URL, FETCH_TIMEOUT_MS } from './app/config';
+import { DATA_URL } from './app/config';
 import { placeFromUrl } from './app/place';
 import { SirensPage } from './components/SirensPage';
 import { ThemeButton } from './components/ThemeButton';
-import { readJson } from './hooks/useLiveData';
+import { pageLoaded, readPatiently, reloadOnReturn } from './app/reading';
 import type { AreaInfo, DemoData } from './types';
 
 // The header is in syreny.html, outside the page's root.
 createRoot(document.getElementById('theme')!).render(<ThemeButton />);
 
 const root = createRoot(document.getElementById('root')!);
-// The page's files are here, so the retries in syreny.html start anew.
-sessionStorage.removeItem('reload');
-Promise.all([readJson(DATA_URL, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) }), placeFromUrl(counties as AreaInfo[])])
+pageLoaded();
+Promise.all([readPatiently(DATA_URL), placeFromUrl(counties as AreaInfo[])])
   .then(([data, place]) =>
     root.render(
       <StrictMode>
@@ -30,6 +29,7 @@ Promise.all([readJson(DATA_URL, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) 
   )
   .catch((err) => {
     console.error(err);
+    reloadOnReturn();
     root.render(
       <section className="verdict verdict--plain" id="load-error">
         <h2>Nie udało się wczytać komunikatów</h2>

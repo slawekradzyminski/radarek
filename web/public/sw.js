@@ -52,5 +52,10 @@ self.addEventListener('pushsubscriptionchange', (e) => {
 async function renew(old, fresh) {
   if (!old) return;
   const subscription = fresh ?? (await self.registration.pushManager.subscribe(old.options));
-  await fetch(API, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ subscription, old: old.endpoint }) });
+  // Without a connection just now: a few tries. After that the page tells it when it is opened (usePush.ts).
+  for (const wait of [0, 5_000, 20_000]) {
+    await new Promise((go) => setTimeout(go, wait));
+    const r = await fetch(API, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ subscription, old: old.endpoint }) }).catch(() => null);
+    if (r && r.status < 500 && r.status !== 429) return;
+  }
 }

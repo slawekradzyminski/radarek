@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import counties from '../../../wasm/powiaty-index.json';
 import { useCommunes } from '../hooks/useCommunes';
 import { useHistoryFile } from '../hooks/useHistoryFile';
+import { linkOf } from '../app/reading';
 import { useLiveData } from '../hooks/useLiveData';
 import { useSirenFile } from '../hooks/useSirenFile';
 import { atNow } from '../model/ageing';
@@ -129,7 +130,7 @@ const TABS: { when: When; label: string }[] = [
 const SHOWN = 6;
 
 export function SirensPage({ initial, first }: { initial: DemoData; first: Place | null }) {
-  const { data, now } = useLiveData(initial);
+  const { data, now, link, retry } = useLiveData(initial);
   const [at, setAt] = useState(first);
   const code = at?.code ?? null;
   const { places, load } = useCommunes(AREAS);
@@ -156,9 +157,12 @@ export function SirensPage({ initial, first }: { initial: DemoData; first: Place
     document.title = pageTitle(true, place);
   }, [slug, place]);
 
-  // The first read of the voivodes' messages is still on its way.
-  const loading = !rso.file && !rso.failed;
-  const h = headline(m.verdict, place, m);
+  // The page slept, or has no connection: the sources are not to blame.
+  const links = [!m.rcbCurrent && link, !!rso.file && !m.rsoCurrent && linkOf(now, rso.readAt, rso.failures)];
+  const behind = m.verdict !== 'unknown' ? null : links.includes('failed') ? 'failed' : links.includes('reading') ? 'reading' : null;
+  // Or the first read of the voivodes' messages is still on its way.
+  const loading = (!rso.file && !rso.failed) || behind === 'reading';
+  const h = behind === 'failed' ? { title: 'Nie wiemy, bo nie udało się pobrać nowych danych', text: 'Sprawdź połączenie z internetem albo komunikaty bezpośrednio u źródła.' } : headline(m.verdict, place, m);
   const tone = m.verdict.startsWith('threat') ? 'threat' : m.verdict.startsWith('drill') ? 'drill' : 'plain';
   const rcb = snap.sources.find((s) => s.id === 'rcb-alert');
   const read = (at: string | null | undefined) => (at ? `${formatTime(at)}, ${agoText(at, now)}` : 'brak odczytu');
@@ -199,6 +203,11 @@ export function SirensPage({ initial, first }: { initial: DemoData; first: Place
           </p>
           <h2>{loading ? 'Sprawdzam komunikaty…' : h.title}</h2>
           {!loading && <p>{h.text}</p>}
+          {behind === 'failed' && (
+            <button type="button" className="btn" onClick={() => (retry(), rso.retry())}>
+              Spróbuj ponownie
+            </button>
+          )}
           {!loading && h.url && (
             <a className="answer__link" href={h.url} target="_blank" rel="noopener">
               Zobacz komunikat RCB ↗

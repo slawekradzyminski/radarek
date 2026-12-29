@@ -183,3 +183,21 @@ test.describe('phase 8: why do the sirens sound', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   });
 });
+
+test('a tab that slept without a connection blames the connection, and reads again on a tap', async ({ page }) => {
+  const data = JSON.parse(view);
+  for (const s of data.snapshots) s.alerts = [];
+  await open(page, '/syreny', rso([]), JSON.stringify(data));
+  await expect(page.locator('#verdict h2')).toContainText('Nie znaleźliśmy zapowiedzi');
+  let online = false;
+  await page.unroute('**/data/imgw.json');
+  await page.route('**/data/imgw.json', (r) => (online ? r.fulfill({ contentType: 'application/json', body: JSON.stringify(data) }) : r.abort()));
+  await page.clock.setSystemTime(new Date('2026-12-21T18:30:00Z'));
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.locator('#verdict h2')).toHaveText('Sprawdzam komunikaty…');
+  await expect(page.locator('#verdict h2')).toHaveText('Nie wiemy, bo nie udało się pobrać nowych danych', { timeout: 10_000 });
+  online = true;
+  await page.locator('#verdict').getByRole('button', { name: 'Spróbuj ponownie' }).click();
+  // Our server answered, with the same old file: now the source is to blame.
+  await expect(page.locator('#verdict h2')).toHaveText('Nie wiemy, bo nie mamy aktualnych danych');
+});

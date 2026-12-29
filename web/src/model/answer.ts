@@ -5,6 +5,7 @@ import { isAirThreat, isAirWatch, isSevere, unplacedRcb, type AreaCard } from '.
 import { relativeTime } from './brief';
 import { isDrought } from './hydro';
 import type { PanelModel } from './panel';
+import type { Link } from '../app/reading';
 import type { Snapshot, Source } from '../types';
 
 export interface Answer {
@@ -55,7 +56,7 @@ function names(cards: AreaCard[]): string {
   return titles.length > NAMED ? `${titles.slice(0, NAMED).join(', ')} i inne` : titles.join(', ');
 }
 
-export function answerFor(model: PanelModel, snap: Snapshot, sources: Source[], county: string | null, now: Date): Answer {
+export function answerFor(model: PanelModel, snap: Snapshot, sources: Source[], county: string | null, now: Date, link: Link = 'ok'): Answer {
   const category = (id: string) => sources.find((s) => s.id === id)?.category;
   const current = (cat: string) => {
     const of = snap.sources.filter((s) => category(s.id) === cat);
@@ -70,6 +71,8 @@ export function answerFor(model: PanelModel, snap: Snapshot, sources: Source[], 
     return { tone: 'unknown', cards: [], title: 'Nie wiemy, czy są alerty', text: 'Nie mamy danych z Alertów RCB. Sprawdź na stronie RCB.' };
   }
   if (!current('rcb')) {
+    if (link === 'reading') return { tone: 'unknown', cards: [], title: 'Sprawdzam alerty…', text: 'Wczytuję najnowsze dane.' };
+    if (link === 'failed') return { tone: 'unknown', cards: [], title: 'Nie wiemy, czy są alerty', text: 'Nie udało się pobrać nowych danych. Sprawdź połączenie z internetem albo stronę RCB.' };
     return { tone: 'unknown', cards: [], title: 'Nie wiemy, czy są alerty', text: 'Nie udało się ostatnio odczytać Alertów RCB. Sprawdź na stronie RCB.' };
   }
   if (county && unplacedRcb(snap, sources, county).length) {

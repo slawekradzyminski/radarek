@@ -1,3 +1,4 @@
+import type { Link } from '../app/reading';
 import { sameMessage, type Answer } from '../model/answer';
 import type { AreaInfo } from '../types';
 import { AlertCard, type CardContext } from './AlertCard';
@@ -12,6 +13,7 @@ interface Props {
   summary: string;
   ctx: CardContext;
   following: boolean;
+  link: Link;
   /** The county this browser opens with. */
   home: { code: string; label: string } | null;
   /** Null in the demo. */
@@ -65,7 +67,7 @@ export function PlaceRow({ area, title, home, onToggleHome, onHome, onClear, onC
 }
 
 /** The answer before anything else: is there an alert here, and what to expect. */
-export function AnswerSection({ answer, summary, ctx, following, onShowUnplaced, unplaced, ...place }: Props) {
+export function AnswerSection({ answer, summary, ctx, following, link, onShowUnplaced, unplaced, ...place }: Props) {
   return (
     <section className={`answer answer--${answer.tone}`} id="answer" aria-label="Najważniejsze teraz">
       <PlaceRow {...place} title="Teraz w Polsce" />
@@ -88,7 +90,7 @@ export function AnswerSection({ answer, summary, ctx, following, onShowUnplaced,
         </a>
       )}
       <p id="health" className="health">
-        <HealthLine snap={ctx.snap} sourceOf={ctx.sourceOf} following={following} now={ctx.healthNow} />
+        <HealthLine snap={ctx.snap} sourceOf={ctx.sourceOf} following={following} now={ctx.healthNow} link={link} />
       </p>
     </section>
   );

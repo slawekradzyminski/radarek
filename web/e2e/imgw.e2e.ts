@@ -211,9 +211,83 @@ test.describe('review 3: a slow request', () => {
     await page.clock.fastForward('05:00');
     await expect.poll(() => net.waiting.length).toBe(1);
 
+    // The page is behind, which is not the source's fault.
     await page.clock.fastForward('01:31:00');
-    await expect(page.locator('#banner')).toContainText('brak aktualnych danych');
-    await expect(page.locator('#health')).toContainText('1 źródło bez aktualnych danych');
+    await expect(page.locator('#banner')).toContainText('widzisz stan z 16:30');
+    await expect(page.locator('#banner')).not.toContainText('brak aktualnych danych');
+    await expect(page.locator('#health')).toContainText('stan z 16:30');
+  });
+});
+
+test.describe('a tab that slept', () => {
+  /** The page's own reads after the first, answered by `later`; the tab comes back after three hours. */
+  async function comeBack(page: import('@playwright/test').Page, later: (route: import('@playwright/test').Route, call: number) => unknown) {
+    let calls = 0;
+    await page.unroute('**/data/imgw.json');
+    await page.route('**/data/imgw.json', (route) => {
+      calls += 1;
+      return calls === 1 ? route.fulfill({ contentType: 'application/json', body: view }) : later(route, calls - 1);
+    });
+    await page.goto('/?powiat=1206');
+    await expect(page.locator('#health')).toContainText('16:30');
+    // Only the clock moves: the timers of a frozen tab do not run.
+    await page.clock.setSystemTime(new Date('2026-12-21T18:30:00Z'));
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  }
+  /** The next file as the Worker would have it three hours later. */
+  const fresh = () => fixture('imgw-view-next').replaceAll('2026-12-21T15:40:00Z', '2026-12-21T18:30:00Z');
+
+  test('says it is reading, and does not blame the source, until the answer comes', async ({ page }) => {
+    let release = () => {};
+    const held = new Promise<void>((done) => (release = done));
+    await comeBack(page, async (route) => {
+      await held;
+      await route.fulfill({ contentType: 'application/json', body: fresh() });
+    });
+    const banner = page.locator('#banner');
+    await expect(banner).toContainText('Wczytuję najnowsze dane');
+    await expect(banner).toContainText('16:30');
+    await expect(banner).not.toContainText('brak aktualnych danych');
+    await expect(page.locator('#health')).toContainText('Wczytuję najnowsze dane');
+    release();
+    await expect(banner).toBeHidden();
+    await expect(page.locator('#health')).toContainText('19:30');
+  });
+
+  test('a first read lost to a waking network is repeated within seconds', async ({ page }) => {
+    await comeBack(page, (route, call) => (call === 1 ? route.abort() : route.fulfill({ contentType: 'application/json', body: fresh() })));
+    await expect(page.locator('#health')).toContainText('19:30');
+    await expect(page.locator('#banner')).toBeHidden();
+  });
+
+  test('without a connection it says so and gives a button that reads again', async ({ page }) => {
+    let online = false;
+    await comeBack(page, (route) => (online ? route.fulfill({ contentType: 'application/json', body: fresh() }) : route.abort()));
+    const banner = page.locator('#banner');
+    await expect(banner).toContainText('Nie udało się pobrać nowych danych', { timeout: 10_000 });
+    await expect(banner).toContainText('brak danych nie oznacza braku zagrożeń');
+    online = true;
+    await banner.getByRole('button', { name: 'Spróbuj ponownie' }).click();
+    await expect(banner).toBeHidden();
+    await expect(page.locator('#health')).toContainText('19:30');
+  });
+
+  test('a request frozen with the tab does not hold up the new one', async ({ page }) => {
+    let calls = 0;
+    await page.unroute('**/data/imgw.json');
+    await page.route('**/data/imgw.json', (route) => {
+      calls += 1;
+      if (calls === 1) return route.fulfill({ contentType: 'application/json', body: view });
+      if (calls === 3) return route.fulfill({ contentType: 'application/json', body: fresh() });
+    });
+    await page.goto('/?powiat=1206');
+    await expect(page.locator('#health')).toContainText('16:30');
+    await page.clock.setSystemTime(new Date('2026-12-21T15:32:00Z'));
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await expect.poll(() => calls).toBe(2);
+    await page.clock.setSystemTime(new Date('2026-12-21T18:30:00Z'));
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await expect(page.locator('#health')).toContainText('19:30');
   });
 });
 

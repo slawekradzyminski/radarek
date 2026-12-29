@@ -7,13 +7,13 @@ import './ukraine.css';
 
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { pageLoaded } from './app/reading';
 import { ThemeButton } from './components/ThemeButton';
 import { UkrainePage } from './components/UkrainePage';
 
 // The header is in ukraina.html, outside the page's root.
 createRoot(document.getElementById('theme')!).render(<ThemeButton />);
-// The page's files are here, so the retries in ukraina.html start anew.
-sessionStorage.removeItem('reload');
+pageLoaded();
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <UkrainePage />

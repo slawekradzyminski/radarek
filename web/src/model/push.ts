@@ -28,3 +28,15 @@ export const PUSH_ERRORS: Record<PushError, string> = {
   blocked: 'Ta przeglądarka nie pozwoliła włączyć powiadomień. W trybie prywatnym zwykle nie działają.',
   failed: 'Nie udało się połączyć z Radarkiem. Spróbuj ponownie za chwilę.',
 };
+
+/** What our server last confirmed to this browser. */
+export interface Confirmed {
+  endpoint: string;
+  at: number;
+}
+
+const CONFIRM_MS = 24 * 3_600_000;
+
+/** Another address at once, the same one once a day. */
+export const confirmDue = (last: Confirmed | null, endpoint: string, now: number): boolean =>
+  last?.endpoint !== endpoint || !(now - last.at < CONFIRM_MS && now >= last.at);

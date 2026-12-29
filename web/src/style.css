@@ -311,6 +311,7 @@ a { color: var(--focus); }
   padding: 10px 14px; border-radius: 12px; background: var(--warn-bg); border: 1px solid var(--warn-line);
   color: var(--warn-ink); font-size: 14px; line-height: 1.45;
 }
+.banner .btn { display: block; margin-top: 8px; }
 .banner svg { width: 18px; height: 18px; flex: none; margin-top: 1px; fill: none; stroke: currentColor; stroke-width: 2; }
 
 .legend { margin: 0; padding: 12px 24px 14px; list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 22px; font-size: 15px; }

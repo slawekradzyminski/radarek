@@ -127,3 +127,16 @@ test('nothing runs off the screen, and the pages lead to it', async ({ page }) =
   await expect(page).toHaveURL(/\/ukraina$/);
   await expect(page.locator('h1')).toHaveText('Alarmy na Ukrainie');
 });
+
+test('a read lost when the tab wakes is repeated within seconds', async ({ page }) => {
+  let calls = 0;
+  await open(page, () => {
+    calls += 1;
+    if (calls === 2) return null;
+    return calls === 1 ? file() : file(ALARMS, { last_success: '2026-12-21T18:30:00Z' });
+  });
+  await expect(verdict(page)).toContainText('Sprawdzone: 16:30');
+  await page.clock.setSystemTime(new Date('2026-12-21T18:30:00Z'));
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(verdict(page)).toContainText('Sprawdzone: 19:30');
+});

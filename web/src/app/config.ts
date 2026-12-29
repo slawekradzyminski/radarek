@@ -28,23 +28,26 @@ export const PROCESSING_DOC = 'https://github.com/slawekradzyminski/radarek/blob
 export const CONTACT = 'kontakt@radarek.pl';
 
 /**
- * The Worker checks RCB every minute, and so does the page; an unchanged file is
- * not sent again. A little less than AGE_MS, whose ticks drift.
- */
-export const REFETCH_MS = 50_000;
-/**
  * Alarms in Ukraine: the Worker checks every minute and they are out of date
  * after three, so the page asks twice a minute while the layer is on, and once
  * for the button that opens it.
  */
 export const UA_REFETCH_MS = 30_000;
 export const UA_BRIEF_MS = 60_000;
-/** How often the open page re-ages the followed snapshot against the clock. */
+/**
+ * How often the open page re-ages the followed snapshot against the clock. The
+ * Worker checks RCB every minute, and so does the page; an unchanged file is
+ * not sent again.
+ */
 export const AGE_MS = 60_000;
 /** A request that hangs longer is abandoned; the last data stays. */
 export const FETCH_TIMEOUT_MS = 20_000;
 /** Back to a tab after this long: fetch at once. */
 export const VISIBLE_REFETCH_MS = 30_000;
+/** After a failed request, the next ones come this soon: a phone just woken has no network yet. */
+export const RETRY_MS = [2_000, 5_000, 10_000];
+/** No answer from our server for this long: old data is the page's fault, not the source's. */
+export const BEHIND_MS = 3 * 60_000;
 
 export const PHONE_QUERY = '(max-width: 760px)';
 

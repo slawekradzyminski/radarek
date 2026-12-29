@@ -1,6 +1,7 @@
 import { CATEGORY_LABEL } from '../model/categories';
 import { agoText, formatTime, plural } from '../model/format';
-import { failingInSight, sourceHealthText } from '../model/wording';
+import type { Link } from '../app/reading';
+import { failingInSight, momentText, sourceHealthText } from '../model/wording';
 import type { Snapshot, Source } from '../types';
 import { WarnIcon } from './Icons';
 
@@ -9,6 +10,7 @@ interface LineProps {
   sourceOf: (id: string) => Source;
   following: boolean;
   now: Date;
+  link: Link;
 }
 
 /**
@@ -18,7 +20,19 @@ interface LineProps {
  * less often and past days are all it tells, so its time is only in the list
  * below, and it is named here after two failures in a row.
  */
-export function HealthLine({ snap, sourceOf, following, now }: LineProps) {
+export function HealthLine({ snap, sourceOf, following, now, link }: LineProps) {
+  // The page has not reached our server: that says nothing of the sources.
+  if (link !== 'ok') {
+    return (
+      <>
+        <span className="dot dot--warn" />
+        <span>
+          {link === 'reading' ? 'Wczytuję najnowsze dane' : 'Nie udało się pobrać nowych danych'}
+          <span className="ago"> · stan z {momentText(snap.at, now)}</span>
+        </span>
+      </>
+    );
+  }
   const kind = (id: string) => CATEGORY_LABEL[sourceOf(id).category] ?? sourceOf(id).name;
   const bad = snap.sources.filter((x) => x.state !== 'current');
   if (bad.length) {
@@ -57,23 +71,45 @@ export function HealthLine({ snap, sourceOf, following, now }: LineProps) {
   );
 }
 
-/** Sources without current data: the page shows the last good state and says so. */
-export function Banner({ snap, sourceOf, healthNow }: { snap: Snapshot; sourceOf: (id: string) => Source; healthNow: Date }) {
+interface BannerProps {
+  snap: Snapshot;
+  sourceOf: (id: string) => Source;
+  healthNow: Date;
+  link: Link;
+  onRetry: () => void;
+}
+
+/**
+ * Sources without current data: the page shows the last good state and says so.
+ * When the page itself is behind, it says that instead, and can read again.
+ */
+export function Banner({ snap, sourceOf, healthNow, link, onRetry }: BannerProps) {
   const bad = snap.sources.filter((x) => x.state !== 'current');
   return (
     <div id="banner" className="banner" role="status" hidden={!bad.length}>
       {bad.length > 0 && (
         <>
           <WarnIcon />
-          <span>
-            {bad.map((x, i) => (
-              <span key={x.id}>
-                {i > 0 && <br />}
-                {sourceHealthText(x, sourceOf(x.id), healthNow)}
-              </span>
-            ))}
-            . Pokazujemy ostatni poprawny stan — brak danych nie oznacza braku zagrożeń.
-          </span>
+          {link === 'ok' ? (
+            <span>
+              {bad.map((x, i) => (
+                <span key={x.id}>
+                  {i > 0 && <br />}
+                  {sourceHealthText(x, sourceOf(x.id), healthNow)}
+                </span>
+              ))}
+              . Pokazujemy ostatni poprawny stan — brak danych nie oznacza braku zagrożeń.
+            </span>
+          ) : link === 'reading' ? (
+            <span>Wczytuję najnowsze dane. Na razie widzisz stan z {momentText(snap.at, healthNow)}.</span>
+          ) : (
+            <span>
+              Nie udało się pobrać nowych danych. Widzisz stan z {momentText(snap.at, healthNow)} — brak danych nie oznacza braku zagrożeń. Sprawdź połączenie z internetem.
+              <button className="btn" type="button" onClick={onRetry}>
+                Spróbuj ponownie
+              </button>
+            </span>
+          )}
         </>
       )}
     </div>

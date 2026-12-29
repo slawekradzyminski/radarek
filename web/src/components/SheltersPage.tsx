@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { FETCH_TIMEOUT_MS } from '../app/config';
-import { readJson } from '../hooks/useLiveData';
+import { readJson } from '../app/reading';
 import { findAddress, findPick, type FoundPlace } from '../model/address';
 import { formatDay, plural } from '../model/format';
 import { distanceText, nearest, type Access, type Shelter, type ShelterIndex, type ShelterRow } from '../model/shelters';

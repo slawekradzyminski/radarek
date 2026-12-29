@@ -14,7 +14,7 @@ interface Props {
 /** "Powiadamiaj mnie" under the answer for a county, and the way to turn it off from anywhere. */
 export function NotifySection({ push, area, nameOf, onDone }: Props) {
   const [open, setOpen] = useState(false);
-  const { support, county, busy, error } = push;
+  const { support, county, busy, unsure, error } = push;
   // What it says is about one county.
   useEffect(() => {
     setOpen(false);
@@ -23,7 +23,7 @@ export function NotifySection({ push, area, nameOf, onDone }: Props) {
   if (!area && !county) return null;
 
   const here = !!area && county === area.teryt;
-  const label = !county ? 'Powiadamiaj mnie' : here ? 'Powiadomienia włączone' : `Powiadomienia: ${nameOf(county)}`;
+  const label = !county ? 'Powiadamiaj mnie' : unsure ? 'Powiadomienia: brak potwierdzenia' : here ? 'Powiadomienia włączone' : `Powiadomienia: ${nameOf(county)}`;
   const turnOn = async () => {
     if (await push.turnOn(area!.teryt)) {
       setOpen(false);
@@ -58,6 +58,11 @@ export function NotifySection({ push, area, nameOf, onDone }: Props) {
           )}
           {support === 'yes' && (
             <>
+              {county && unsure && (
+                <p className="notify__error" role="alert">
+                  Radarek nie potwierdził zapisu, więc powiadomienia mogą nie przychodzić. Spróbujemy ponownie, gdy wrócisz na tę stronę. Możesz też je wyłączyć i włączyć jeszcze raz.
+                </p>
+              )}
               {!county && (
                 <p>
                   Damy znać na tym urządzeniu, gdy pojawi się nowe ostrzeżenie: <strong>{area!.label}</strong>.
