@@ -3,22 +3,19 @@ import { useEffect, useImperativeHandle, useRef, type Ref, type RefObject } from
 import { BASE_FILL, BASE_STROKE, COLORS, FIRE, HYDRO_SHAPES, PLANNED, REGION_STROKE, REGIONAL_FILL, RIVER, THREAT, UKRAINE } from '../app/config';
 import type { CoverageInfo, Planned, StationPin } from '../model/alerts';
 import type { Degree, FireAreas } from '../model/fire';
-import { droneLines, isOld } from '../model/drones';
 import { gaugeState, type Gauge } from '../model/gauges';
 import type { HydroGeo, HydroShape } from '../model/hydro';
 import { beside, besidePoland, citiesAt, clearest, fitting, type Box, type WarningLabel } from '../model/mapLabels';
 import { REGIONS } from '../model/raions';
 import type { PlaceState, Standing, UaBrief } from '../model/ukraine';
 import type { AreaInfo } from '../types';
-import { DRONE_SIZE, droneHtml, type DronesOnMap } from './DroneMark';
+import type { DronesOnMap } from './DroneMark';
+import { ALL_UKRAINE, AREA_TIP, EVERYTHING, REGION_NAMES, SMOOTH, UKRAINE_MIN_ZOOM, addDrones, addLand, createMap, esc, keepFramed, tipHtml, type Framing, type Land } from './baseMap';
 
 const POLAND_BOUNDS = L.latLngBounds([49.0, 14.1], [54.85, 24.15]);
 
-const ALL_UKRAINE = L.latLngBounds([44.3, 22.1], [52.4, 40.3]);
 /** With most of Poland beside it, where there is room. */
 const WITH_POLAND = L.latLngBounds([44.3, 17.5], [54, 40.3]);
-/** As far as the map can be dragged. The land in sasiedzi.json ends at 2° E; the rest of the west is room for the column. */
-const EVERYTHING = L.latLngBounds([40.5, -6], [62.8, 46]);
 const MIN_ZOOM = 5;
 
 /** Where the left edge of the button goes: around Lviv, clear of the Polish border. */
@@ -45,15 +42,8 @@ export interface MapHandle {
 
 export type Rivers = GeoJSON.FeatureCollection<GeoJSON.Geometry, { name: string; main: boolean }>;
 
-/** The land around Poland and the names on it (points). */
-export type Land = GeoJSON.FeatureCollection<GeoJSON.Geometry, { name: string; sea?: boolean; near?: GeoJSON.Position }>;
-
 /** Below this zoom the pins lose their text. */
 const CLOSE = 7.5;
-/** From this zoom the oblasts under an alarm are named. */
-const REGION_NAMES = 6.75;
-/** Leaflet thins out each shape on its own; at its default of 1 the curves get corners. */
-const SMOOTH = 0.4;
 /** From this zoom the counties are named. */
 const NAMES = 8;
 
@@ -98,8 +88,6 @@ interface Props {
   onSelect: (code: string) => void;
 }
 
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-
 /** The rings of a county, of one part or more. */
 function ringsOf(shape: L.Polygon): L.LatLng[][] {
   const parts = shape.getLatLngs() as L.LatLng[][] | L.LatLng[][][];
@@ -131,7 +119,7 @@ export function MapView({ ref, column, counties, voivodeships, coverage, planned
   const latest = useRef({ coverage, planned, regional, selected, phone, tooltip, onSelect, onRegion, wide: !!ukraine });
   latest.current = { coverage, planned, regional, selected, phone, tooltip, onSelect, onRegion, wide: !!ukraine };
   // Until the person moves the map, a resize keeps the intended framing.
-  const framing = useRef({ ready: false, userMoved: false });
+  const framing = useRef<Framing>({ ready: false, userMoved: false });
 
   const styleArea = (code: string) => {
     const layer = layers.current.get(code);
@@ -191,47 +179,24 @@ export function MapView({ ref, column, counties, voivodeships, coverage, planned
 
   // Build the map once per boundary file.
   useEffect(() => {
-    const m = L.map(el.current!, {
-      zoomControl: false,
-      minZoom: MIN_ZOOM,
-      maxZoom: 11,
-      zoomSnap: 0.25,
-      zoomDelta: 0.5,
-      maxBounds: EVERYTHING,
-      maxBoundsViscosity: 0.8,
-      renderer: L.svg({ padding: 0.5 }),
-      attributionControl: false,
-      // On a phone one finger scrolls the page; two move and zoom the map.
-      dragging: !latest.current.phone,
-    });
+    const m = createMap(el.current!, { phone: latest.current.phone, minZoom: MIN_ZOOM, inset: covered });
     map.current = m;
     // Above the counties, below the pins; a click goes through to the county.
-    for (const [name, z] of [['land', 390], ['ukraine', 390], ['land-names', 391], ['fire', 402], ['hydro', 405], ['rivers', 410], ['veil', 415], ['drones', 610]] as const) {
+    for (const [name, z] of [['fire', 402], ['hydro', 405], ['rivers', 410], ['veil', 415]] as const) {
       const pane = m.createPane(name);
       pane.style.zIndex = String(z);
-      if (name !== 'ukraine' && name !== 'drones') pane.style.pointerEvents = 'none';
+      pane.style.pointerEvents = 'none';
     }
-    // Zoom about the middle of what is in sight, not of what is under the column too.
-    const zoomBy = (d: number) => m.setZoomAround(m.getSize().add([covered(), 0]).divideBy(2), m.getZoom() + d);
-    m.zoomIn = (d = m.options.zoomDelta!) => zoomBy(d);
-    m.zoomOut = (d = m.options.zoomDelta!) => zoomBy(-d);
-    L.control.zoom({ position: 'topright', zoomInTitle: 'Przybliż', zoomOutTitle: 'Oddal' }).addTo(m);
 
     layers.current.clear();
     L.geoJSON(counties, {
-      ...({ smoothFactor: SMOOTH } as L.PolylineOptions),
+      ...SMOOTH,
       style: (f) => ({ color: BASE_STROKE, weight: 0.7, fillColor: BASE_FILL, fillOpacity: 1, className: `area area-${(f?.properties as AreaInfo).teryt}` }),
       onEachFeature: (f, layer) => {
         const a = f.properties as AreaInfo;
         const path = layer as L.Path;
         layers.current.set(a.teryt, path);
-        path.bindTooltip(
-          () => {
-            const [line, ...more] = latest.current.tooltip(a.teryt);
-            return `${esc(a.label)}<small>${esc(line)}</small>${more.map((x) => `<small>${esc(x)}</small>`).join('')}`;
-          },
-          { sticky: true, direction: 'top', offset: [0, -8], className: 'area-tip', opacity: 1 },
-        );
+        path.bindTooltip(() => tipHtml([a.label, ...latest.current.tooltip(a.teryt)]), AREA_TIP);
         path.on('mouseover', () => {
           outline.current?.remove();
           if (latest.current.selected === a.teryt) return;
@@ -248,7 +213,7 @@ export function MapView({ ref, column, counties, voivodeships, coverage, planned
     regions.current.clear();
     L.geoJSON(voivodeships, {
       interactive: false,
-      ...({ smoothFactor: SMOOTH } as L.PolylineOptions),
+      ...SMOOTH,
       style: () => ({ color: REGION_STROKE, weight: 1.1, fill: false }),
       onEachFeature: (f, layer) => regions.current.set((f.properties as { woj: string }).woj, layer as L.Polygon),
     }).addTo(m);
@@ -268,42 +233,12 @@ export function MapView({ ref, column, counties, voivodeships, coverage, planned
     for (const path of layers.current.values()) path.getElement()?.setAttribute('tabindex', '-1');
 
     // The banner and the phone header change the map's size; keep the view centred.
-    const resize = new ResizeObserver(() => {
-      m.invalidateSize();
-      const f = framing.current;
-      if (f.ready && !f.userMoved) {
-        if (latest.current.selected) focusArea(latest.current.selected, false);
-        else fitPoland();
-      }
+    const stop = keepFramed(m, framing.current, () => {
+      if (latest.current.selected) focusArea(latest.current.selected, false);
+      else fitPoland();
     });
-    resize.observe(el.current!);
-    m.on('dragstart', () => (framing.current.userMoved = true));
-    // Every way to zoom by hand; Leaflet's own events do not tell it from ours.
-    const byHand = (e: Event) => {
-      if (e.type === 'touchstart' && (e as TouchEvent).touches.length < 2) return;
-      if (e.type === 'click' && !(e.target as Element).closest('.leaflet-control-zoom')) return;
-      framing.current.userMoved = true;
-    };
-    const box = m.getContainer();
-    const ways = ['wheel', 'touchstart', 'dblclick', 'click'];
-    // Captured: Leaflet stops the clicks on its buttons.
-    for (const way of ways) box.addEventListener(way, byHand, { passive: true, capture: true });
-
-    // Frame the view once layout has settled (fonts, banner, phone header).
-    let cancelled = false;
-    void document.fonts.ready.then(() =>
-      requestAnimationFrame(() => {
-        if (cancelled) return;
-        m.invalidateSize();
-        if (latest.current.selected) focusArea(latest.current.selected, false);
-        else fitPoland();
-        framing.current.ready = true;
-      }),
-    );
     return () => {
-      cancelled = true;
-      resize.disconnect();
-      for (const way of ways) box.removeEventListener(way, byHand, { capture: true });
+      stop();
       m.remove();
       map.current = null;
     };
@@ -398,7 +333,7 @@ export function MapView({ ref, column, counties, voivodeships, coverage, planned
       const county = layers.current.get(code) as L.Polygon | undefined;
       if (!county) continue;
       const { fillColor, color, weight, dashArray } = county.options;
-      L.polygon(county.getLatLngs() as L.LatLng[][], { ...({ smoothFactor: SMOOTH } as L.PolylineOptions), pane: 'fire', interactive: false, fillColor, fillOpacity: 1, color, weight, dashArray, className: 'over-fire' }).addTo(alerts);
+      L.polygon(county.getLatLngs() as L.LatLng[][], { ...SMOOTH, pane: 'fire', interactive: false, fillColor, fillOpacity: 1, color, weight, dashArray, className: 'over-fire' }).addTo(alerts);
     }
     return () => {
       layer.remove();
@@ -425,46 +360,7 @@ export function MapView({ ref, column, counties, voivodeships, coverage, planned
     }
   }, [gauges, counties, voivodeships]);
 
-  // Land under everything; what is left of the background is the sea.
-  useEffect(() => {
-    const m = map.current;
-    if (!m || !land) return;
-    const layer = L.geoJSON(land, {
-      pane: 'land',
-      interactive: false,
-      ...({ smoothFactor: SMOOTH } as L.PolylineOptions),
-      style: (f) =>
-        f!.geometry.type === 'MultiLineString'
-          ? { className: 'land-border', color: 'var(--map-abroad-line)', weight: f!.properties.name === 'granice' ? 1.4 : 0.8, fill: false }
-          : { className: 'land', fillColor: 'var(--map-abroad)', fillOpacity: 1, stroke: false },
-      filter: (f) => f.geometry.type !== 'Point',
-    }).addTo(m);
-    const names = L.layerGroup().addTo(m);
-    // Each name in the first of its places with room for it, or not at all.
-    const draw = () => {
-      names.clearLayers();
-      const { x: width, y: height } = m.getSize();
-      for (const { geometry, properties: p } of land.features) {
-        if (geometry.type !== 'Point') continue;
-        const half = p.name.length * 3.5 + 6;
-        const fits = ([lon, lat]: GeoJSON.Position) => {
-          const { x, y } = m.latLngToContainerPoint([lat, lon]);
-          return x > covered() + half && x < width - half && y > 10 && y < height - 10;
-        };
-        const at = [geometry.coordinates, ...(p.near ? [p.near] : [])].find(fits);
-        if (!at) continue;
-        const icon = L.divIcon({ className: '', html: `<span class="land-label${p.sea ? ' land-label--sea' : ''}" data-name="${esc(p.name)}">${esc(p.name)}</span>`, iconSize: [0, 0] });
-        L.marker([at[1], at[0]], { icon, pane: 'land-names', interactive: false, keyboard: false }).addTo(names);
-      }
-    };
-    draw();
-    m.on('moveend resize', draw);
-    return () => {
-      m.off('moveend resize', draw);
-      layer.remove();
-      names.remove();
-    };
-  }, [land, counties, voivodeships]);
+  useEffect(() => (map.current && land ? addLand(map.current, land, covered) : undefined), [land, counties, voivodeships]);
 
   // Oblasts of Ukraine: under the counties, so the Polish border stays ours.
   const regionGeo = ukraine?.geo ?? null;
@@ -494,7 +390,7 @@ export function MapView({ ref, column, counties, voivodeships, coverage, planned
       },
       onEachFeature: (f, path) => {
         const { uid } = f.properties as { uid: string };
-        path.bindTooltip(`Ukraina, ${esc(nameOf(uid))}`, { sticky: true, direction: 'top', offset: [0, -8], className: 'area-tip', opacity: 1 });
+        path.bindTooltip(`Ukraina, ${esc(nameOf(uid))}`, AREA_TIP);
         path.on('click', () => latest.current.onRegion(uid));
       },
     }).addTo(m);
@@ -525,23 +421,7 @@ export function MapView({ ref, column, counties, voivodeships, coverage, planned
     };
   }, [regionGeo, ukraine, counties, voivodeships]);
 
-  // Drones: a mark at the last reported position. It is not moved along its
-  // course, which the source mostly presumes. The panel lists them for the keyboard.
-  useEffect(() => {
-    const m = map.current;
-    if (!m || !drones) return;
-    const group = L.layerGroup().addTo(m);
-    for (const d of drones.list) {
-      if (!d.at) continue;
-      const old = drones.stale || isOld(d, drones.now);
-      const icon = L.divIcon({ className: 'drone', html: droneHtml(d.kind, d.heading, old), iconSize: [DRONE_SIZE, DRONE_SIZE] });
-      const [name, ...more] = droneLines(d, drones.now);
-      L.marker([d.at.lat, d.at.lon], { icon, pane: 'drones', keyboard: false, zIndexOffset: old ? -1000 : 0 })
-        .bindTooltip(`${esc(name)}${more.map((x) => `<small>${esc(x)}</small>`).join('')}`, { direction: 'top', offset: [0, -16], className: 'area-tip', opacity: 1 })
-        .addTo(group);
-    }
-    return () => void group.remove();
-  }, [drones, counties, voivodeships]);
+  useEffect(() => (map.current && drones ? addDrones(map.current, drones) : undefined), [drones, counties, voivodeships]);
 
   // The layer widens the view; without it the map goes back to its place.
   const wide = !!ukraine;
@@ -550,9 +430,9 @@ export function MapView({ ref, column, counties, voivodeships, coverage, planned
     if (wasWide.current === wide) return;
     wasWide.current = wide;
     const m = map.current!;
-    // All of Ukraine needs a wider view than Poland does; on the way back the limit waits for the map.
+    // On the way back the limit waits for the map.
     // So do the limits of dragging: they would push Ukraine back under the panel.
-    if (wide) m.setMinZoom(4.25).setMaxBounds(undefined);
+    if (wide) m.setMinZoom(UKRAINE_MIN_ZOOM).setMaxBounds(undefined);
     else m.once('moveend', () => void (!latest.current.wide && m.setMinZoom(MIN_ZOOM).setMaxBounds(EVERYTHING)));
     if (!wide && latest.current.selected) focusArea(latest.current.selected);
     else fitPoland(true);

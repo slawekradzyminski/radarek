@@ -316,7 +316,9 @@ a { color: var(--focus); }
 .ua__mark--stale, .ua__mark--unknown { background: var(--edge); border: 1px dashed var(--ink-3); }
 .raion { cursor: pointer; }
 .map--ukraine .land-label[data-name='Ukraina'] { display: none; }
-#map { height: 100%; background: var(--map-water); font: inherit; }
+#map { height: 100%; }
+/* Two classes: Leaflet's own rule may come later. */
+.map-frame .leaflet-container, .ua-map.leaflet-container { background: var(--map-water); font: inherit; }
 /* Counties are clicked, not tabbed to; the zoom buttons and links keep the focus ring. */
 .leaflet-container path:focus { outline: none; }
 .leaflet-container a:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }

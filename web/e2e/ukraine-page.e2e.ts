@@ -37,11 +37,13 @@ test('says in how many places there is an alarm, and nothing about Poland', asyn
 
 test('the map is as wide as the page', { tag: '@phone' }, async ({ page }) => {
   await open(page, () => file());
-  const map = await page.locator('svg.ua-map').boundingBox();
+  await page.locator('.um-place').first().waitFor();
+  const map = await page.locator('.ua-map').boundingBox();
   const main = await page.locator('main').boundingBox();
   expect(map!.width).toBeGreaterThanOrEqual(main!.width - 40);
   // No name is cut at the edge.
-  for (const name of await page.locator('.um-land-name').all()) expect((await name.boundingBox())!.x).toBeGreaterThanOrEqual(map!.x);
+  await expect(page.locator('.ua-map .land-label', { hasText: 'Polska' })).toBeVisible();
+  for (const name of await page.locator('.ua-map .land-label:visible').all()) expect((await name.boundingBox())!.x).toBeGreaterThanOrEqual(map!.x);
 });
 
 test('the map colours raions, and the list tells of oblasts', async ({ page }) => {
@@ -50,10 +52,10 @@ test('the map colours raions, and the list tells of oblasts', async ({ page }) =
   await expect(page.locator('#ua-list li')).toHaveCount(2);
   await expect(page.locator('#ua-list')).toContainText('Alarm powietrzny: rakiety balistyczne');
   await expect(page.locator('#ua-standing')).toContainText('Alarmy dłuższe niż dwa tygodnie: 1');
-  await expect(page.locator('.um-city text')).toHaveText(['Lwów', 'Kijów', 'Charków', 'Odessa', 'Dniepr', 'Krym']);
+  await expect(page.locator('.um-city, .raion-label')).toHaveText(['Kijów', 'Lwów', 'Charków', 'Odessa', 'Dniepr', 'Krym']);
   // Poland is a neighbour like the others, without its voivodeships.
   await expect(page.locator('.um-poland')).toHaveCount(1);
-  await expect(page.locator('.um-land-name')).toHaveText(['Polska', 'Białoruś', 'Rosja', 'Słowacja', 'Węgry', 'Rumunia', 'Mołdawia', 'Morze Czarne']);
+  for (const name of ['Polska', 'Białoruś', 'Rosja', 'Słowacja', 'Węgry', 'Rumunia', 'Mołdawia', 'Morze Czarne']) await expect(page.locator(`.ua-map .land-label[data-name="${name}"]`)).toHaveCount(1);
   await expect(page.locator('.um-place--standing')).toHaveCount(10);
   // One raion of Volyn, and all five of the oblast of Chernihiv.
   await expect(page.locator('.um-place--yellow')).toHaveCount(1);
@@ -61,6 +63,31 @@ test('the map colours raions, and the list tells of oblasts', async ({ page }) =
   await expect(page.locator('#ua-key-alarms')).toContainText('stałe 1');
   await page.locator('.um-place[data-uid="29"]').first().click();
   await expect(page.locator('#ua-picked')).toHaveText('Krym: alarm trwa stale od 10 grudnia 2022');
+});
+
+test('the map moves, zooms and tells of a place as the one of the home page', async ({ page }) => {
+  await open(page, () => file());
+  const lviv = page.locator('.um-place[data-uid="27"]').first();
+  await lviv.hover();
+  await expect(page.locator('.area-tip')).toHaveText('obwód lwowskibez alarmu');
+  const width = async () => (await lviv.boundingBox())!.width;
+  const before = await width();
+  await page.getByRole('button', { name: 'Przybliż' }).click();
+  await expect.poll(width).toBeGreaterThan(before * 1.3);
+  await expect(page.locator('.ua-map .leaflet-zoom-anim')).toHaveCount(0);
+  const x = async () => (await lviv.boundingBox())!.x;
+  const [at, box] = [await x(), (await page.locator('.ua-map').boundingBox())!];
+  await page.mouse.move(box.x + 300, box.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 400, box.y + 200, { steps: 5 });
+  // Held still first, so the map does not glide on.
+  await page.clock.runFor(200);
+  await page.mouse.up();
+  await expect.poll(x).toBeGreaterThan(at + 50);
+  // A new read recolours the map and leaves it where the person moved it.
+  const moved = await x();
+  await page.clock.runFor(61_000);
+  expect(Math.abs((await x()) - moved)).toBeLessThan(2);
 });
 
 test('without the list for the whole country it is unknown where', async ({ page }) => {
@@ -151,10 +178,10 @@ test('a read lost when the tab wakes is repeated within seconds', async ({ page 
 test('drones are on the map, in words under it, and can be turned off', async ({ page }) => {
   // The third is in Lublin: not shown.
   await open(page, () => file(), () => [drone('1', 51.2, 24.9), drone('2', 48.5, 33, { kind: 'recon', heading: null, region: '15', place: 'Знам’янка', toward: false }), drone('3', 51.25, 22.57)]);
-  await expect(page.locator('.um-drone')).toHaveCount(2);
-  await expect(page.locator('.um-drone .drone-mark__beak')).toHaveCount(1);
+  await expect(page.locator('.ua-map .drone')).toHaveCount(2);
+  await expect(page.locator('.ua-map .drone .drone-mark__beak')).toHaveCount(1);
   await expect(page.locator('#ua-key-drones')).toContainText('rozpoznawcze 1');
-  await page.locator('.um-drone').first().click();
+  await page.locator('.ua-map .drone-mark__shape').first().click();
   await expect(page.locator('#ua-picked')).toContainText(/^Dron uderzeniowy\. Leci w stronę: Kowel, obwód wołyński\. Ok\. \d+0 km od Polski\./);
   await page.locator('.um-place[data-uid="15"]').first().click();
   await expect(page.locator('#ua-picked')).toHaveText('Obwód kirowohradzki: bez alarmu');
@@ -162,7 +189,7 @@ test('drones are on the map, in words under it, and can be turned off', async ({
   await page.locator('#ua-list .is-picked summary').click();
   await expect(page.locator('#ua-list .is-picked .ua__reports')).toContainText('Miejsce zgłoszenia: Znamjanka, obwód kirowohradzki');
   await page.getByLabel('Drony').click();
-  await expect(page.locator('.um-drone')).toHaveCount(0);
+  await expect(page.locator('.ua-map .drone')).toHaveCount(0);
 });
 
 test('without the drones the alarms stay, and nothing is claimed of drones', async ({ page }) => {

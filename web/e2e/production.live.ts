@@ -40,5 +40,6 @@ for (const [path, sign] of [['/syreny', '#verdict h2'], ['/ukraina', '#verdict h
     await page.goto(path);
     await expect(page.locator(sign)).toHaveText(/\S/);
     await expect(page.locator(sign)).not.toContainText(/Sprawdzam|Nie wiemy/);
+    if (path === '/ukraina') await expect(page.locator('.um-place')).toHaveCount(138);
     expect(errors).toEqual([]);
   });

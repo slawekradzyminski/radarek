@@ -6,36 +6,13 @@
 .ua-page__map { min-width: 0; }
 .page main .verdict--ua-red { border: 2px solid var(--ua-red-line); }
 .page main .verdict--ua-yellow { border: 2px solid var(--ua-yellow-line); }
-.ua-map { display: block; width: 100%; border-radius: 12px; background: var(--map-water); }
-.ua-map--wait { aspect-ratio: 3 / 2; }
-/* As on the main map: what is left of the background is the sea. */
-.um-land { fill: var(--map-abroad); }
-.um-border { fill: none; stroke: var(--map-abroad-line); stroke-width: 1.2; vector-effect: non-scaling-stroke; }
-.um-border--coast { stroke-width: .8; }
-.um-land-name { font-size: calc(19 * var(--unit)); stroke-width: .2em; fill: var(--ink-3); stroke: var(--map-abroad); paint-order: stroke; stroke-linejoin: round; font-weight: 500; pointer-events: none; }
-.um-land-name--sea { stroke: var(--map-water); font-style: italic; }
-/* The fill covers the borders inside. */
-.um-poland { fill: var(--map-abroad); stroke: var(--map-abroad-line); stroke-width: 2.4; paint-order: stroke; }
-.um-edge { fill: none; stroke: var(--map-abroad); stroke-width: 6; vector-effect: non-scaling-stroke; }
-.um-place { fill: var(--map-base); stroke: var(--map-line); stroke-width: .7; cursor: pointer; }
-.um-place:hover { fill: var(--hover); }
-.um-place--red { fill: var(--ua-red); }
-.um-place--yellow { fill: var(--ua-yellow); }
-.um-place--stale { fill: var(--edge); }
-.um-oblast { stroke: var(--map-region); stroke-width: 1.3; }
-.um-oblast { fill: none; pointer-events: none; }
-.um-poland, .um-place, .um-oblast { vector-effect: non-scaling-stroke; }
-.um-hatch-base { fill: var(--map-base); }
-.um-hatch { fill: var(--map-region); opacity: .6; }
-.um-place--part { fill-opacity: .5; }
-.um-place--red:hover, .um-place--yellow:hover, .um-place--stale:hover { filter: brightness(.94); }
-.um-city { pointer-events: none; }
-.um-city circle { r: calc(4 * var(--unit)); fill: var(--ink); }
-.um-city text { font-size: calc(22 * var(--unit)); stroke-width: .24em; fill: var(--ink); stroke: var(--page); paint-order: stroke; stroke-linejoin: round; font-weight: 600; }
-
-/* A disc of about 20 px at each width, as the letters above. */
-.um-drone { cursor: pointer; }
-.um-drone__mark { transform: scale(calc(1.35 * var(--unit-n))); }
+.ua-map { height: 480px; border-radius: 12px; isolation: isolate; }
+/* One shape: the fill covers the borders of the voivodeships. */
+.um-poland { paint-order: stroke; }
+/* Over the hatching. */
+.ua-map .raion-label { color: var(--ink); text-shadow: 0 0 3px var(--map-base), 0 0 3px var(--map-base), 0 0 3px var(--map-base); }
+.um-place { cursor: pointer; }
+.um-place:hover { filter: brightness(.94); }
 
 .ua-rows { margin: 8px 0 16px; padding: 0; list-style: none; border-bottom: 1px solid var(--line); }
 .ua-rows li { display: flex; gap: 14px; padding: 12px 8px; border-top: 1px solid var(--line); }
@@ -50,26 +27,15 @@
 .ua-page .ua-key .ua__check--old { padding: 8px 10px; border: 1px solid var(--warn-line); border-radius: 8px; background: var(--warn-bg); color: var(--warn-ink); }
 #ua-abroad { margin-top: 24px; }
 
-/* `--unit` is a 600th of the map's width: letters keep about the same size on the screen. */
-@media (max-width: 599px) {
-  .ua-map { width: calc(100% + 40px); margin: 0 -20px; border-radius: 0; }
-}
-@media (min-width: 600px) {
-  .um-land-name { font-size: calc(13 * var(--unit)); }
-  .um-city text { font-size: calc(15 * var(--unit)); }
-  .um-city circle { r: calc(3 * var(--unit)); }
-  .um-drone__mark { transform: scale(calc(.8 * var(--unit-n))); }
+@media (max-width: 760px) {
+  .ua-map { width: calc(100% + 40px); height: min(92vw, 380px); margin: 0 -20px; border-radius: 0; }
 }
 @media (min-width: 960px) {
   /* The answer in one line, and the whole map in the window under it. */
   .page main .ua-page .verdict { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 24px; }
   .ua-page .verdict p { margin: 0; }
   .ua-page .verdict .verdict__read { margin-left: auto; }
-  .ua-map { max-height: max(480px, calc(100vh - 220px)); }
-  .um-land-name { font-size: calc(8.5 * var(--unit)); }
-  .um-city text { font-size: calc(10 * var(--unit)); }
-  .um-city circle { r: calc(2 * var(--unit)); }
-  .um-drone__mark { transform: scale(calc(.55 * var(--unit-n))); }
+  .ua-map { height: clamp(480px, calc(100vh - 220px), 760px); }
   .ua-key { display: grid; grid-template-columns: repeat(3, 1fr); column-gap: 40px; }
   .ua-key > p { grid-column: 1 / -1; }
   .ua-rows { display: grid; grid-template-columns: 1fr 1fr; column-gap: 40px; }
