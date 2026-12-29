@@ -92,7 +92,7 @@ test.describe('phase 8: why do the sirens sound', () => {
     await expect(page.locator('#verdict h2')).toContainText('Nie wiemy');
   });
 
-  test('the map marks the places and selects a county', async ({ page }) => {
+  test('the map marks the places and selects a county', { tag: '@phone' }, async ({ page }) => {
     await open(page, '/syreny', rso([message('1', 'drill', '16')]));
     await expect(page.locator('.sm-county--threat[data-code="0662"]')).toHaveCount(1);
     await expect(page.locator('.sm-region--drill')).toHaveCount(1);
@@ -173,7 +173,7 @@ test.describe('phase 8: why do the sirens sound', () => {
     expect((await request.get('/nie-ma-takiej')).status()).toBe(404);
   });
 
-  test('the map page leads here with the county, and nothing overflows', async ({ page }) => {
+  test('the map page leads here with the county, and nothing overflows', { tag: '@phone' }, async ({ page }) => {
     await open(page, '/?powiat=1261', rso([]));
     await expect(page.locator('.shelter-link')).toHaveAttribute('href', '/schronienie');
     await page.locator('.siren-link').click();

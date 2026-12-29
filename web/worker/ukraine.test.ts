@@ -96,6 +96,10 @@ describe('alerts of other countries', () => {
     expect(read.abroad).toMatchObject([{ id: '70', place: 'Vilniaus apskritis', within: null, poland: false, threats: ['drones'] }, { id: '71', poland: true }]);
   });
 
+  it('one that ended is not listed', () => {
+    expect(parseAlarms(body([row(), { ...lithuania, finished_at: '2026-12-23T19:45:00Z' }])).abroad).toEqual([]);
+  });
+
   it('do not fail the alarms near Poland, whatever their shape', () => {
     const odd = [{ ...lithuania, location_oblast: null }, { ...lithuania, started_at: 'x' }, { ...lithuania, alert_type: null, id: null }];
     const read = parseAlarms(body([row(), ...odd]));

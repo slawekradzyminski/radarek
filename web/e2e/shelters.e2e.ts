@@ -31,7 +31,7 @@ async function find(page: Page, text: string) {
   await page.getByRole('button', { name: 'Szukaj' }).click();
 }
 
-test('an address leads to the nearest points, also in the next county', async ({ page }) => {
+test('an address leads to the nearest points, also in the next county', { tag: '@phone' }, async ({ page }) => {
   await open(page, { 'Testowo, Długa 5': [place({})] });
   await expect(page.locator('#shelter-date')).toContainText('21 grudnia 2026');
   const own: string[] = [];
@@ -105,7 +105,7 @@ test('suggestions: a street is picked by keyboard, then its number is typed', as
   expect(asked).toEqual(['Testowo, Długa 5']);
 });
 
-test('suggestions: a tap on a whole address searches at once; Escape closes the list', async ({ page }) => {
+test('suggestions: a tap on a whole address searches at once; Escape closes the list', { tag: '@phone' }, async ({ page }) => {
   await open(page, { 'Testowo, Długa 5': [place({ simc: '0000001', ulic: '00007' })] });
   const field = page.getByRole('combobox', { name: 'Twój adres' });
   await field.pressSequentially('długa 5');

@@ -36,6 +36,8 @@ describe('hydro areas', () => {
 
   it('only warnings in force are drawn', () => {
     for (const state of ['upcoming', 'expired', 'withdrawn'] as const) expect(hydroShapes(snap([alert({ state })]), sources, all, index).size).toBe(0);
+    // Before the list is opened, only the highest level.
+    expect(hydroShapes(snap([alert({})]), sources, all, index, (a) => a.level === '3').size).toBe(0);
   });
 });
 

@@ -37,8 +37,8 @@ describe('parseDrones', () => {
     expect(read.missiles!.map((d) => [d.kind, d.model])).toEqual([['missile', null], ['missile', 'Kalibr'], ['missile', 'Ch-101'], ['ballistic', 'Iskander'], ['kab', null]]);
   });
   it('counts what it cannot read, and keeps the rest', () => {
-    const read = parseDrones(body(threat({ lat: null }), threat({ confirmedAt: null, updatedAt: 'x' }), threat({ type: 'new-kind' }), null, threat()));
-    expect([read.missed, read.drones.length]).toEqual([4, 1]);
+    const read = parseDrones(body(threat({ lat: null }), threat({ lon: null }), threat({ lat: 91 }), threat({ lon: 181 }), threat({ confirmedAt: null, updatedAt: 'x' }), threat({ type: 'new-kind' }), null, threat()));
+    expect([read.missed, read.drones.length]).toEqual([7, 1]);
   });
   it('an unknown region is not guessed, and a missing course is not north', () => {
     expect(parseDrones(body(threat({ region: 'Чорне море', heading: null }))).drones[0]).toMatchObject({ region: null, heading: null });

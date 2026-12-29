@@ -63,10 +63,18 @@ const localImgw = (): Plugin => ({
   },
 });
 
+/** Vitest only: Vite cannot read the adapter compiled to WebAssembly, and no unit test runs it. */
+const noAdapter = (): Plugin => ({
+  name: 'radarek-no-adapter',
+  enforce: 'pre',
+  resolveId: (id) => (id.endsWith('.wasm?module') ? '\0adapter' : null),
+  load: (id) => (id === '\0adapter' ? 'export default {}' : null),
+});
+
 export default defineConfig(({ command, isPreview }) => ({
   // The Cloudflare plugin builds the Worker for `cf deploy`, and `vite preview`
   // runs that build in the Workers runtime. The dev server stays plain Vite.
-  plugins: [react(), ...(command === 'build' || isPreview ? [cloudflare()] : [localImgw()])],
+  plugins: [react(), ...(command === 'build' || isPreview ? [cloudflare()] : [localImgw(), ...(process.env.VITEST ? [noAdapter()] : [])])],
   // Five pages: the map, /syreny, /ukraina, /schronienie and /prywatnosc.
   environments: { client: { build: { rollupOptions: { input: { index: 'index.html', syreny: 'syreny.html', ukraina: 'ukraina.html', schronienie: 'schronienie.html', prywatnosc: 'prywatnosc.html' } } } } },
   server: { host: '127.0.0.1', port: 5173, strictPort: true },

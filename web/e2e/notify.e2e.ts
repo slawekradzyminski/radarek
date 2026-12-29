@@ -44,7 +44,7 @@ async function open(page: Page, { key = KEY as string | null, permission = 'gran
 }
 const button = (page: Page) => page.locator('#notify');
 
-test('turned on for a county, kept after a reload, moved to another and turned off', async ({ page }) => {
+test('turned on for a county, kept after a reload, moved to another and turned off', { tag: '@phone' }, async ({ page }) => {
   const asked = await open(page);
   await button(page).click();
   await expect(page.locator('#notify-panel')).toContainText('Nie zastępują SMS-ów od RCB');
@@ -154,7 +154,7 @@ test('without a key, in the demo and for all of Poland there is no button', asyn
 
 test.describe('on an iPhone', () => {
   test.use({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Mobile/15E148 Safari/604.1' });
-  test('Safari says how to add the page to the home screen', async ({ page }) => {
+  test('Safari says how to add the page to the home screen', { tag: '@phone-only' }, async ({ page }) => {
     await open(page, { api: false });
     await button(page).click();
     await expect(page.locator('#notify-panel')).toContainText('Do ekranu początkowego');

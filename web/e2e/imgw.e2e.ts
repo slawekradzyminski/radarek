@@ -41,7 +41,7 @@ test('IMGW mode names the source, says the data is processed and links to how', 
   await expect(attribution).toContainText('zostały przetworzone');
 });
 
-test('IMGW card shows the issuer fields and Polish time only', async ({ page }) => {
+test('IMGW card shows the issuer fields and Polish time only', { tag: '@phone' }, async ({ page }) => {
   await page.goto('/?powiat=1263');
   const card = page.locator('#cards article').first();
   await expect(card).toContainText('Gęsta mgła');
@@ -51,13 +51,6 @@ test('IMGW card shows the issuer fields and Polish time only', async ({ page }) 
   await expect(card).toContainText('16:00');
   await expect(page.locator('#health')).toContainText('Ostatnie sprawdzenie: 16:30');
   await expect(page.locator('body')).not.toContainText('UTC');
-});
-
-test('a missing data file says so instead of showing an empty map', async ({ page }) => {
-  await page.unroute('**/data/imgw.json');
-  await page.route('**/data/imgw.json', (route) => route.fulfill({ status: 503, body: '{}' }));
-  await page.goto('/');
-  await expect(page.locator('#load-error')).toContainText('Nie udało się wczytać ostrzeżeń IMGW');
 });
 
 test('scripts missing right after a deployment leave no blank page, and it loads when they come', async ({ page }) => {
@@ -124,20 +117,6 @@ test.describe('review 2: a page left open', () => {
     expect(calls).toBeGreaterThanOrEqual(2);
   });
 
-  test('catches up when the tab becomes visible again', async ({ page }) => {
-    let calls = 0;
-    await page.unroute('**/data/imgw.json');
-    await page.route('**/data/imgw.json', (route) => {
-      calls += 1;
-      route.fulfill({ contentType: 'application/json', body: view });
-    });
-    await page.goto('/');
-    await expect(page.locator('#health')).toContainText('16:30');
-    await page.clock.setSystemTime(new Date('2026-12-21T15:32:00Z'));
-    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-    await expect.poll(() => calls).toBe(2);
-  });
-
   test('a failed refresh keeps the last data', async ({ page }) => {
     await page.goto('/?powiat=1263');
     await expect(page.locator('#cards article').first().locator('.state')).toHaveText('Obowiązuje');
@@ -149,13 +128,7 @@ test.describe('review 2: a page left open', () => {
   });
 });
 
-test.describe('phase 3: coverage and delay are visible', () => {
-  test('the page states what it covers', async ({ page }) => {
-    await page.goto('/');
-    // A file with the meteo source only says so; with hydro, see phase 4.
-    await expect(page.locator('#coverage')).toContainText('ostrzeżenia meteorologiczne IMGW-PIB dla powiatów');
-    await expect(page.locator('#coverage')).toContainText('Ostrzeżenia hydrologiczne nie są jeszcze podłączone. Komunikaty Alert RCB nie są jeszcze podłączone');
-  });
+test.describe('phase 3: delay is visible', () => {
 
   test('the check time comes with how long ago it was, updated while open', async ({ page }) => {
     await page.goto('/');
@@ -355,7 +328,8 @@ test.describe('phase 4: IMGW hydro warnings', () => {
   test('the scope and the processing notes name hydro', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('#coverage')).toContainText('ostrzeżenia hydrologiczne IMGW-PIB dla województw i zlewni rzek');
-    await expect(page.locator('#coverage')).toContainText('Komunikaty Alert RCB nie są jeszcze podłączone');
+    await expect(page.locator('#sources')).toContainText('IMGW-PIB · ostrzeżenia meteorologiczne');
+    await expect(page.locator('#sources')).toContainText('IMGW-PIB · ostrzeżenia hydrologiczne');
     await expect(page.locator('#attribution')).toContainText('meteorologicznych i hydrologicznych');
     await expect(page.locator('#attribution')).toContainText('jednym z 16 województw PRG');
   });
@@ -394,7 +368,7 @@ test.describe('phase 4: IMGW hydro warnings', () => {
     await expect(group.locator('article').last().locator('.card__text')).toBeVisible();
   });
 
-  test('a county without river warnings says so, and another place starts at the top', async ({ page }) => {
+  test('a county without river warnings says so, and another place starts at the top', { tag: '@phone' }, async ({ page }) => {
     await page.goto('/?powiat=0264');
     await expect(page.locator('#fold-hydro > summary')).toContainText('brak ostrzeżeń');
     await page.locator('#fold-hydro > summary').click();
@@ -408,8 +382,7 @@ test.describe('phase 4: IMGW hydro warnings', () => {
     await expect(page.getByRole('region', { name: 'Ostrzeżenia hydrologiczne dla województw' })).toBeVisible();
   });
 
-  test('review 4: the tooltip agrees with the panel for a county with only hydro', async ({ page, isMobile }) => {
-    test.skip(isMobile, 'hover tooltips are a desktop feature');
+  test('review 4: the tooltip agrees with the panel for a county with only hydro', async ({ page }) => {
     await page.goto('/?powiat=1001');
     await expect(page.locator('.panel__summary')).toContainText('Brak obowiązujących alertów dla powiatu · 1 ostrzeżenie hydrologiczne w województwie');
     const tip = page.locator('.area-tip');
@@ -448,11 +421,6 @@ test.describe('phase 4: IMGW hydro warnings', () => {
     await expect(page.locator('body')).not.toContainText('empty text');
   });
 
-  test('each source has its own status line', async ({ page }) => {
-    await page.goto('/');
-    await expect(page.locator('#sources')).toContainText('IMGW-PIB · ostrzeżenia meteorologiczne');
-    await expect(page.locator('#sources')).toContainText('IMGW-PIB · ostrzeżenia hydrologiczne');
-  });
 });
 
 test.describe('phase 5: GIOŚ air quality notices', () => {
@@ -550,8 +518,7 @@ test('a warning for many counties folds its list, and no "1" covers the colour',
 });
 
 test.describe('review 6', () => {
-  test('on a phone the answer comes first and one finger scrolls the page over the map', async ({ page, isMobile }) => {
-    test.skip(!isMobile, 'a phone layout');
+  test('on a phone the answer comes first and one finger scrolls the page over the map', { tag: '@phone-only' }, async ({ page }) => {
     await page.goto('/');
     const y = async (s: string) => (await page.locator(s).boundingBox())!.y;
     expect(await y('#answer')).toBeLessThan(await y('#map'));

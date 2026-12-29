@@ -23,7 +23,7 @@ test.describe('phase 7: Alert RCB', () => {
     await expect(page.locator('.card', { hasText: 'Atak powietrzny na Ukrainę' }).locator('.state')).toHaveText('Obowiązuje');
   });
 
-  test('the threat fills the answer, comes once and is dark on the map', async ({ page }) => {
+  test('the threat fills the answer, comes once and is dark on the map', { tag: '@phone' }, async ({ page }) => {
     await page.goto('/?powiat=0662');
     await expect(page.locator('#answer')).toHaveCSS('background-color', 'rgb(76, 29, 149)');
     await expect(page.locator('#answer .card__text').first()).toBeInViewport({ ratio: 1 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countryFireText, countyFire, countyFireText, fireNow, type FireCode, type FireFile, type FireAreas } from './fire';
+import { countryFireText, countyFire, countyFireText, fireNow, inSeason, type FireCode, type FireFile, type FireAreas } from './fire';
 
 const summer = new Date('2027-07-10T12:00:00Z');
 const winter = new Date('2026-12-28T12:00:00Z');
@@ -12,6 +12,11 @@ describe('danger of forest fires', () => {
     expect(fireNow(file([-2, 0], '2026-10-22T11:00:00Z', winter), winter).state).toBe('off');
     expect(fireNow(file([-2], '2026-10-22T11:00:00Z', new Date('2026-12-20T12:00:00Z')), winter).state).toBe('unknown');
     expect(fireNow(null, winter).state).toBe('unknown');
+  });
+
+  it('the season is from 1 March to 30 September in Poland', () => {
+    const days = ['2027-02-28T22:59:00Z', '2027-02-28T23:00:00Z', '2027-09-30T21:59:00Z', '2027-09-30T22:00:00Z'];
+    expect(days.map((d) => inSeason(new Date(d)))).toEqual([false, true, true, false]);
   });
 
   it('shows a degree set outside the usual season', () => {
@@ -28,6 +33,8 @@ describe('danger of forest fires', () => {
     expect(text([1, 3, 1], '1465')).toBe('zagrożenie duże w części powiatu');
     expect(text([-2, 2, 1], '1465')).toBe('zagrożenie średnie w części powiatu');
     expect(text([3, 3, -1], '1261')).toBe('teren bez prognozy');
+    // One part without a forecast, the other only without news.
+    expect(text([-1, -2, 1], '1465')).toBe('brak aktualnych danych');
     expect(text([3, 3, -2], '1261')).toBe('brak aktualnych danych');
   });
 

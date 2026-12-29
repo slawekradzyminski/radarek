@@ -37,7 +37,7 @@ test.describe('acceptance from PLAN.md', () => {
     await expect(items.nth(1)).toContainText('Odwołano');
   });
 
-  test('page has no horizontal overflow', async ({ page }) => {
+  test('page has no horizontal overflow', { tag: '@phone-only' }, async ({ page }) => {
     await open(page);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow).toBeLessThanOrEqual(0);
@@ -45,7 +45,7 @@ test.describe('acceptance from PLAN.md', () => {
 });
 
 test.describe('review 1, bug 4: search field follows the selection', () => {
-  test('clearing the selection empties the field; a map click fills it', async ({ page }) => {
+  test('clearing the selection empties the field; a map click fills it', { tag: '@phone' }, async ({ page }) => {
     await open(page);
     const search = page.getByRole('combobox', { name: /Szukaj/ });
     await search.fill('tarnow');

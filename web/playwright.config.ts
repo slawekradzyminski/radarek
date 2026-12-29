@@ -20,13 +20,17 @@ export default defineConfig({
     // recognise Playwright as a bot, so its script never loads here.
     launchOptions: { args: ['--host-resolver-rules=MAP static.cloudflareinsights.com ~NOTFOUND'] },
   },
+  // Each test runs once, on a desktop. Tagged @phone, it runs on a phone too: where the layout,
+  // a finger or the small map can change the result. Tagged @phone-only, it runs just there.
   projects: [
     {
       name: 'desktop',
+      grepInvert: /@phone-only/,
       use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } },
     },
     {
       name: 'mobile',
+      grep: /@phone/,
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width: 390, height: 844 },

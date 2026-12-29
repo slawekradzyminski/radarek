@@ -121,8 +121,7 @@ test('a request for the alarms in Ukraine frozen with the tab does not hold up t
   await expect(page.locator('#verdict')).toContainText('Sprawdzone: 19:30');
 });
 
-test('a map zoomed with the button stays there when its size changes', async ({ page, isMobile }) => {
-  test.skip(isMobile, 'a phone has no zoom buttons');
+test('a map zoomed with the button stays there when its size changes', async ({ page }) => {
   await page.goto('/');
   const county = page.locator('path.area-1465');
   await expect(county).toBeVisible();

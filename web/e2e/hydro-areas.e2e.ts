@@ -98,7 +98,7 @@ test('rivers are drawn only with the river list open and let clicks through', as
   await expect(page.locator('path.river')).toHaveCount(0);
 });
 
-test('the map names the warnings, the neighbours and the sea', async ({ page, isMobile }) => {
+test('the map names the warnings, the neighbours and the sea', { tag: '@phone' }, async ({ page, isMobile }) => {
   await open(page, '/');
   await expect(page.locator('.warning-label', { hasText: isMobile ? 'Wzrost wody' : 'Wezbranie lub wzrost wody' })).toHaveCount(1);
   await expect(page.locator('path.land').first()).toBeAttached();
@@ -114,7 +114,7 @@ test('the map names the warnings, the neighbours and the sea', async ({ page, is
   await expect(page.locator('#regional')).toContainText('Woda w rzece się podnosi');
 });
 
-test('far out the map names cities, and no name covers another or a button', async ({ page, isMobile }) => {
+test('far out the map names cities, and no name covers another or a button', { tag: '@phone' }, async ({ page, isMobile }) => {
   await open(page, '/');
   await expect(page.locator('.area-label--far', { hasText: 'Warszawa' })).toHaveCount(1);
   if (isMobile) expect(await page.locator('.area-label--far').count()).toBeLessThanOrEqual(6);
@@ -126,7 +126,7 @@ test('far out the map names cities, and no name covers another or a button', asy
   expect(overlaps).toEqual([]);
 });
 
-test('a selected county stands out and no two names overlap', async ({ page }) => {
+test('a selected county stands out and no two names overlap', { tag: '@phone' }, async ({ page }) => {
   await open(page, '/?powiat=2413');
   await expect(page.locator('.area-label--selected')).toHaveText('pow. tarnogórski');
   await expect(page.locator('path.focus-veil')).toBeVisible();
@@ -140,8 +140,7 @@ test('a selected county stands out and no two names overlap', async ({ page }) =
   await expect(page.locator('path.focus-veil')).toHaveCount(0);
 });
 
-test('a link to a county opens close to it, also when the page settles meanwhile', async ({ page, isMobile }) => {
-  test.skip(isMobile, 'the size of the map changes on a desktop');
+test('a link to a county opens close to it, also when the page settles meanwhile', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/?dane=demo&powiat=2801');
   await page.locator('#map svg').first().waitFor();
@@ -149,8 +148,7 @@ test('a link to a county opens close to it, also when the page settles meanwhile
   await expect(page.locator('.area-label--selected')).toHaveText('pow. bartoszycki');
 });
 
-test('a click on a distant map brings the county closer', async ({ page, isMobile }) => {
-  test.skip(isMobile, 'taps on a phone have always done so');
+test('a click on a distant map brings the county closer', async ({ page }) => {
   await open(page, '/');
   await page.locator('path.area-1465').click();
   await expect(page.locator('.area-label--selected')).toHaveText('Warszawa');

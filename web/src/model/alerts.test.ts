@@ -108,6 +108,19 @@ describe('phase 4: voivodeship-wide hydro warnings', () => {
     expect([...regionalCoverage(snap, [meteo, hydro], all)].map(([c, i]) => [c, i.count])).toEqual([['10', 1]]);
     expect(regionalCoverage(snap, [meteo, hydro], new Set(['meteo'])).size).toBe(0);
   });
+  it('is out of date only when no source of its warnings was read lately', () => {
+    const two = (states: string[]): Snapshot => ({
+      ...snap,
+      sources: ['imgw-meteo', 'rcb-alert'].map((id, i) => ({ id, state: states[i] })) as Snapshot['sources'],
+      alerts: [alert('m', 'imgw-meteo', ['1061']), alert('r', 'rcb-alert', ['1061'])],
+      by_area: { '1061': ['m', 'r'].map((key) => ({ key, covers_now: true, revisions: [1] })) },
+    });
+    const rcb = { ...meteo, id: 'rcb-alert', category: 'rcb' };
+    const staleOnly = (...states: string[]) => coverage(two(states), [meteo, rcb], new Set(['meteo', 'rcb'])).get('1061')!.staleOnly;
+    expect([staleOnly('current', 'current'), staleOnly('stale', 'current'), staleOnly('stale', 'stale')]).toEqual([false, false, true]);
+    const river = (state: string) => regionalCoverage({ ...snap, sources: [{ id: 'imgw-hydro', state }] as Snapshot['sources'] }, [meteo, hydro], all).get('10')!.stale;
+    expect([river('current'), river('stale')]).toEqual([false, true]);
+  });
   it('a warning its issuer no longer lists is left to the history', () => {
     const snap = at('10:30');
     const gone = { ...snap, alerts: snap.alerts.map((a) => ({ ...a, state: 'withdrawn' as const })) };

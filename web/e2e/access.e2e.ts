@@ -49,7 +49,7 @@ test('"Wróć do teraz" leaves the keyboard at the heading', async ({ page }) =>
   await expect(page.locator('h1')).toBeFocused();
 });
 
-test('an oblast and the way back to the list keep the keyboard in the panel', async ({ page }) => {
+test('an oblast and the way back to the list keep the keyboard in the panel', { tag: '@phone' }, async ({ page }) => {
   await page.goto('/');
   await press(page, page.locator('#ua-toggle'));
   await expect(page.locator('#ua-close')).toBeFocused();
@@ -61,8 +61,7 @@ test('an oblast and the way back to the list keep the keyboard in the panel', as
   await expect(row).toBeFocused();
 });
 
-test('on a touch screen the small links and folds are 44 px high', async ({ page, isMobile }) => {
-  test.skip(!isMobile, 'a mouse needs less room');
+test('on a touch screen the small links and folds are 44 px high', { tag: '@phone-only' }, async ({ page }) => {
   await page.goto('/?powiat=1263');
   const card = page.locator('#cards article').first();
   const targets = [card.locator('.card__body > .card__more > summary'), card.locator('.card__links a'), page.locator('.processing > summary').first()];

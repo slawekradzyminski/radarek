@@ -51,7 +51,7 @@ test('a day lists its changes, newest first, in Polish time', async ({ page }) =
   await expect(page.getByRole('button', { name: 'Czwartek, 17 grudnia: brak zapisu' })).toBeDisabled();
 });
 
-test('a picked change puts the map back to its moment, and "Wróć do teraz" returns', async ({ page, isMobile }) => {
+test('a picked change puts the map back to its moment, and "Wróć do teraz" returns', { tag: '@phone' }, async ({ page, isMobile }) => {
   await page.goto('/');
   await openDay(page);
   const legend = page.locator('.stage');

@@ -35,7 +35,7 @@ test('says in how many places there is an alarm, and nothing about Poland', asyn
   await expect(page).toHaveTitle('Alarmy na Ukrainie · Radarek');
 });
 
-test('the map is as wide as the page', async ({ page }) => {
+test('the map is as wide as the page', { tag: '@phone' }, async ({ page }) => {
   await open(page, () => file());
   const map = await page.locator('svg.ua-map').boundingBox();
   const main = await page.locator('main').boundingBox();
@@ -70,7 +70,7 @@ test('without the list for the whole country it is unknown where', async ({ page
   await expect(page.locator('.um-place--red, .um-place--yellow')).toHaveCount(0);
 });
 
-test('a place picked on the map is told under it, also one without an alarm', async ({ page }) => {
+test('a place picked on the map is told under it, also one without an alarm', { tag: '@phone' }, async ({ page }) => {
   await open(page, () => file());
   await page.locator('.um-place[data-uid="27"]').first().click();
   await expect(page.locator('#ua-picked')).toHaveText('Obwód lwowski: bez alarmu');
@@ -122,7 +122,7 @@ test('without the shapes the list is complete', async ({ page }) => {
   await expect(page.locator('#ua-list li')).toHaveCount(2);
 });
 
-test('nothing runs off the screen, and the pages lead to it', async ({ page }) => {
+test('nothing runs off the screen, and the pages lead to it', { tag: '@phone' }, async ({ page }) => {
   await open(page, () => file());
   await page.locator('#ua-regions > summary').click();
   await page.locator('#ua-list').waitFor();

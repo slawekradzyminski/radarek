@@ -3,7 +3,7 @@ import geo from '../../public/geo/rejony-ua.json';
 import regions from '../../public/geo/obwody-ua.json';
 import country from '../../public/geo/rejony-cale-ua.json';
 import { RAIONS, REGIONS } from './raions';
-import { alarmText, regionStates, raionMarks, sinceText, standingStates, standingText, uaAnswer, uaBrief, uaFreshness, type UaAlarm, type UaFile, type UaRegionAlarm } from './ukraine';
+import { alarmText, onlyLevel, regionStates, raionMarks, sinceText, standingStates, standingText, uaAnswer, uaBrief, uaFreshness, type UaAlarm, type UaFile, type UaRegionAlarm } from './ukraine';
 
 const at = '2026-12-23T19:50:00Z';
 const alarm = (over: Partial<UaAlarm> = {}): UaAlarm => ({ id: '1', raions: ['40'], part: null, type: 'air_raid', level: 'yellow', threats: ['drones'], since: '2026-12-23T19:29:00Z', ...over });
@@ -51,6 +51,17 @@ describe('alarms in Ukraine', () => {
     expect(all(each)).toMatchObject([{ partial: false }]);
     // Red in one raion of five: the colour is told, and that it is not everywhere.
     expect(all([...each.slice(1), far({ level: 'red', part: 'a' })])).toMatchObject([{ partial: true, level: 'red' }]);
+  });
+
+  it('red goes first, then the newest; the row tells of the alarm for the whole oblast', () => {
+    const list = [far({ region: '8', since: '2026-12-23T19:00:00Z' }), far({ region: '9', since: '2026-12-23T19:40:00Z' }), far({ region: '10', level: 'red', since: '2026-12-23T18:00:00Z' })];
+    for (const order of [list, [...list].reverse()]) expect(all(order).map((s) => s.uid)).toEqual(['10', '9', '8']);
+    const [state] = all([far({ id: 'yellow', part: null }), far({ id: 'part', level: 'red', since: '2026-12-23T18:00:00Z' }), far({ id: 'whole', level: 'red', part: null })]);
+    expect(state.alarms.map((a) => a.id)).toEqual(['whole', 'part', 'yellow']);
+  });
+
+  it('says that only the level is known, when no threat was named in an air alarm', () => {
+    expect([alarm({ threats: [] }), alarm(), alarm({ type: 'artillery_shelling', threats: [] })].map(onlyLevel)).toEqual([true, false, false]);
   });
 
   it('alarms open for over two weeks and places not known to us colour no oblast', () => {

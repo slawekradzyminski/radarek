@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { findAddress, readings } from './address';
+import { findAddress, findPick, readings } from './address';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -58,4 +58,13 @@ it('puts the town before hamlets of the same name', async () => {
   const at = (county: string, commune: string) => ({ ...row('Zakopane', null, null), jednostka: `{Polska,małopolskie,${county},${commune}}` });
   service({ Zakopane: [at('limanowski', 'Limanowa'), at('tatrzański', 'Zakopane')] });
   expect((await findAddress('Zakopane')).found.map((p) => p.region)).toEqual(['gmina Zakopane, powiat tatrzański', 'gmina Limanowa, powiat limanowski']);
+});
+
+it('a picked street is found by its codes, not by its name alone', async () => {
+  const at = (simc: string, ulic: string, y: string) => ({ ...row('Nowa Wieś', 'ul. Długa', '5'), simc, ulic, y });
+  const pick = { city: 'Nowa Wieś', street: 'Długa', simc: '2', ulic: '7', region: 'powiat testowy' } as Parameters<typeof findPick>[0];
+  service({ 'Nowa Wieś, Długa 5': [at('1', '7', '50'), at('2', '8', '51'), at('2', '7', '52')] });
+  expect(await findPick(pick, '5')).toMatchObject({ lat: 52, region: 'powiat testowy' });
+  service({ 'Nowa Wieś, Długa 5': [at('1', '7', '50')] });
+  expect(await findPick(pick, '5')).toBeNull();
 });
