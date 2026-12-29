@@ -13,12 +13,25 @@ const errorsOf = (page: Page) => {
   return errors;
 };
 
-test('the version built here is the one served', async ({ request }) => {
+// One after another, and nothing before the new version is out: until then a page may miss a file.
+test.describe.configure({ mode: 'serial' });
+
+test('the version built here is the one served', { tag: '@phone' }, async ({ request }) => {
   test.setTimeout(150_000);
   const mine = index(readFileSync(new URL('../.cloudflare/output/v1/workers/default/assets/index.html', import.meta.url), 'utf8'));
   expect(mine).toBeTruthy();
-  // For about a minute after a deployment the old one may still come.
-  await expect.poll(async () => index(await (await request.get('/')).text()), { timeout: 120_000, intervals: [2000, 5000] }).toBe(mine);
+  // For about a minute after a deployment the old one may still come, or a new page without its files.
+  const served = async () => {
+    for (const path of ['/', '/syreny', '/ukraina', '/schronienie']) {
+      const html = await (await request.get(path)).text();
+      if (path === '/' && index(html) !== mine) return 'an old version';
+      const files = [...new Set(html.match(/\/assets\/[\w.-]+\.(?:js|css)/g))];
+      const missing = (await Promise.all(files.map(async (f) => ((await request.get(f)).ok() ? [] : [f])))).flat();
+      if (missing.length) return `${path} without ${missing.join(', ')}`;
+    }
+    return 'all of it';
+  };
+  await expect.poll(served, { timeout: 120_000, intervals: [2000, 5000] }).toBe('all of it');
 });
 
 test('the map shows Poland, and Ukraine opens over it', { tag: '@phone' }, async ({ page }) => {
