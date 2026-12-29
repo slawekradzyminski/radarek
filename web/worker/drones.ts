@@ -1,0 +1,113 @@
+/**
+ * Drones over Ukraine from NEPTUN (https://neptun.in.ua/api-terms: free, with a
+ * visible link beside the data, at most one read in 5 s). Read when a page asks,
+ * because a minute-old position is already kilometres off, and kept for 15 s for
+ * everyone. Nothing is stored: a list from before a failure tells nothing of now.
+ */
+import type { DroneFile, DroneKind, UaDrone } from '../src/model/drones.ts';
+import { REGIONS } from '../src/model/raions.ts';
+import { TIMEOUT_MS } from './feed.ts';
+
+export const DRONES_URL = 'https://neptun.in.ua/api/v1/threats';
+const KEPT_S = 15;
+
+const DRONES = new Set(['uav', 'recon', 'fpv']);
+/** Missiles, bombs and aircraft: the layer is about drones. */
+const OTHERS = new Set(['missile', 'ballistic', 'kab', 'mig31k', 'unknown']);
+
+const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+const number = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+const time = (v: unknown) => {
+  const t = typeof v === 'string' ? Date.parse(v) : NaN;
+  return Number.isNaN(t) ? null : new Date(t).toISOString();
+};
+
+/** Models as the source may name them. No name, no guess: a course or a speed does not tell the model. */
+const MODELS: [RegExp, string][] = [
+  [/шахед|shahed|герань|geran/i, 'Shahed'],
+  [/гербер|gerbera/i, 'Gerbera'],
+  [/італмас|italmas/i, 'Italmas'],
+  [/молні|molniya/i, 'Mołnija'],
+  [/ланцет|lancet/i, 'Lancet'],
+  [/орлан|orlan/i, 'Orłan'],
+  [/\bzala\b/i, 'ZALA'],
+  [/суперкам|supercam/i, 'Supercam'],
+];
+const modelOf = (x: Record<string, unknown>) => {
+  const title = text(x.title) ?? '';
+  const name = MODELS.find(([word]) => word.test(title))?.[1];
+  const jet = /реактивн/i.test(title) ? 'odrzutowy' : null;
+  return [jet, name].filter(Boolean).join(' ') || null;
+};
+
+/** Null: not readable. */
+function droneOf(x: Record<string, unknown>): UaDrone | null {
+  const [id, lat, lon] = [text(x.id), number(x.lat), number(x.lon)];
+  // `updatedAt` also moves when only the words change.
+  const seen = time(x.confirmedAt) ?? time(x.updatedAt);
+  if (!id || !seen || lat === null || lon === null || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+  // The source then gives the middle of the oblast, which nobody reported.
+  const area = x.areaOnly === true;
+  const heading = number(x.heading);
+  const [count, reports, within] = [number(x.count), number(x.sourceCount), number(x.uncertaintyKm)];
+  return {
+    id,
+    kind: x.type as DroneKind,
+    model: modelOf(x),
+    at: area ? null : { lat: Math.round(lat * 1000) / 1000, lon: Math.round(lon * 1000) / 1000 },
+    heading: area || heading === null ? null : Math.round(((heading % 360) + 360) % 360),
+    place: area ? null : (text(x.locality) ?? text(x.district)),
+    toward: x.destination === true,
+    region: REGIONS.find((r) => r.source === x.region)?.uid ?? null,
+    count: count && count > 0 ? count : null,
+    reports: Math.max(1, reports ?? 1),
+    within_km: within && within > 0 ? within : null,
+    seen,
+    old: x.status === 'stale',
+  };
+}
+
+export function parseDrones(body: string): DroneFile {
+  const d = JSON.parse(body) as { serverTime?: unknown; threats?: unknown } | null;
+  const source_time = time(d?.serverTime);
+  if (!d || !source_time || !Array.isArray(d.threats)) throw new Error('not a list of threats');
+  const drones: UaDrone[] = [];
+  let missed = 0;
+  for (const x of d.threats as (Record<string, unknown> | null)[]) {
+    if (x?.status === 'resolved' || OTHERS.has(String(x?.type))) continue;
+    // Also of a kind added later, which may be a drone.
+    const drone = x && DRONES.has(String(x.type)) ? droneOf(x) : null;
+    if (drone) drones.push(drone);
+    else missed++;
+  }
+  if (missed) console.log(JSON.stringify({ drones_missed: missed }));
+  return { source_time, drones, missed };
+}
+
+const answer = (body: unknown, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
+
+export async function dronesResponse(fetcher: typeof fetch = fetch): Promise<Response> {
+  let error: string;
+  try {
+    const r = await fetcher(DRONES_URL, {
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      headers: { accept: 'application/json', 'user-agent': 'radarek-importer/0.1' },
+      // Failures too, only shorter: many open pages must not press a source in trouble.
+      cf: { cacheEverything: true, cacheTtlByStatus: { '200-299': KEPT_S, '300-599': 5 } },
+    });
+    if (r.status !== 200) error = `http: HTTP ${r.status}`;
+    else {
+      const body = await r.text();
+      try {
+        return answer(parseDrones(body));
+      } catch (e) {
+        error = `invalid_response: ${(e as Error).message}`;
+      }
+    }
+  } catch (e) {
+    const name = (e as Error).name;
+    error = name === 'TimeoutError' || name === 'AbortError' ? `timeout: no answer within ${TIMEOUT_MS / 1000} s` : `network: ${(e as Error).message}`;
+  }
+  console.log(JSON.stringify({ drones: error }));
+  return answer({ error }, 502);
+}

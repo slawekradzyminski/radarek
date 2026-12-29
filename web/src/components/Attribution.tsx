@@ -117,6 +117,10 @@ export function Attribution({ sources }: { sources: Source[] }) {
           <a href="https://alerts.in.ua/" {...ext}>
             alerts.in.ua
           </a>
+          . Przybliżone pozycje dronów:{' '}
+          <a href="https://neptun.in.ua/" {...ext}>
+            NEPTUN
+          </a>
           . To osobna warstwa mapy. Nie są ostrzeżeniami dla polskich powiatów i nie wliczamy ich do alertów.
         </p>
         <p>Mapa:</p>

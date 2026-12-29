@@ -15,6 +15,8 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/data/imgw.json', (r) => r.fulfill({ contentType: 'application/json', body: view }));
   await page.route('**/data/history.json', (r) => r.fulfill({ json: { since: '2026-12-18T10:00:00Z', days: 14, areas: {}, alerts: [] } }));
   await page.route('**/data/alarmy-ua.json', (r) => r.fulfill({ contentType: 'application/json', body: ALARMS }));
+  // The Worker would ask the real source.
+  await page.route('**/data/drony-ua.json', (r) => r.fulfill({ json: { source_time: new Date().toISOString(), drones: [], missed: 0 } }));
 });
 
 const press = async (page: Page, target: Locator) => {

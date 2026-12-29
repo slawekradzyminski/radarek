@@ -8,6 +8,7 @@ Stan sprawdzony 21 grudnia 2026, a RSO, GDDKiA, zakazy wstępu i woda 22 grudnia
 | Lasy Państwowe / IBL, zagrożenie pożarowe lasów | **w kodzie od 28.12.2026** | BDL potwierdził warunki 28.12.2026, sezon trwa od 1 marca do 30 września |
 | Alert RCB, zagrożenia z powietrza | **podłączone w fazie 7** | brak API, ale artykuły podają powiaty i godziny w stałym układzie |
 | alerts.in.ua, alarmy na Ukrainie | **działa od 23.12.2026** | odczyt co minutę, [ocena niżej](#alertsinua-alarmy-na-ukrainie) |
+| NEPTUN, drony nad Ukrainą | **w kodzie od 29.12.2026** | otwarte API, pozycje szacowane z komunikatów, [ocena niżej](#neptun-drony-nad-ukrainą) |
 | Regionalny System Ostrzegania | **podłączone na `/syreny`** | działa eksport XML, na razie używamy tylko komunikatów o syrenach |
 | GDDKiA, utrudnienia na drogach | **czeka na decyzję** | znane warunki ponownego użycia, ale dostęp wymaga rejestracji i certyfikatu |
 | Lasy Państwowe, zakazy wstępu | **odłożone** | jest RSS, ale bez granic, a każdy wpis ma przyczynę „inne przyczyny” |
@@ -51,6 +52,15 @@ Sprawdzone 23 grudnia 2026.
 - **Zakres.** Alarmy ogłaszane są głównie dla rejonów, rzadziej dla obwodów, gmin (hromad) i miast. Każdy ma poziom: czerwony lub żółty. Rodzaj zagrożenia jest osobnym polem i często go brakuje. Pole `location_oblast_uid` przy rejonie powtarza numer rejonu, więc obwód bierzemy z własnej listy.
 - **Polska.** Według [raportu serwisu](https://api.alerts.in.ua/v3/alerts/active.md) polskie alerty pochodzą z RCB i dotyczą województw. Czytamy RCB sami, dla powiatów, więc ich nie bierzemy.
 - **Porównanie z RCB (nie publikujemy).** Od 24 listopada do 22 grudnia 2026 alarm w obwodzie wołyńskim lub lwowskim trwał przez około 7% czasu. Podczas takiego alarmu wyszło 28 z 29 odczytanych komunikatów RCB o ataku lub zagrożeniu, zwykle około 24 minut po jego początku. W drugą stronę: z 91 okresów alarmu komunikat RCB z podaną godziną wyszedł podczas 22. Próba jest mała, komunikaty z jednej nocy zależą od siebie, a wpisy RCB bez godziny pominęliśmy. To nie pozwala przewidywać polskich alertów.
+
+## NEPTUN, drony nad Ukrainą
+
+Sprawdzone 29 grudnia 2026.
+
+- **Pochodzenie.** Ukraiński serwis [NEPTUN](https://neptun.in.ua/about), [dokumentacja API](https://neptun.in.ua/developers). Zbiera komunikaty władz obwodowych, Sił Powietrznych i innych otwartych źródeł z Telegrama, a pozycje wyznacza AI.
+- **Warunki.** [Regulamin API](https://neptun.in.ua/api-terms) z 9 lipca 2026 pozwala na użycie bez klucza, także komercyjne. Wymaga widocznego linku przy danych, informacji, że to nie jest oficjalne ostrzeżenie, i najwyżej jednego zapytania REST na 5 sekund.
+- **Zakres.** Dwa odczyty z wieczora 29.12 miały 27 i 21 zgłoszeń, prawie same drony. Typ `fpv` jest w danych i w SDK, choć brakuje go w dokumentacji. Żadnego drona nie było wtedy przy Polsce.
+- **Odrzucone.** Cele na oficjalnej mapie [map.ukrainealarm.com](https://map.ukrainealarm.com/) widać dopiero po zalogowaniu. [War Monitor](https://war-monitor.org/en/) nie podaje API ani warunków.
 
 ## Pozostałe
 

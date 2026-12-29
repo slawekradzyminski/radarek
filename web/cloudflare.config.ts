@@ -19,7 +19,7 @@ export default defineConfig({
     // it ran (worker/schedule.ts). Placement moves fetch() only, and never the assets.
     placement: { region: 'gcp:europe-central2' },
     domains: ['radarek.pl', 'www.radarek.pl'],
-    assets: { runWorkerFirst: ['/data/imgw.json', '/data/history.json', '/data/syreny.json', '/data/wodowskazy.json', '/data/pozary.json', '/data/alarmy-ua.json', '/data/powiadomienia.json', '/api/powiadomienia'] },
+    assets: { runWorkerFirst: ['/data/imgw.json', '/data/history.json', '/data/syreny.json', '/data/wodowskazy.json', '/data/pozary.json', '/data/alarmy-ua.json', '/data/drony-ua.json', '/data/powiadomienia.json', '/api/powiadomienia'] },
     env: {
       ASSETS: bindings.assets(),
       RADAREK: bindings.kv({ id: '573479bc0f68421f916db889748f7bca' }),

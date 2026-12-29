@@ -17,7 +17,17 @@ const ALARMS = [
   alarm('5', '29', { level: 'red', threats: [], since: '2022-12-10T22:00:00Z' }),
 ];
 
-async function open(page: Page, answer: () => object | null, url = '/') {
+const drone = (id: string, lat: number, lon: number, over = {}) => ({ id, kind: 'uav', model: null, at: { lat, lon }, heading: 250, place: 'Ковель', toward: true, region: '8', count: null, reports: 2, within_km: 4, seen: '2026-12-21T15:28:00Z', old: false, ...over });
+const sky = (drones: unknown[], over = {}) => ({ source_time: '2026-12-21T15:30:00Z', drones, missed: 0, ...over });
+const DRONES = [
+  drone('1', 51.2, 24.9),
+  drone('2', 51.6, 31.2, { region: '25', heading: null, toward: false, seen: '2026-12-21T15:20:00Z' }),
+  drone('3', 0, 0, { region: '25', at: null, heading: null, place: null }),
+  // Lublin: not shown.
+  drone('4', 51.25, 22.57),
+];
+
+async function open(page: Page, answer: () => object | null, url = '/', drones: () => object | null = () => sky([])) {
   const reads = { count: 0 };
   await page.clock.install({ time: new Date(NOW) });
   await page.route('**/data/imgw.json', (route) => route.fulfill({ contentType: 'application/json', body: view }));
@@ -25,6 +35,10 @@ async function open(page: Page, answer: () => object | null, url = '/') {
     reads.count++;
     const body = answer();
     return body ? route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) }) : route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"no_data_yet: x"}' });
+  });
+  await page.route('**/data/drony-ua.json', (route) => {
+    const body = drones();
+    return body ? route.fulfill({ json: body }) : route.fulfill({ status: 502, json: { error: 'network: x' } });
   });
   await page.goto(url);
   await page.locator('#map svg path.area').first().waitFor();
@@ -249,4 +263,75 @@ test('the history and the demo do not have the layer', async ({ page }) => {
   await page.goto('/?dane=demo');
   await page.locator('#map svg path.area').first().waitFor();
   await expect(page.locator('#ua-toggle')).toHaveCount(0);
+});
+
+test('drones come with the layer: marked where a point is known, never over Poland', async ({ page }) => {
+  let reads = 0;
+  await open(page, () => file(ALARMS), '/', () => (reads++, sky(DRONES)));
+  expect(reads).toBe(0);
+  await page.locator('#ua-toggle').click();
+  const drones = page.locator('#ua-drones');
+  await expect(page.locator('#map .drone-mark')).toHaveCount(2);
+  await expect(page.locator('#map .drone-mark--old')).toHaveCount(1);
+  await expect(drones).toContainText('3 zgłoszone drony lub grupy');
+  await expect(drones.getByRole('link', { name: 'NEPTUN' })).toHaveAttribute('href', 'https://neptun.in.ua/');
+  await expect(page.locator('#legend')).toContainText('dron, pozycja przybliżona');
+  // The other drone's course is not known: the same mark without a beak.
+  await expect(page.locator('#map .drone-mark__beak')).toHaveCount(1);
+  await expect(page.locator('#map .drone-mark__shape')).toHaveCount(2);
+  await drones.locator('summary').click();
+  await expect(drones.locator('li').first()).toHaveText('obwód czernihowski: 2');
+  await panel(page).getByRole('button', { name: /Obwód wołyński/ }).click();
+  await expect(drones).toContainText('1 zgłoszony dron lub grupa w tym obwodzie');
+  await expect(drones.locator('li')).toContainText('Leci w stronę: Ковель');
+  await drones.getByLabel('Pokaż drony').click();
+  await expect(page.locator('#map .drone-mark')).toHaveCount(0);
+  await expect(page.locator('path.raion')).toHaveCount(27);
+});
+
+test('a drone on the map tells how old and how exact its position is', async ({ page, isMobile }) => {
+  await open(page, () => file(ALARMS), '/', () => sky(DRONES));
+  await page.locator('#ua-toggle').click();
+  await page.clock.runFor(1500);
+  const mark = page.locator('#map .drone').first();
+  await mark.scrollIntoViewIfNeeded();
+  if (isMobile) await mark.tap();
+  else await mark.hover();
+  await expect(page.locator('.area-tip')).toContainText('Pozycja przybliżona, do ok. 4 km');
+});
+
+test('no drones reported is not "no drones", and a failure is neither', async ({ page }) => {
+  let body: object | null = null;
+  await open(page, () => file(ALARMS), '/', () => body);
+  await page.locator('#ua-toggle').click();
+  const drones = page.locator('#ua-drones');
+  await expect(drones).toContainText('Nie wiemy, gdzie są drony');
+  body = sky([], { source_time: '2026-12-21T15:31:00Z' });
+  await page.clock.runFor(31_000);
+  await expect(drones).toContainText('Nie znaczy to, że dronów nie ma');
+});
+
+test('drones go out of date, and after ten minutes leave the map', async ({ page }) => {
+  let up = true;
+  await open(page, () => file(ALARMS), '/', () => (up ? sky(DRONES) : null));
+  await page.locator('#ua-toggle').click();
+  await expect(page.locator('#map .drone-mark')).toHaveCount(2);
+  up = false;
+  await page.clock.runFor(4 * 60_000);
+  await expect(page.locator('#ua-drones')).toContainText('Dane nieaktualne');
+  await expect(page.locator('#map .drone-mark--old')).toHaveCount(2);
+  await page.clock.runFor(7 * 60_000);
+  await expect(page.locator('#map .drone-mark')).toHaveCount(0);
+  await expect(page.locator('#ua-drones')).toContainText('Nie wiemy, gdzie są drony');
+});
+
+test('each kind of drone has its own mark, and the model is told when the source names it', async ({ page }) => {
+  await open(page, () => file(ALARMS), '/', () => sky([drone('1', 50.8, 26, { model: 'Shahed' }), drone('2', 49.5, 30, { kind: 'recon' }), drone('3', 47.5, 34, { kind: 'fpv', heading: null })]));
+  await page.locator('#ua-toggle').click();
+  for (const kind of ['uav', 'recon', 'fpv']) await expect(page.locator(`#map .drone-mark--${kind}`)).toHaveCount(1);
+  await expect(page.locator('#legend')).toContainText('dron rozpoznawczy, pozycja przybliżona');
+  await expect(page.locator('#legend')).toContainText('dron FPV, pozycja przybliżona');
+  await panel(page).getByRole('button', { name: /Obwód wołyński/ }).click();
+  await page.locator('#ua-drones summary').click();
+  await expect(page.locator('#ua-drones li').first()).toContainText('Dron Shahed. Leci w stronę: Ковель');
 });

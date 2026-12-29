@@ -3,12 +3,14 @@ import { useEffect, useImperativeHandle, useRef, type Ref } from 'react';
 import { BASE_FILL, BASE_STROKE, COLORS, FIRE, HYDRO_SHAPES, PLANNED, REGION_STROKE, REGIONAL_FILL, RIVER, THREAT, UKRAINE } from '../app/config';
 import type { CoverageInfo, Planned, StationPin } from '../model/alerts';
 import type { Degree, FireAreas } from '../model/fire';
+import { droneLines, isOld } from '../model/drones';
 import { gaugeState, type Gauge } from '../model/gauges';
 import type { HydroGeo, HydroShape } from '../model/hydro';
 import { beside, besidePoland, citiesAt, clearest, fitting, type Box, type WarningLabel } from '../model/mapLabels';
 import { REGIONS } from '../model/raions';
 import type { PlaceState, Standing, UaBrief } from '../model/ukraine';
 import type { AreaInfo } from '../types';
+import { DRONE_SIZE, droneHtml, type DronesOnMap } from './DroneMark';
 
 const POLAND_BOUNDS = L.latLngBounds([49.0, 14.1], [54.85, 24.15]);
 
@@ -79,6 +81,8 @@ interface Props {
   fire: { geo: FireGeo; degrees: Map<string, Degree> } | null;
   /** Null while the layer is off. */
   ukraine: UkraineOnMap | null;
+  /** Null while they are off or not known. */
+  drones: DronesOnMap | null;
   onRegion: (uid: string) => void;
   /** Turns the layer on; null hides the button, when the layer is on or not offered. */
   onUkraine: (() => void) | null;
@@ -110,7 +114,7 @@ function fillFor(info: CoverageInfo): string {
  * The county map. Leaflet owns its DOM; React passes in what to show and the
  * effects below apply it. Layers are built once per boundary file.
  */
-export function MapView({ ref, counties, voivodeships, coverage, planned, regional, stations, shapes, hydroGeo, land, warnings, rivers, gauges, fire, ukraine, onRegion, onUkraine, uaBrief, selected, phone, tooltip, onSelect }: Props) {
+export function MapView({ ref, counties, voivodeships, coverage, planned, regional, stations, shapes, hydroGeo, land, warnings, rivers, gauges, fire, ukraine, drones, onRegion, onUkraine, uaBrief, selected, phone, tooltip, onSelect }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const layers = useRef(new Map<string, L.Path>());
@@ -199,10 +203,10 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
     });
     map.current = m;
     // Above the counties, below the pins; a click goes through to the county.
-    for (const [name, z] of [['land', 390], ['ukraine', 390], ['land-names', 391], ['fire', 402], ['hydro', 405], ['rivers', 410], ['veil', 415]] as const) {
+    for (const [name, z] of [['land', 390], ['ukraine', 390], ['land-names', 391], ['fire', 402], ['hydro', 405], ['rivers', 410], ['veil', 415], ['drones', 610]] as const) {
       const pane = m.createPane(name);
       pane.style.zIndex = String(z);
-      if (name !== 'ukraine') pane.style.pointerEvents = 'none';
+      if (name !== 'ukraine' && name !== 'drones') pane.style.pointerEvents = 'none';
     }
     L.control.zoom({ position: 'topright', zoomInTitle: 'Przybliż', zoomOutTitle: 'Oddal' }).addTo(m);
 
@@ -513,6 +517,24 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
       group.remove();
     };
   }, [regionGeo, ukraine, counties, voivodeships]);
+
+  // Drones: a mark at the last reported position. It is not moved along its
+  // course, which the source mostly presumes. The panel lists them for the keyboard.
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !drones) return;
+    const group = L.layerGroup().addTo(m);
+    for (const d of drones.list) {
+      if (!d.at) continue;
+      const old = drones.stale || isOld(d, drones.now);
+      const icon = L.divIcon({ className: 'drone', html: droneHtml(d.kind, d.heading, old), iconSize: [DRONE_SIZE, DRONE_SIZE] });
+      const [name, ...more] = droneLines(d, drones.now);
+      L.marker([d.at.lat, d.at.lon], { icon, pane: 'drones', keyboard: false, zIndexOffset: old ? -1000 : 0 })
+        .bindTooltip(`${esc(name)}${more.map((x) => `<small>${esc(x)}</small>`).join('')}`, { direction: 'top', offset: [0, -16], className: 'area-tip', opacity: 1 })
+        .addTo(group);
+    }
+    return () => void group.remove();
+  }, [drones, counties, voivodeships]);
 
   // The layer widens the view; without it the map goes back to its place.
   const wide = !!ukraine;

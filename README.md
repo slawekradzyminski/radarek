@@ -127,7 +127,7 @@ Uproszczone granice PRG (GUGiK) leżą w `web/public/geo/`. Pochodzenie, datę i
 
 ## Alarmy na Ukrainie
 
-Warstwa mapy z danymi [alerts.in.ua](https://alerts.in.ua/), włączana przyciskiem, który od razu mówi, czy przy Polsce trwa alarm. Pokazuje całą Ukrainę z podziałem na obwody. Zasady: [`docs/przetwarzanie-danych.md`](docs/przetwarzanie-danych.md#alarmy-na-ukrainie). Token jest sekretem Workera `ALERTS_IN_UA_TOKEN` i trzeba go dodać przed wdrożeniem. Lokalnie `vite preview` czyta go z pliku `web/.env`, który jest poza repozytorium. Plik dla `npm run dev` tworzy, z tokenem w zmiennej środowiskowej:
+Warstwa mapy z danymi [alerts.in.ua](https://alerts.in.ua/), włączana przyciskiem, który od razu mówi, czy przy Polsce trwa alarm. Pokazuje całą Ukrainę z podziałem na obwody oraz przybliżone pozycje dronów z [NEPTUN](https://neptun.in.ua/) ([zasady](docs/przetwarzanie-danych.md#drony-nad-ukrainą)), które nie wymagają tokena. Zasady alarmów: [`docs/przetwarzanie-danych.md`](docs/przetwarzanie-danych.md#alarmy-na-ukrainie). Token jest sekretem Workera `ALERTS_IN_UA_TOKEN` i trzeba go dodać przed wdrożeniem. Lokalnie `vite preview` czyta go z pliku `web/.env`, który jest poza repozytorium. Plik dla `npm run dev` tworzy, z tokenem w zmiennej środowiskowej:
 
 ```bash
 node web/scripts/ukraine-read.mjs data/ukraina/alarmy.json
@@ -252,6 +252,7 @@ Ocena pozostałych źródeł, m.in. pożarów lasów i zagrożeń z powietrza: [
 - [Ostrzeżenia IMGW](https://api.dane.gov.pl/1.4/datasets/919) i [archiwum](https://api.dane.gov.pl/1.4/datasets/922)
 - [Alert RCB](https://www.gov.pl/web/rcb/alert-rcb---najwazniejsze-pytania-i-odpowiedzi)
 - [Dokumentacja alerts.in.ua](https://devs.alerts.in.ua/)
+- [Dokumentacja NEPTUN](https://neptun.in.ua/developers) i [regulamin API](https://neptun.in.ua/api-terms)
 
 Przed integracją trzeba ustalić warunki wykorzystania każdego źródła. Przykłady komunikatów w repozytorium są syntetyczne. Dane IMGW są pobierane tylko przez Worker i nie trafiają do repozytorium. Tokeny i dane lokalne przechowuj poza repozytorium.
 

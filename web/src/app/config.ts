@@ -16,6 +16,7 @@ export const FIRE_ZONES_URL = '/geo/strefy-pozarowe.json';
 /** Turning notifications on and off (worker/subscribers.ts). */
 export const PUSH_URL = '/api/powiadomienia';
 export const UKRAINE_URL = '/data/alarmy-ua.json';
+export const DRONES_URL = '/data/drony-ua.json';
 export const REGIONS_URL = '/geo/obwody-ua.json';
 /** For the page /ukraina: all raions of the country. */
 export const ALL_RAIONS_URL = '/geo/rejony-cale-ua.json';

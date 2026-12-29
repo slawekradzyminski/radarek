@@ -3,6 +3,7 @@ import { cloudflare } from '@cloudflare/vite-plugin';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 import { aliasOf } from './src/model/aliases';
+import { dronesResponse } from './worker/drones';
 
 /**
  * `vite` (dev) only: serves the local IMGW preview written by
@@ -39,6 +40,13 @@ const localImgw = (): Plugin => ({
       res.statusCode = body ? 200 : 503;
       res.setHeader('content-type', 'application/json');
       res.end(body ?? JSON.stringify({ error: 'Brak data/ukraina/alarmy.json: uruchom node web/scripts/ukraine-read.mjs data/ukraina/alarmy.json' }));
+    });
+    // As in production: the source needs no key.
+    server.middlewares.use('/data/drony-ua.json', async (_req, res) => {
+      const r = await dronesResponse();
+      res.statusCode = r.status;
+      res.setHeader('content-type', 'application/json');
+      res.end(await r.text());
     });
     server.middlewares.use('/data/imgw.json', async (_req, res) => {
       try {

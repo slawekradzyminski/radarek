@@ -9,6 +9,7 @@
  * After each stored cycle it records in D1 which counties get a notification
  * (worker/notices.ts) and hands them to a queue, whose consumer sends them
  * (worker/delivery.ts). /api/powiadomienia turns them on and off.
+ * The drones over Ukraine are read when a page asks (worker/drones.ts).
  * Requests for the data file are answered from KV; everything else is a
  * static asset.
  */
@@ -16,6 +17,7 @@ import wasm from './radarek_wasm.wasm?module';
 import { aliasOf } from '../src/model/aliases.ts';
 import type { HydroGeo } from '../src/model/hydro.ts';
 import type { Snapshot } from '../src/types.ts';
+import { dronesResponse } from './drones';
 import { deliver, enqueue, pushHealth, type Job } from './delivery';
 import { FEEDS, readFeed } from './feed';
 import { FIRE_KEY, refreshFire } from './fire';
@@ -190,6 +192,7 @@ export default {
       // Not cached: three minutes without a check already make it out of date.
       return new Response(alarms, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
     }
+    if (url.pathname === '/data/drony-ua.json') return dronesResponse();
     if (url.pathname === '/data/powiadomienia.json') {
       // For check-production.mjs: notices that stopped would look like quiet weather.
       const [status, push] = await Promise.all([noticeStatus(env.BAZA), pushHealth(env.BAZA, !!env.VAPID_KEY)]).catch(() => [null, null]);

@@ -64,6 +64,19 @@ Kod: [`web/worker/ukraine.ts`](../web/worker/ukraine.ts), [`web/src/model/ukrain
 9. **Strona [/ukraina](https://radarek.pl/ukraina).** Pokazuje całą Ukrainę: w ilu obwodach trwa alarm, potem mapę i listę. Mapa koloruje tu pojedyncze rejony, a lista pod nią podaje obwody. Alarm dla gminy lub miasta zaznacza swój rejon słabiej (miastu źródło nie podaje rejonu, więc bierzemy go z alarmu gminy ogłoszonego w tej samej chwili), a gdy źródło nie poda rejonu, który znamy, słabiej zaznaczamy cały obwód poza rejonami z własnym alarmem. Alertów dla Polski tu nie ma, bo są na mapie głównej i na `/syreny`. „Nie ma teraz nowych alarmów” piszemy tylko po udanym odczycie z ostatnich 3 minut.
 10. **Alerty spoza Ukrainy.** Źródło podaje też alerty z innych krajów, na pewno z Polski. Nie zaliczamy ich do Ukrainy, a błąd w takim alercie nie wpływa na alarmy przy Polsce. Polskie pomijamy, bo czytamy RCB sami. Pozostałe pokazujemy na `/ukraina` z nazwą miejsca ze źródła. Za alert z innego kraju uznajemy tylko taki, w którym nic nie wskazuje na Ukrainę. Pierwszy alert z każdego miejsca zapisujemy w oryginale w KV pod `ukraina/spoza-ukrainy`, najwyżej 50, żeby poznać jego budowę. Brak takich alertów nie znaczy, że w innych krajach jest spokojnie.
 
+## Drony nad Ukrainą
+
+Kod: [`web/worker/drones.ts`](../web/worker/drones.ts), [`web/src/model/drones.ts`](../web/src/model/drones.ts). Pozycje pochodzą z `https://neptun.in.ua/api/v1/threats`. API nie wymaga klucza.
+
+1. **Co to jest.** Część warstwy „Alarmy na Ukrainie”, którą można osobno wyłączyć. NEPTUN szacuje pozycje z komunikatów, głównie z Telegrama, a odczytuje je AI. To nie jest radar ani ostrzeżenie. Nie wliczamy dronów do alertów i nie przypisujemy ich do powiatów.
+2. **Co pokazujemy.** Drony uderzeniowe, rozpoznawcze i FPV. Rakiety, bomby i samoloty pomijamy. Jeden znacznik to jedno zgłoszenie, czyli dron albo grupa. Każdy z tych trzech rodzajów ma własny znacznik. Model (np. Shahed) piszemy tylko wtedy, gdy jest w tytule zgłoszenia, a 29.12.2026 źródło go nie podawało.
+3. **Miejsce.** Znacznik stoi w ostatniej zgłoszonej pozycji i nie przesuwamy go po kursie, bo kurs jest zwykle domniemany. Sylwetka i kolor mówią o rodzaju drona i nie zależą od kursu. Kurs pokazuje dziób znacznika, a gdy go nie znamy, dzioba nie ma. Gdy źródło podało tylko obwód (`areaOnly`), dron jest na liście, ale nie na mapie.
+4. **Polska.** Punktów w granicach Polski nie pokazujemy ani na mapie, ani na liście. Pozycja odgadnięta z komunikatu nie może wyglądać jak zagrożenie w polskim powiecie, a o nim informuje RCB.
+5. **Świeżość.** Pozycja starsza niż 7 minut jest wyblakła, bo tyle przyjmuje też NEPTUN. Listę starszą niż 3 minuty oznaczamy jako nieaktualną, a po 10 minutach zdejmujemy znaczniki i piszemy, że nie wiemy. Wiek listy liczymy od czasu podanego przez źródło (`serverTime`).
+6. **Pusta lista.** Piszemy, że brak zgłoszeń nie znaczy, że dronów nie ma.
+7. **Zapytania.** Worker pyta źródło dopiero wtedy, gdy ktoś ma włączone drony, a odpowiedź trzyma 15 sekund dla wszystkich. Otwarta strona pyta co 30 sekund. Nic nie zapisujemy w KV.
+8. **Błędy.** Nieudany odczyt zwraca błąd, a nie pustą listę. Zgłoszenie, którego nie umiemy odczytać, pomijamy i podajemy ich liczbę.
+
 ## Jakość powietrza GIOŚ
 
 Kod: [`importer/src/gios.rs`](../importer/src/gios.rs). Listę `levels/getWarnings` czytamy dwa razy na godzinę, w cyklach o pełnej godzinie i o wpół do, bo tyle dopuszcza regulamin GIOŚ.

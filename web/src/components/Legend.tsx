@@ -1,10 +1,12 @@
 import { COLORS, FIRE, HYDRO_SHAPES, PLANNED, REGIONAL_FILL, THREAT, UKRAINE } from '../app/config';
 import type { CoverageInfo, Planned, StationPin } from '../model/alerts';
+import { isOld, kindName, type DroneKind } from '../model/drones';
 import { DEGREES, type Degree } from '../model/fire';
 import { gaugeState, type Gauge } from '../model/gauges';
 import type { HydroShape } from '../model/hydro';
 import { HYDRO_NAMES } from '../model/mapLabels';
 import type { PlaceState, Standing } from '../model/ukraine';
+import { DroneMark, type DronesOnMap } from './DroneMark';
 import type { Snapshot, Source } from '../types';
 
 interface Props {
@@ -20,6 +22,8 @@ interface Props {
   fire: Map<string, Degree> | null;
   /** Null while the layer of alarms in Ukraine is off. */
   ukraine: { states: PlaceState[]; standing: Standing[]; stale: boolean } | null;
+  /** Null while no drones are drawn. */
+  drones: DronesOnMap | null;
 }
 
 const Swatch = ({ fill, stroke, dashed }: { fill: string; stroke: string; dashed?: boolean }) => (
@@ -35,7 +39,7 @@ const UaSwatch = ({ kind }: { kind: keyof typeof UKRAINE }) => (
 );
 
 /** Only what is on the map now, named after the warning when there is just one. */
-export function Legend({ snap, sourceOf, coverage, planned, regional, stations, shapes, gauges, fire, ukraine }: Props) {
+export function Legend({ snap, sourceOf, coverage, planned, regional, stations, shapes, gauges, fire, ukraine, drones }: Props) {
   const infos = [...coverage.values()];
   const kinds = new Set(planned.values());
   const weather = (state: string) => {
@@ -44,6 +48,8 @@ export function Legend({ snap, sourceOf, coverage, planned, regional, stations, 
   };
   const has = (cat: string) => infos.some((i) => !i.staleOnly && !i.threat && i.categories.includes(cat));
   const abroad = (level: string) => !!ukraine && !ukraine.stale && ukraine.states.some((s) => s.level === level);
+  const drawn = drones?.list.filter((d) => d.at) ?? [];
+  const faded = drawn.filter((d) => drones!.stale || isOld(d, drones!.now));
   const rows = [
     infos.some((i) => i.threat) && { text: 'Zagrożenie z powietrza', mark: <Swatch {...THREAT} /> },
     has('rcb') && { text: 'Alert RCB', mark: <Swatch {...COLORS.rcb} /> },
@@ -65,6 +71,8 @@ export function Legend({ snap, sourceOf, coverage, planned, regional, stations, 
     !!ukraine && !ukraine.stale && ukraine.states.some((s) => s.partial) && { text: 'Ukraina: linia przerywana, alarm w części obwodu', mark: <Swatch fill="transparent" stroke="var(--ink-3)" dashed /> },
     !!ukraine?.standing.some((s) => !s.partial && !ukraine.states.some((x) => x.uid === s.uid)) && { text: 'Ukraina: alarm trwa stale, ponad dwa tygodnie', mark: <UaSwatch kind="standing" /> },
     !!ukraine?.stale && ukraine.states.length > 0 && { text: 'Ukraina: ostatnie znane alarmy, dane nieaktualne', mark: <UaSwatch kind="stale" /> },
+    ...(['uav', 'recon', 'fpv'] satisfies DroneKind[]).map((k) => drawn.some((d) => d.kind === k && !faded.includes(d)) && { text: `Ukraina: ${kindName(k).replace('Dron', 'dron')}, pozycja przybliżona`, mark: <DroneMark kind={k} /> }),
+    faded.length > 0 && { text: 'Ukraina: dron, pozycja starsza niż kilka minut', mark: <DroneMark kind="uav" old /> },
   ].filter((r) => !!r);
   if (!rows.length) return null;
   return (

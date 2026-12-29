@@ -62,6 +62,12 @@ else {
   // The page calls it out of date after 3 minutes; a short break of the source needs no person.
   if (silent > 30 || last_error?.startsWith('invalid_response')) problems.push(`ukraine: last success ${silent} min ago, ${last_error ?? 'no error'}`);
 }
+const drones = await fetch(new URL('/data/drony-ua.json', url), { signal: AbortSignal.timeout(20_000) });
+const sky = await drones.json().catch(() => null);
+if (drones.ok) console.log(`drones: ${sky.drones.length} at ${sky.source_time}, ${sky.missed} not read`);
+else console.log(`drones: HTTP ${drones.status}, ${sky?.error}`);
+// A break of the source needs no person, and the page says it does not know; a new shape does.
+if ((!drones.ok && drones.status !== 502) || sky?.error?.startsWith('invalid_response') || sky?.missed > 0) problems.push(`drones: HTTP ${drones.status}, ${sky?.error ?? `${sky?.missed} not read`}`);
 const dry = await fetch(new URL('/data/powiadomienia.json', url), { signal: AbortSignal.timeout(20_000) });
 if (!dry.ok) problems.push(`notices: HTTP ${dry.status}`);
 else {

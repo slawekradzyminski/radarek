@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { UkraineData } from '../hooks/useUkraine';
+import { DronesPanel, type Sky } from './DronesPanel';
 import { agoText, formatTime } from '../model/format';
 import { REGIONS } from '../model/raions';
 import { LEVELS, LEVEL_MEANS, alarmText, isStanding, onlyLevel, sinceText, standingStates, standingText, uaFreshness, type PlaceState, type UaRegionAlarm } from '../model/ukraine';
@@ -13,6 +14,7 @@ interface Props {
   states: PlaceState[];
   picked: string | null;
   onPick: (uid: string | null) => void;
+  sky: Sky;
 }
 
 const source = (
@@ -56,13 +58,13 @@ export const LevelsHelp = () => (
     </ul>
     <p>Czasem źródło podaje dokładniejsze zagrożenie, na przykład rakiety balistyczne. Piszemy je wtedy przy alarmie.</p>
     <p>
-      Znaczenie poziomów podajemy za {source}. Mapa pokazuje, gdzie ogłoszono alarm, a nie gdzie lecą drony lub rakiety.
+      Znaczenie poziomów podajemy za {source}. Kolory na mapie pokazują, gdzie ogłoszono alarm, a nie gdzie lecą drony lub rakiety.
     </p>
   </details>
 );
 
 /** While the layer is on: what the alarms are and how fresh. The button that opens it is on the map. */
-export function UkraineLayer({ onClose, data, noShapes, states, picked, onPick }: Props) {
+export function UkraineLayer({ onClose, data, noShapes, states, picked, onPick, sky }: Props) {
   const { file, failed, now } = data;
   // The button that opened the panel is gone, so the keyboard goes on from here.
   const close = useRef<HTMLButtonElement>(null);
@@ -171,6 +173,7 @@ export function UkraineLayer({ onClose, data, noShapes, states, picked, onPick }
           </>
         )
       )}
+      <DronesPanel sky={sky} region={place ?? null} />
       {!place && standing.length > 0 && (
         <details className="ua__more" id="ua-standing">
           <summary>Alarmy dłuższe niż dwa tygodnie: {standing.length}</summary>
