@@ -124,6 +124,72 @@ test('no card hides Poland on a map beside the column', async ({ page, isMobile 
   }
 });
 
+/** The whole button is on the map. */
+const inside = (page: Page) => page.evaluate(() => {
+  const [b, m] = ['#ua-map-toggle', '#map'].map((s) => document.querySelector(s)!.getBoundingClientRect());
+  // The column lies over the left of the map; on a phone it is above.
+  const box = document.querySelector('.box')!.getBoundingClientRect();
+  const left = box.bottom > m.top ? box.right : m.left;
+  return b.left >= left && b.right <= m.right && b.top >= m.top && b.bottom <= m.bottom;
+});
+/** How many counties lie under the button. */
+const covered = (page: Page) => page.evaluate(() => {
+  const b = document.querySelector('#ua-map-toggle')!.getBoundingClientRect();
+  return [...document.querySelectorAll<SVGGeometryElement>('path.area')].filter((p) => {
+    const to = p.getScreenCTM()!.inverse();
+    for (let x = b.left; x <= b.right; x += 6) for (let y = b.top; y <= b.bottom; y += 6) if (p.isPointInFill(new DOMPoint(x, y).matrixTransform(to))) return true;
+    return false;
+  }).length;
+});
+
+test('the button lies beside Poland on the map, and stays in view over another part of it', async ({ page, isMobile }) => {
+  await open(page, () => file(ALARMS));
+  await expect(page.locator('#ua-map-toggle')).toContainText(isMobile ? 'obok: 8' : 'przy Polsce: 8', { useInnerText: true });
+  await page.clock.runFor(1500);
+  expect(await inside(page)).toBe(true);
+  expect(await covered(page)).toBe(0);
+  await page.clock.runFor(4 * 60_000);
+  await expect(page.locator('#ua-map-toggle')).toContainText('nie wiemy');
+  await expect.poll(() => covered(page)).toBe(0);
+  await page.goto('/powiat-klodzki');
+  await page.locator('#ua-map-toggle').waitFor();
+  await page.clock.runFor(1500);
+  expect(await inside(page)).toBe(true);
+});
+
+for (const [width, height] of [[768, 1024], [1024, 768], [1920, 900]])
+  test(`the button covers no county in a window of ${width}×${height}`, async ({ page, isMobile }) => {
+    test.skip(isMobile, 'The size is set here; once is enough.');
+    await page.setViewportSize({ width, height });
+    await open(page, () => file(ALARMS));
+    await page.clock.runFor(1500);
+    expect(await inside(page)).toBe(true);
+    expect(await covered(page)).toBe(0);
+  });
+
+test('the button follows its own width, which changes when the font arrives', async ({ page }) => {
+  await open(page, () => file(ALARMS));
+  await page.clock.runFor(1500);
+  const right = () => page.locator('#ua-map-toggle').evaluate((b) => Math.round(document.querySelector('#map')!.getBoundingClientRect().right - b.getBoundingClientRect().right));
+  const before = await right();
+  await page.locator('#ua-map-toggle').evaluate((b) => (b.style.paddingLeft = '40px'));
+  await expect.poll(right).toBeGreaterThanOrEqual(Math.min(before, 8));
+});
+
+test('the button on the map opens Ukraine too, and gets the keyboard back', async ({ page }) => {
+  await open(page, () => file(ALARMS));
+  const button = page.locator('#ua-map-toggle');
+  await expect(button).toHaveClass(/ua-toggle--red/);
+  await button.click();
+  await expect(panel(page)).toBeVisible();
+  await expect(button).toHaveCount(0);
+  await page.locator('#ua-close').click();
+  await expect(button).toBeFocused();
+  await page.locator('#ua-toggle').click();
+  await page.locator('#ua-close').click();
+  await expect(page.locator('#ua-toggle')).toBeFocused();
+});
+
 test('all of Ukraine fits on the map after the switch, and the panel hides neither it nor the border', async ({ page, isMobile }) => {
   await open(page, () => file(ALARMS));
   await page.locator('#ua-toggle').click();

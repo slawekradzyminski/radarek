@@ -104,7 +104,7 @@ npm --prefix web run test:e2e
 
 Testy Rust sprawdzają przebieg zegara, historię widoczną z obszaru B, ponowny import bez duplikatów, konflikt rewizji, nieaktualne źródło, uszkodzony JSON (poprzedni plik wynikowy zostaje) i dopasowanie nazw z [`examples/demo/area-names.json`](examples/demo/area-names.json). Testy strony sprawdzają wyszukiwarkę, karty dla powiatu i filtry. Zasady stanu alertu i źródła są w Rust i na stronie, więc obie strony sprawdzają te same przypadki z [`examples/zasady/stan.json`](examples/zasady/stan.json). Testy E2E (Playwright, Chromium 1254) uruchamiają build produkcyjny w widoku 1440 × 900 i 390 × 844: przebieg zegara, komunikat o alertach ukrytych przez filtr, synchronizację wyszukiwarki z wyborem oraz otwieranie panelu na telefonie kliknięciem, dotykiem, przeciągnięciem i klawiaturą.
 
-To, czy kolumna z kartami nie zasłania Polski na mapie, testy sprawdzają też w oknach 768 × 1024, 1024 × 768 i 1920 × 900.
+To, czy kolumna z kartami nie zasłania Polski na mapie, a przycisk „Alarmy na Ukrainie” żadnego powiatu, testy sprawdzają też w oknach 768 × 1024, 1024 × 768 i 1920 × 900.
 
 ### Zmiany w wyglądzie
 
@@ -127,7 +127,7 @@ Uproszczone granice PRG (GUGiK) leżą w `web/public/geo/`. Pochodzenie, datę i
 
 ## Alarmy na Ukrainie
 
-Warstwa mapy z danymi [alerts.in.ua](https://alerts.in.ua/), rozwijana w kolumnie obok mapy. Zwinięty wiersz od razu mówi, w ilu obwodach trwa alarm i czy trwa przy Polsce. Rozwinięta jest zawsze jedna z kart, Polska albo Ukraina, a zwinięta Polska nadal pokazuje obowiązujący alert RCB. Pokazuje całą Ukrainę z podziałem na obwody oraz przybliżone pozycje dronów i rakiet z [NEPTUN](https://neptun.in.ua/) ([zasady](docs/przetwarzanie-danych.md#drony-i-rakiety-nad-ukrainą)), które nie wymagają tokena. Zasady alarmów: [`docs/przetwarzanie-danych.md`](docs/przetwarzanie-danych.md#alarmy-na-ukrainie). Token jest sekretem Workera `ALERTS_IN_UA_TOKEN` i trzeba go dodać przed wdrożeniem. Lokalnie `vite preview` czyta go z pliku `web/.env`, który jest poza repozytorium. Plik dla `npm run dev` tworzy, z tokenem w zmiennej środowiskowej:
+Warstwa mapy z danymi [alerts.in.ua](https://alerts.in.ua/), rozwijana w kolumnie obok mapy albo przyciskiem na mapie. Zwinięty wiersz od razu mówi, w ilu obwodach trwa alarm i czy trwa przy Polsce. Rozwinięta jest zawsze jedna z kart, Polska albo Ukraina, a zwinięta Polska nadal pokazuje obowiązujący alert RCB. Pokazuje całą Ukrainę z podziałem na obwody oraz przybliżone pozycje dronów i rakiet z [NEPTUN](https://neptun.in.ua/) ([zasady](docs/przetwarzanie-danych.md#drony-i-rakiety-nad-ukrainą)), które nie wymagają tokena. Zasady alarmów: [`docs/przetwarzanie-danych.md`](docs/przetwarzanie-danych.md#alarmy-na-ukrainie). Token jest sekretem Workera `ALERTS_IN_UA_TOKEN` i trzeba go dodać przed wdrożeniem. Lokalnie `vite preview` czyta go z pliku `web/.env`, który jest poza repozytorium. Plik dla `npm run dev` tworzy, z tokenem w zmiennej środowiskowej:
 
 ```bash
 node web/scripts/ukraine-read.mjs data/ukraina/alarmy.json

@@ -255,6 +255,15 @@ a { color: var(--focus); }
 .chip__swatch { width: 12px; height: 12px; border-radius: 4px; flex: none; }
 
 .map-frame { position: relative; flex: 1; min-height: 0; }
+/* The button on the map that opens Ukraine too, beside Poland. */
+.ua-toggle { position: absolute; top: 0; left: 0; z-index: 900; min-height: 44px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); font: inherit; font-size: 15px; font-weight: 600; line-height: 1.3; text-align: left; white-space: nowrap; box-shadow: 0 2px 8px rgba(15, 23, 42, .12); cursor: pointer; }
+.ua-toggle--red { border-color: var(--ua-red-line); }
+.ua-toggle--yellow { border-color: var(--ua-yellow-line); }
+.ua-toggle__now { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 400; color: var(--ink-2); }
+.ua-toggle__near--phone { display: none; }
+.ua-toggle__now .ua__mark { width: 11px; height: 11px; }
+.ua-toggle--red .ua-toggle__now, .ua-toggle--yellow .ua-toggle__now { font-weight: 600; color: var(--ink); }
+.ua-toggle:hover { background: var(--hover); }
 .ua__head { display: flex; align-items: center; gap: 10px; }
 .ua__close { width: 44px; height: 44px; margin: -6px -10px -6px auto; border: 0; border-radius: 10px; background: none; color: var(--ink); display: grid; place-items: center; cursor: pointer; }
 .ua__close:hover { background: var(--hover); }
@@ -552,6 +561,11 @@ details[open] > .card__head::after { transform: rotate(-135deg); margin-top: 10p
   .stage > :not(.map-frame) { padding-left: 20px; }
   .map-frame { flex: none; height: min(92vw, 380px); }
   .legend { justify-content: flex-start; padding: 10px 20px 0; }
+  .ua-toggle { padding: 4px 8px; font-size: 13px; }
+  .ua-toggle__now { gap: 5px; font-size: 12px; }
+  .ua-toggle__near { display: none; }
+  .ua-toggle__near--phone { display: inline; }
+  .ua-toggle .flag { width: 16px; height: 11px; }
   .leaflet-control-zoom { display: none; }
   .facts { grid-template-columns: 84px minmax(0, 1fr); }
 }

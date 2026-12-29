@@ -215,12 +215,15 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
     if (!code) mapRef.current?.fitPoland();
   };
 
-  const showUkraine = (on: boolean) => {
+  /** The button that opened Ukraine: the one in the column or the one on the map. */
+  const uaOpener = useRef('ua-toggle');
+  const showUkraine = (on: boolean, opener = uaOpener.current) => {
+    uaOpener.current = opener;
     setUaPicked(on);
     setRegion(null);
     window.scrollTo(0, 0);
     // The close button is gone; the keyboard goes back to the one that opens it.
-    if (!on) requestAnimationFrame(() => document.getElementById('ua-toggle')?.focus({ preventScroll: true }));
+    if (!on) requestAnimationFrame(() => document.getElementById(uaOpener.current)?.focus({ preventScroll: true }));
   };
 
   const setMode = (history: boolean) => {
@@ -284,7 +287,7 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
               onToggle={setLayers}
             />
       ) : (
-        <UkraineLine data={ua} states={uaStates} brief={uaBrief(ua.file, ua.failed, ua.now)} onOpen={() => showUkraine(true)} />
+        <UkraineLine data={ua} states={uaStates} brief={uaBrief(ua.file, ua.failed, ua.now)} onOpen={() => showUkraine(true, 'ua-toggle')} />
       )}
     </div>
   );
@@ -371,6 +374,8 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
             ukraine={ukraine}
             drones={sky.onMap}
             onRegion={setRegion}
+            uaBrief={uaBrief(ua.file, ua.failed, ua.now)}
+            onUkraine={LIVE && !historyOpen && !uaOn ? () => showUkraine(true, 'ua-map-toggle') : null}
             selected={selected}
             phone={phone}
             tooltip={(code) => [...tooltipLines(shown, data.sources, code, kinds, areaIndex, historyOpen ? new Date(moment) : healthNow), ...(fireOnMap ? [fireTooltip(fire, fireOnMap.geo, code)] : [])]}
