@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AlertList, type Folded } from '../components/AlertList';
+import { AlertList, SourcesNote, type Folded } from '../components/AlertList';
 import { Attribution } from '../components/Attribution';
 import { fireTooltip } from '../components/FireSection';
 import { AnswerSection, PlaceRow } from '../components/AnswerSection';
 import { Banner } from '../components/Health';
 import { Clock } from '../components/Clock';
 import { Contact } from '../components/Contact';
+import { PolandLine, UkraineLine } from '../components/CountryLine';
 import { Filters } from '../components/Filters';
 import { HistoryView } from '../components/HistoryView';
 import { BrandMark } from '../components/Icons';
@@ -193,6 +194,7 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
   // the place is often gone, so the keyboard goes on from the new heading.
   const page = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLElement>(null);
+  const column = useRef<HTMLDivElement>(null);
   // The same goes for the history and back, only the page stays where it is.
   const before = useRef({ selected, historyOpen });
   useLayoutEffect(() => {
@@ -206,6 +208,8 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
   const select = (code: string | null, fly: boolean, named: { label: string; slug: string } | null = null) => {
     setSelected(code);
     setCommune(named);
+    // Poland unfolds to tell about it.
+    if (code) setUaPicked(false);
     // A county picked on a map already close stays where it is.
     if (code) mapRef.current?.focusArea(code, true, !fly && !phone);
     if (!code) mapRef.current?.fitPoland();
@@ -214,12 +218,14 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
   const showUkraine = (on: boolean) => {
     setUaPicked(on);
     setRegion(null);
-    // The close button is gone; the keyboard goes back to the one on the map.
+    window.scrollTo(0, 0);
+    // The close button is gone; the keyboard goes back to the one that opens it.
     if (!on) requestAnimationFrame(() => document.getElementById('ua-toggle')?.focus({ preventScroll: true }));
   };
 
   const setMode = (history: boolean) => {
     setHistoryOpen(history);
+    setUaPicked(false);
     setPickedCategories(null);
     setPickedDay(null);
     setPickedEvent(null);
@@ -261,49 +267,76 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
     onCopyLink: copyLink,
   };
 
+  // One of the two countries is open; the other waits in one line. On a phone Ukraine comes right after the map.
+  const ukraineBox = LIVE && !historyOpen && (
+    <div className="ukraine" id="ukraina" tabIndex={-1}>
+      {uaOn ? (
+        <UkraineLayer
+              onClose={() => showUkraine(false)}
+              data={ua}
+              noShapes={uaShapes.failed && !uaShapes.data}
+              states={uaStates}
+              picked={region}
+              onPick={setRegion}
+              standing={uaStanding}
+              sky={sky}
+              on={layers}
+              onToggle={setLayers}
+            />
+      ) : (
+        <UkraineLine data={ua} states={uaStates} brief={uaBrief(ua.file, ua.failed, ua.now)} onOpen={() => showUkraine(true)} />
+      )}
+    </div>
+  );
+
   return (
     <>
-      <a className="skip" href="#list">
-        {historyOpen ? 'Przejdź do historii' : 'Przejdź do listy alertów'}
+      <a className="skip" href={uaOn ? '#ukraina' : '#list'}>
+        {historyOpen ? 'Przejdź do historii' : uaOn ? 'Przejdź do alarmów na Ukrainie' : 'Przejdź do listy alertów'}
       </a>
       <div className="layout" ref={page}>
-        <div className="head">
-          <header className="topbar">
-            <a className="brand" href="/">
-              <BrandMark />
-              <span className="brand__name">Radarek</span>
-            </a>
-            {DEMO && (
-              <span className="demo-badge" title="Wszystkie komunikaty w tej wersji są fikcyjne">
-                Demo · dane fikcyjne
-              </span>
+        <div className="head" ref={column}>
+          <div className="box box--top">
+            <header className="topbar">
+              <a className="brand" href="/">
+                <BrandMark />
+                <span className="brand__name">Radarek</span>
+              </a>
+              {DEMO && (
+                <span className="demo-badge" title="Wszystkie komunikaty w tej wersji są fikcyjne">
+                  Demo · dane fikcyjne
+                </span>
+              )}
+              {LIVE && (
+                <button className="topbar__link" type="button" onClick={() => setMode(!historyOpen)}>
+                  {historyOpen ? 'Teraz' : 'Historia'}
+                </button>
+              )}
+              <ThemeButton />
+            </header>
+            <Search
+              areas={places}
+              selectedLabel={commune ? commune.label : (area?.label ?? '')}
+              counts={(code) => cov.get(code)?.count ?? 0}
+              onChoose={(a) => select(a.teryt, true, a.slug ? { label: a.label, slug: a.slug } : null)}
+              onFocus={loadPlaces}
+            />
+          </div>
+          {uaOn && <PolandLine answer={answer} area={area} stale={snap.sources.some((s) => s.state !== 'current')} onOpen={() => showUkraine(false)} />}
+          <div className="box box--answer" hidden={uaOn}>
+            {historyOpen ? (
+              <section className="answer answer--history">
+                <PlaceRow {...placeProps} title="Historia w Polsce" />
+                <Filters available={available} categories={categories} onChange={(next) => setPickedCategories(next.size === available.size ? null : next)} />
+              </section>
+            ) : (
+              <>
+                <AnswerSection {...placeProps} answer={answer} summary={model.summary} ctx={ctx} following={following} link={link} unplaced={unplacedRcb(snap, data.sources, selected).length} onShowUnplaced={() => select(null, false)} />
+                {push && <NotifySection push={push} area={area} nameOf={nameOf} onDone={showToast} />}
+                <Banner snap={snap} sourceOf={sourceOf} healthNow={healthNow} link={link} onRetry={retry} />
+              </>
             )}
-            {LIVE && (
-              <button className="topbar__link" type="button" onClick={() => setMode(!historyOpen)}>
-                {historyOpen ? 'Teraz' : 'Historia'}
-              </button>
-            )}
-            <ThemeButton />
-          </header>
-          <Search
-            areas={places}
-            selectedLabel={commune ? commune.label : (area?.label ?? '')}
-            counts={(code) => cov.get(code)?.count ?? 0}
-            onChoose={(a) => select(a.teryt, true, a.slug ? { label: a.label, slug: a.slug } : null)}
-            onFocus={loadPlaces}
-          />
-          {historyOpen ? (
-            <section className="answer answer--history">
-              <PlaceRow {...placeProps} title="Historia w Polsce" />
-              <Filters available={available} categories={categories} onChange={(next) => setPickedCategories(next.size === available.size ? null : next)} />
-            </section>
-          ) : (
-            <>
-              <AnswerSection {...placeProps} answer={answer} summary={model.summary} ctx={ctx} following={following} link={link} unplaced={unplacedRcb(snap, data.sources, selected).length} onShowUnplaced={() => select(null, false)} />
-              {push && <NotifySection push={push} area={area} nameOf={nameOf} onDone={showToast} />}
-              <Banner snap={snap} sourceOf={sourceOf} healthNow={healthNow} link={link} onRetry={retry} />
-            </>
-          )}
+          </div>
         </div>
 
         <main className="stage" ref={stage}>
@@ -321,6 +354,7 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
           {DEMO && <Clock clock={data.clock} time={time} onPick={(t) => setPickedTime(t === data.default_time ? null : t)} />}
           <MapView
             ref={mapRef}
+            column={column}
             counties={geo.counties}
             voivodeships={geo.voivodeships}
             coverage={cov}
@@ -337,54 +371,45 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
             ukraine={ukraine}
             drones={sky.onMap}
             onRegion={setRegion}
-            uaBrief={uaBrief(ua.file, ua.failed, ua.now)}
-            onUkraine={LIVE && !historyOpen && !uaOn ? () => showUkraine(true) : null}
             selected={selected}
             phone={phone}
             tooltip={(code) => [...tooltipLines(shown, data.sources, code, kinds, areaIndex, historyOpen ? new Date(moment) : healthNow), ...(fireOnMap ? [fireTooltip(fire, fireOnMap.geo, code)] : [])]}
             onSelect={(code) => select(code, false)}
           />
-          {uaOn && (
-            <UkraineLayer
-              onClose={() => showUkraine(false)}
-              data={ua}
-              noShapes={uaShapes.failed && !uaShapes.data}
-              states={uaStates}
-              picked={region}
-              onPick={setRegion}
-              standing={uaStanding}
-              sky={sky}
-              on={layers}
-              onToggle={setLayers}
-            />
-          )}
           <Legend snap={shown} sourceOf={sourceOf} coverage={cov} planned={planned} regional={regionalCov} stations={stations} shapes={shapes} gauges={highGauges} fire={fireOnMap?.degrees ?? null} />
         </main>
 
+        {phone && ukraineBox}
         <div className="list" id="list" tabIndex={-1}>
-          {historyOpen ? (
-            <HistoryView
-              file={historyFile}
-              failed={historyFailed}
-              events={events}
-              day={day}
-              picked={pickedEvent?.id ?? null}
-              now={now}
-              county={!!selected}
-              sourceOf={sourceOf}
-              nameOf={nameOf}
-              onDay={(d) => (setPickedDay(d), setPickedEvent(null))}
-              onEvent={(e) => {
-                setPickedEvent(e);
-                // On a phone the map it just changed is above the list.
-                if (phone) stage.current!.scrollIntoView({ block: 'start' });
-              }}
-            />
-          ) : (
-            <AlertList data={data} snap={snap} model={model} shown={answer.cards} area={area} ctx={ctx} open={unfolded} onOpen={onFold} onSelect={(code) => select(code, true)} sirensUrl={LIVE ? placePath(true, slug) : null} rivers={{ reach: (c) => (selected ? reaches(c.alert, selected, areaIndex) : areasOf(c.alert, areaIndex) ? true : null), loading: areasLoading, gauges: placeGauges, gaugesFailed: gaugeFile.failed || (!!gaugeFile.data && !gaugeFile.data.last_success) }} fire={LIVE ? { now: fire, loading: !fireFile.data && !fireFile.failed, geo: fireZones.data, noShapes: fireZones.failed && !fireZones.data } : null} />
-          )}
-          <Attribution sources={data.sources} />
-          <Contact />
+          <div className="box box--rest" hidden={uaOn}>
+            {historyOpen ? (
+              <HistoryView
+                file={historyFile}
+                failed={historyFailed}
+                events={events}
+                day={day}
+                picked={pickedEvent?.id ?? null}
+                now={now}
+                county={!!selected}
+                sourceOf={sourceOf}
+                nameOf={nameOf}
+                onDay={(d) => (setPickedDay(d), setPickedEvent(null))}
+                onEvent={(e) => {
+                  setPickedEvent(e);
+                  // On a phone the map it just changed is above the list.
+                  if (phone) stage.current!.scrollIntoView({ block: 'start' });
+                }}
+              />
+            ) : (
+              <AlertList data={data} snap={snap} model={model} shown={answer.cards} area={area} ctx={ctx} open={unfolded} onOpen={onFold} onSelect={(code) => select(code, true)} sirensUrl={LIVE ? placePath(true, slug) : null} rivers={{ reach: (c) => (selected ? reaches(c.alert, selected, areaIndex) : areasOf(c.alert, areaIndex) ? true : null), loading: areasLoading, gauges: placeGauges, gaugesFailed: gaugeFile.failed || (!!gaugeFile.data && !gaugeFile.data.last_success) }} fire={LIVE ? { now: fire, loading: !fireFile.data && !fireFile.failed, geo: fireZones.data, noShapes: fireZones.failed && !fireZones.data } : null} />
+            )}
+          </div>
+          {!phone && ukraineBox}
+          <div className="box box--foot">
+            {!historyOpen && <SourcesNote snap={snap} ctx={ctx} />}
+            <Attribution sources={data.sources} />
+            <Contact />
+          </div>
         </div>
       </div>
       {toast}

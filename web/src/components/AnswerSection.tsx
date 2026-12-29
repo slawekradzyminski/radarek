@@ -29,6 +29,7 @@ export function PlaceRow({ area, title, home, onToggleHome, onHome, onClear, onC
   if (!area) {
     return (
       <div className="place">
+        <span className="flag flag--pl" aria-hidden="true" />
         <h1 tabIndex={-1}>{title}</h1>
         {home && (
           <button className="btn" id="go-home" type="button" onClick={() => onHome(home.code)}>

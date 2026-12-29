@@ -4,6 +4,7 @@ import { skyWords } from '../model/drones';
 import { formatTime } from '../model/format';
 import { REGIONS } from '../model/raions';
 import { LEVELS, LEVEL_MEANS, alarmText, isStanding, onlyLevel, sinceText, standingText, uaFreshness, type PlaceState, type Standing, type UaRegionAlarm } from '../model/ukraine';
+import { ChevronIcon } from './Icons';
 import { Reports, ReportsFold, UaKey, UaSources, reportsBeside, type Layers } from './UaKey';
 
 interface Props {
@@ -71,7 +72,7 @@ export const LevelsHelp = () => (
   </details>
 );
 
-/** While the layer is on: what the alarms are and how fresh. The button that opens it is on the map. */
+/** While the layer is on: what the alarms are and how fresh. It takes the place of Poland, which folds to one line. */
 export function UkraineLayer({ onClose, data, noShapes, states, standing: stands, picked, onPick, sky, on, onToggle }: Props) {
   const { file, failed, now } = data;
   // The button that opened the panel is gone, so the keyboard goes on from here.
@@ -108,18 +109,18 @@ export function UkraineLayer({ onClose, data, noShapes, states, standing: stands
     return capital([region, a.part].filter(Boolean).join(', '));
   };
   return (
-    <section className="ua__panel" id="ua-panel" aria-label="Alarmy na Ukrainie" ref={panel}>
+    <section className="box ua__panel" id="ua-panel" aria-label="Alarmy na Ukrainie" ref={panel}>
       <div className="ua__head">
-        <span className="ua__flag" aria-hidden="true" />
-        <strong>Ukraina teraz</strong>
+        <span className="flag flag--ua" aria-hidden="true" />
+        <h1>Ukraina teraz</h1>
         {known && (
           <span className="ua__time">
             <span className="visually-hidden">Sprawdzono </span>
             {formatTime(file!.last_success!)}
           </span>
         )}
-        <button type="button" className="ua__close" id="ua-close" aria-label="Ukryj alarmy na Ukrainie" ref={close} onClick={onClose}>
-          ×
+        <button type="button" className="ua__close" id="ua-close" aria-label="Zwiń Ukrainę i pokaż Polskę" ref={close} onClick={onClose}>
+          <ChevronIcon up />
         </button>
       </div>
       <div role="status">
@@ -130,7 +131,7 @@ export function UkraineLayer({ onClose, data, noShapes, states, standing: stands
         )}
       </div>
       {fresh !== 'gone' && !country && <p>Nie mamy teraz listy alarmów dla całej Ukrainy.</p>}
-      {noShapes && <p>Nie udało się wczytać granic obwodów, więc nie ma ich na mapie. Wyłącz i włącz warstwę, aby spróbować ponownie.</p>}
+      {noShapes && <p>Nie udało się wczytać granic obwodów, więc nie ma ich na mapie. Zwiń i rozwiń Ukrainę, aby spróbować ponownie.</p>}
       {place && (
         <div className="ua__place">
           <h2 tabIndex={-1}>{capital(place.name)}</h2>
@@ -169,7 +170,8 @@ export function UkraineLayer({ onClose, data, noShapes, states, standing: stands
       />
       {!place && (states.length > 0 || unplaced.length > 0 || beside.length > 0 || standing.length > 0) && (
         <details className="ua__more" id="ua-regions" open={listOpen} onToggle={(e) => e.target === e.currentTarget && setListOpen(e.currentTarget.open)}>
-          <summary>Lista według obwodów</summary>
+          {/* Known at once: the event of the fold comes later, and an oblast may be picked before it. */}
+          <summary onClick={(e) => (e.preventDefault(), setListOpen(!listOpen))}>Lista według obwodów</summary>
           <ul className="ua__list">
             {states.map((s) => (
               <li key={s.uid}>

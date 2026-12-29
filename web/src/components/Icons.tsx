@@ -18,6 +18,12 @@ export const BellIcon = ({ on }: { on: boolean }) => (
   </svg>
 );
 
+export const ChevronIcon = ({ up }: { up?: boolean }) => (
+  <svg className="chevron" viewBox="0 0 24 24" aria-hidden="true">
+    <path d={up ? 'm5 15 7-7 7 7' : 'm5 9 7 7 7-7'} strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
 export const CloseIcon = () => (
   <svg viewBox="0 0 24 24" aria-hidden="true">
     <path d="M6 6l12 12M18 6 6 18" />

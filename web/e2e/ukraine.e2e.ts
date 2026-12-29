@@ -64,62 +64,64 @@ test('the layer is off until asked for, and leaves the Polish alerts as they wer
   // The panel is the legend: nothing is said twice.
   await expect(page.locator('#legend')).not.toContainText('Ukraina');
   await expect(panel(page)).toContainText('Dotyczy Ukrainy, nie Polski');
-  expect(await page.locator('#list').innerText()).toBe(list);
-  expect(await page.locator('.answer').innerText()).toBe(answer);
+  // Poland folds to one line, and an alert in force stays in sight in it.
+  await expect(page.locator('.answer')).toBeHidden();
+  await expect(page.locator('#pl-open')).toContainText('Alert RCB w 5 powiatach');
+  await expect(page.locator('#pl-open')).toContainText('Zagrożenie atakiem z powietrza');
+  await expect(page.locator('.line--alarm')).toHaveCount(1);
   await expect(page.locator('#ua-toggle')).toHaveCount(0);
   await expect(page.locator('#ua-close')).toBeFocused();
   await page.locator('#ua-close').click();
   await expect(page.locator('#ua-toggle')).toBeFocused();
+  expect(await page.locator('#list').innerText()).toBe(list);
+  expect(await page.locator('.answer').innerText()).toBe(answer);
   await expect(page.locator('path.raion')).toHaveCount(0);
 });
 
-/** The whole button is on the map. */
-const inside = (page: Page) => page.evaluate(() => {
-  const [b, m] = ['#ua-toggle', '#map'].map((s) => document.querySelector(s)!.getBoundingClientRect());
-  return b.left >= m.left && b.right <= m.right && b.top >= m.top && b.bottom <= m.bottom;
-});
-/** How many counties lie under the button. */
-const covered = (page: Page) => page.evaluate(() => {
-  const b = document.querySelector('#ua-toggle')!.getBoundingClientRect();
-  return [...document.querySelectorAll<SVGGeometryElement>('path.area')].filter((p) => {
-    const to = p.getScreenCTM()!.inverse();
-    for (let x = b.left; x <= b.right; x += 6) for (let y = b.top; y <= b.bottom; y += 6) if (p.isPointInFill(new DOMPoint(x, y).matrixTransform(to))) return true;
-    return false;
-  }).length;
-});
-
-test('the button lies beside Poland on the map, and stays in view over another part of it', async ({ page, isMobile }) => {
+test('one country is open at a time; a county picked on the map unfolds Poland', async ({ page, isMobile }) => {
   await open(page, () => file(ALARMS));
-  await expect(page.locator('#ua-toggle')).toContainText(isMobile ? 'obok: 8' : 'przy Polsce: 8', { useInnerText: true });
+  await page.locator('#ua-toggle').click();
+  await expect(page.locator('h1:visible')).toHaveText('Ukraina teraz');
+  await page.locator('#pl-open').click();
+  await expect(page.locator('h1:visible')).toHaveText('Teraz w Polsce');
+  await expect(panel(page)).toHaveCount(0);
+  await page.locator('#ua-toggle').click();
   await page.clock.runFor(1500);
-  expect(await inside(page)).toBe(true);
-  expect(await covered(page)).toBe(0);
-  await page.clock.runFor(4 * 60_000);
-  await expect(page.locator('#ua-toggle')).toContainText('nie wiemy');
-  await expect.poll(() => covered(page)).toBe(0);
-  await page.goto('/powiat-klodzki');
-  await page.locator('#ua-toggle').waitFor();
-  await page.clock.runFor(1500);
-  expect(await inside(page)).toBe(true);
+  const county = page.locator('path.area-0662');
+  if (isMobile) await county.tap();
+  else await county.click();
+  await expect(page.locator('h1:visible')).toHaveText('Chełm');
+  await expect(panel(page)).toHaveCount(0);
 });
 
-for (const [width, height] of [[768, 1024], [1024, 768]])
-  test(`the button covers no county in a window of ${width}×${height}`, async ({ page, isMobile }) => {
-    test.skip(isMobile, 'The size is set here; once is enough.');
+test('folded Poland says that there is no alert, when there is none', async ({ page }) => {
+  await open(page, () => file(ALARMS));
+  await page.unroute('**/data/imgw.json');
+  const data = JSON.parse(view);
+  const snap = data.snapshots.at(-1);
+  const gone = new Set(snap.alerts.filter((a: { source: string }) => data.sources.find((s: { id: string }) => s.id === a.source).category === 'rcb').map((a: { key: string }) => a.key));
+  snap.alerts = snap.alerts.filter((a: { key: string }) => !gone.has(a.key));
+  for (const code in snap.by_area) snap.by_area[code] = snap.by_area[code].filter((x: { key: string }) => !gone.has(x.key));
+  await page.route('**/data/imgw.json', (r) => r.fulfill({ json: data }));
+  await page.reload();
+  await page.locator('#ua-toggle').click();
+  await expect(page.locator('#pl-open')).toContainText('Brak alertów');
+  await expect(page.locator('.line--calm')).toHaveCount(1);
+});
+
+test('no card hides Poland on a map beside the column', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'On a phone the map is below the cards.');
+  for (const [width, height] of [[768, 1024], [1024, 768], [1920, 900]]) {
     await page.setViewportSize({ width, height });
     await open(page, () => file(ALARMS));
     await page.clock.runFor(1500);
-    expect(await inside(page)).toBe(true);
-    expect(await covered(page)).toBe(0);
-  });
-
-test('the button follows its own width, which changes when the font arrives', async ({ page }) => {
-  await open(page, () => file(ALARMS));
-  await page.clock.runFor(1500);
-  const right = () => page.locator('#ua-toggle').evaluate((b) => Math.round(document.querySelector('#map')!.getBoundingClientRect().right - b.getBoundingClientRect().right));
-  const before = await right();
-  await page.locator('#ua-toggle').evaluate((b) => (b.style.paddingLeft = '40px'));
-  await expect.poll(right).toBeGreaterThanOrEqual(Math.min(before, 8));
+    await expect
+      .poll(() => page.evaluate(() => {
+        const right = document.querySelector('.box')!.getBoundingClientRect().right;
+        return [...document.querySelectorAll('path.area')].filter((p) => { const b = p.getBoundingClientRect(); return b.left < right || b.right > innerWidth || b.top < 0 || b.bottom > innerHeight; }).length;
+      }))
+      .toBe(0);
+  }
 });
 
 test('all of Ukraine fits on the map after the switch, and the panel hides neither it nor the border', async ({ page, isMobile }) => {
@@ -133,32 +135,31 @@ test('all of Ukraine fits on the map after the switch, and the panel hides neith
     }))
     .toBe(0);
   if (isMobile) return;
-  // The west of Poland goes under the panel; the counties at the border with Ukraine must not.
   const hidden = () => page.evaluate(() => {
-    const p = document.querySelector('#ua-panel')!.getBoundingClientRect();
-    const under = (el: Element) => { const b = el.getBoundingClientRect(); return b.left < p.right && b.right > p.left && b.top < p.bottom && b.bottom > p.top; };
-    const areas = [...document.querySelectorAll('path.area')];
-    const west = Math.min(...[...document.querySelectorAll('path.raion')].map((r) => r.getBoundingClientRect().left));
-    const border = areas.filter((a) => a.getBoundingClientRect().right > west);
-    return { border: border.length > 0, count: [...border, ...document.querySelectorAll('path.raion')].filter(under).length };
+    const right = document.querySelector('#ua-panel')!.getBoundingClientRect().right;
+    const under = (code: string) => document.querySelector(`path.area-${code}`)!.getBoundingClientRect().left < right;
+    // Warsaw and Rzeszów stay beside the panel, so the way to Poland can be judged.
+    return { ukraine: [...document.querySelectorAll('path.raion')].filter((r) => r.getBoundingClientRect().left < right).length, poland: ['1465', '1863'].filter(under) };
   });
   // The map may still be on its way.
-  await expect.poll(hidden).toEqual({ border: true, count: 0 });
+  await expect.poll(hidden).toEqual({ ukraine: 0, poland: [] });
 });
 
-test('the button says without a click whether there is an alarm near Poland', async ({ page, isMobile }) => {
+test('folded Ukraine says how many oblasts have an alarm, and whether one is near Poland', async ({ page }) => {
   let body: object | null = file(ALARMS);
   await open(page, () => body);
   const button = page.locator('#ua-toggle');
-  await expect(button).toContainText(isMobile ? 'obok: 8' : 'przy Polsce: 8', { useInnerText: true });
-  await expect(button).toHaveClass(/ua-toggle--red/);
+  await expect(button).toContainText('alarm: 3 obwody');
+  await expect(button).toContainText('przy Polsce: 8');
+  await expect(button.locator('.ua__mark--red')).toHaveCount(1);
   body = file([], { last_success: '2026-12-21T15:31:00Z' });
   await page.clock.runFor(61_000);
-  await expect(button).toContainText(isMobile ? 'obok: brak' : 'przy Polsce: brak', { useInnerText: true });
-  await expect(button).toHaveClass(/ua-toggle--none/);
+  await expect(button).toContainText('bez nowych alarmów');
+  await expect(button).toContainText('przy Polsce: brak');
   body = null;
   await page.clock.runFor(5 * 60_000);
   await expect(button).toContainText('nie wiemy');
+  await expect(button).not.toContainText('alarm');
 });
 
 test('the levels are explained', async ({ page }) => {
@@ -306,11 +307,13 @@ test('a drone on the map tells how old and how exact its position is', async ({ 
   await page.clock.runFor(1500);
   const mark = page.locator('#map .drone').first();
   await mark.scrollIntoViewIfNeeded();
+  // A tap leaves the pointer over the map, where an oblast may tell its name too.
+  const tip = page.locator('.area-tip', { hasText: 'Dron' });
   if (isMobile) await mark.tap();
   else await mark.hover();
-  await expect(page.locator('.area-tip')).toContainText('Pozycja przybliżona, do ok. 4 km');
-  await expect(page.locator('.area-tip')).toContainText('Leci w stronę: Kowel, obwód wołyński');
-  await expect(page.locator('.area-tip')).toContainText(/Ok\. \d+0 km od Polski/);
+  await expect(tip).toContainText('Pozycja przybliżona, do ok. 4 km');
+  await expect(tip).toContainText('Leci w stronę: Kowel, obwód wołyński');
+  await expect(tip).toContainText(/Ok\. \d+0 km od Polski/);
 });
 
 test('no drones reported is not "no drones", and a failure is neither', async ({ page }) => {

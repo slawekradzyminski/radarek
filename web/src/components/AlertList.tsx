@@ -131,7 +131,7 @@ export function AlertList({ data, snap, model, shown, area, ctx, open, onOpen, o
     <Fold
       key="fire"
       kind="fire"
-      title="Zagrożenie pożarowe lasów"
+      title="Zagrożenie pożarowe"
       severe={false}
       note={
         fire.loading
@@ -153,7 +153,6 @@ export function AlertList({ data, snap, model, shown, area, ctx, open, onOpen, o
     </Fold>
   );
   const later = [!riversSevere && riversFold, !airSevere && airFold, fireFold].filter(Boolean);
-  const failing = snap.sources.filter(hasProblem).length;
   const unassigned = withoutPlace(snap);
 
   return (
@@ -181,21 +180,30 @@ export function AlertList({ data, snap, model, shown, area, ctx, open, onOpen, o
         )}
       </div>
       {sirensUrl && (
-        <>
+        <div className="actions">
           <a className="siren-link" href={sirensUrl}>
-            <strong>Słyszysz syrenę?</strong> <span>Sprawdź dlaczego</span>
+            <strong>Słyszysz syrenę?</strong>
           </a>
           <a className="shelter-link" href="/schronienie">
-            <strong>Gdzie się schronić?</strong> <span>Znajdź najbliższy punkt</span>
+            <strong>Gdzie się schronić?</strong>
           </a>
-        </>
+        </div>
       )}
       {later.length > 0 && (
         <section className="later" aria-labelledby="later">
-          <h2 id="later">Mniej pilne</h2>
+          <h2 id="later" className="visually-hidden">Mniej pilne</h2>
           {later}
         </section>
       )}
+    </>
+  );
+}
+
+/** What the page is not, and whether its sources can be read. */
+export function SourcesNote({ snap, ctx }: { snap: Snapshot; ctx: CardContext }) {
+  const failing = snap.sources.filter(hasProblem).length;
+  return (
+    <>
       <p className="disclaimer">Radarek pokazuje opublikowane ostrzeżenia i nie zastępuje komunikatów służb. Brak danych nie oznacza braku zagrożeń.</p>
       <details className="sources" id="sources">
         <summary>

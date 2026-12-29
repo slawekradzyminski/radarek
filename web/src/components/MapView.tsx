@@ -1,27 +1,25 @@
 import L from 'leaflet';
-import { useEffect, useImperativeHandle, useRef, type Ref } from 'react';
+import { useEffect, useImperativeHandle, useRef, type Ref, type RefObject } from 'react';
 import { BASE_FILL, BASE_STROKE, COLORS, FIRE, HYDRO_SHAPES, PLANNED, REGION_STROKE, REGIONAL_FILL, RIVER, THREAT, UKRAINE } from '../app/config';
 import type { CoverageInfo, Planned, StationPin } from '../model/alerts';
 import type { Degree, FireAreas } from '../model/fire';
 import { droneLines, isOld } from '../model/drones';
 import { gaugeState, type Gauge } from '../model/gauges';
 import type { HydroGeo, HydroShape } from '../model/hydro';
-import { beside, besidePoland, citiesAt, clearest, fitting, type Box, type WarningLabel } from '../model/mapLabels';
+import { beside, citiesAt, clearest, fitting, type Box, type WarningLabel } from '../model/mapLabels';
 import { REGIONS } from '../model/raions';
-import type { PlaceState, Standing, UaBrief } from '../model/ukraine';
+import type { PlaceState, Standing } from '../model/ukraine';
 import type { AreaInfo } from '../types';
 import { DRONE_SIZE, droneHtml, type DronesOnMap } from './DroneMark';
 
 const POLAND_BOUNDS = L.latLngBounds([49.0, 14.1], [54.85, 24.15]);
 
-/** All of Ukraine; Poland stays in view as far as there is room. */
 const ALL_UKRAINE = L.latLngBounds([44.3, 22.1], [52.4, 40.3]);
-/** As far as the map can be dragged: the land in sasiedzi.json goes no further. */
-const EVERYTHING = L.latLngBounds([40.5, 2], [62.8, 46]);
+/** With most of Poland beside it, where there is room. */
+const WITH_POLAND = L.latLngBounds([44.3, 17.5], [54, 40.3]);
+/** As far as the map can be dragged. The land in sasiedzi.json ends at 2° E; the rest of the west is room for the column. */
+const EVERYTHING = L.latLngBounds([40.5, -6], [62.8, 46]);
 const MIN_ZOOM = 5;
-
-/** Where the left edge of the button goes: around Lviv, clear of the Polish border. */
-const UKRAINE_BUTTON: L.LatLngTuple = [49.7, 23.6];
 
 /** The oblasts of Ukraine and the alarms in them. */
 export interface UkraineOnMap {
@@ -58,6 +56,8 @@ const NAMES = 8;
 
 interface Props {
   ref?: Ref<MapHandle>;
+  /** The column of cards over the left of the map; on a phone it is above the map. */
+  column: RefObject<HTMLElement | null>;
   counties: GeoJSON.FeatureCollection<GeoJSON.Geometry, AreaInfo>;
   voivodeships: GeoJSON.FeatureCollection<GeoJSON.Geometry, { woj: string }>;
   coverage: Map<string, CoverageInfo>;
@@ -84,10 +84,6 @@ interface Props {
   /** Null while they are off or not known. */
   drones: DronesOnMap | null;
   onRegion: (uid: string) => void;
-  /** Turns the layer on; null hides the button, when the layer is on or not offered. */
-  onUkraine: (() => void) | null;
-  /** What the button of the layer says about now. */
-  uaBrief: UaBrief;
   selected: string | null;
   phone: boolean;
   /** Tooltip lines for a county; called when the tooltip opens. */
@@ -114,7 +110,7 @@ function fillFor(info: CoverageInfo): string {
  * The county map. Leaflet owns its DOM; React passes in what to show and the
  * effects below apply it. Layers are built once per boundary file.
  */
-export function MapView({ ref, counties, voivodeships, coverage, planned, regional, stations, shapes, hydroGeo, land, warnings, rivers, gauges, fire, ukraine, drones, onRegion, onUkraine, uaBrief, selected, phone, tooltip, onSelect }: Props) {
+export function MapView({ ref, column, counties, voivodeships, coverage, planned, regional, stations, shapes, hydroGeo, land, warnings, rivers, gauges, fire, ukraine, drones, onRegion, selected, phone, tooltip, onSelect }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const layers = useRef(new Map<string, L.Path>());
@@ -147,19 +143,16 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
     });
   };
 
+  /** The part of the map under the column, from its left edge. */
+  const covered = () => (latest.current.phone ? 0 : (column.current?.offsetWidth ?? 0));
+
   const fitPoland = (animate = false) => {
     framing.current.userMoved = false;
     const { wide, phone } = latest.current;
-    const bounds = wide ? ALL_UKRAINE : POLAND_BOUNDS;
+    const room = (map.current?.getSize().x ?? 0) - covered();
+    const bounds = !wide ? POLAND_BOUNDS : room < 600 ? ALL_UKRAINE : WITH_POLAND;
     const edge = phone ? 4 : wide ? 8 : 24;
-    const { x: width, y: height } = map.current?.getSize() ?? { x: 0, y: 0 };
-    // The panel of the layer lies over the left of a wide map: keep Poland beside it.
-    const beside = wide && !phone && width >= 600;
-    // With no room beside the panel, Ukraine goes under it.
-    const top = !wide || phone ? edge : beside ? height * 0.4 : Math.max(440, height - 290);
-    // A phone has no room east of Poland: a little to the left, the button fits.
-    const right = phone && !wide ? 62 : edge;
-    const pad: L.FitBoundsOptions = { paddingTopLeft: [beside ? 340 : edge, top], paddingBottomRight: [right, edge] };
+    const pad: L.FitBoundsOptions = { paddingTopLeft: [covered() + edge, edge], paddingBottomRight: [edge, edge] };
     // Flying also when animated: fitBounds in the middle of a flight to a
     // county is lost, and the map stays close.
     if (animate) map.current?.flyToBounds(bounds, { ...pad, duration: 0.4 });
@@ -171,7 +164,8 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
     if (!layer || !map.current) return;
     framing.current.userMoved = false;
     const b = layer.getBounds();
-    const opts: L.FitBoundsOptions = { padding: latest.current.phone ? [32, 32] : [90, 90], maxZoom: 9 };
+    const pad = latest.current.phone ? 32 : 90;
+    const opts: L.FitBoundsOptions = { paddingTopLeft: [covered() + pad, pad], paddingBottomRight: [pad, pad], maxZoom: 9 };
     if (animate) map.current.flyToBounds(b, { ...opts, duration: 0.6 });
     // At once: an animated change is lost when the map is resized during it.
     else map.current.fitBounds(b, { ...opts, animate: false });
@@ -208,6 +202,10 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
       pane.style.zIndex = String(z);
       if (name !== 'ukraine' && name !== 'drones') pane.style.pointerEvents = 'none';
     }
+    // Zoom about the middle of what is in sight, not of what is under the column too.
+    const zoomBy = (d: number) => m.setZoomAround(m.getSize().add([covered(), 0]).divideBy(2), m.getZoom() + d);
+    m.zoomIn = (d = m.options.zoomDelta!) => zoomBy(d);
+    m.zoomOut = (d = m.options.zoomDelta!) => zoomBy(-d);
     L.control.zoom({ position: 'topright', zoomInTitle: 'Przybliż', zoomOutTitle: 'Oddal' }).addTo(m);
 
     layers.current.clear();
@@ -442,7 +440,7 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
         const half = p.name.length * 3.5 + 6;
         const fits = ([lon, lat]: GeoJSON.Position) => {
           const { x, y } = m.latLngToContainerPoint([lat, lon]);
-          return x > half && x < width - half && y > 10 && y < height - 10;
+          return x > covered() + half && x < width - half && y > 10 && y < height - 10;
         };
         const at = [geometry.coordinates, ...(p.near ? [p.near] : [])].find(fits);
         if (!at) continue;
@@ -551,40 +549,8 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
     else fitPoland(true);
   }, [wide]);
 
-  // The button of the layer lies on Ukraine; when that is out of view, at the edge towards it.
-  const uaButton = useRef<HTMLButtonElement>(null);
-  const offered = !!onUkraine;
-  useEffect(() => {
-    const m = map.current;
-    // The name of the country would lie under the button, or over the alarms of its oblasts.
-    m?.getContainer().classList.toggle('map--ukraine', offered || wide);
-    const button = uaButton.current;
-    if (!m || !button) return;
-    const place = () => {
-      const { x: width, y: height } = m.getSize();
-      const [w, h] = [button.offsetWidth, button.offsetHeight];
-      const at = m.latLngToContainerPoint(UKRAINE_BUTTON);
-      // Below the zoom buttons in the corner.
-      const top = latest.current.phone ? 8 : 112;
-      const { phone, selected } = latest.current;
-      const low = height - h - 8;
-      // Close to a county all around is Poland: the button stays at the edge towards Ukraine.
-      const south = selected ? at.y - h / 2 - 8 : m.latLngToContainerPoint(POLAND_BOUNDS.getSouthEast()).y;
-      const spot = besidePoland(at, south, { w, h }, { w: width, h: height }, top);
-      const x = spot.x;
-      // A phone's map ends at the border: there the free corner is under Przemyśl.
-      const y = phone && !selected ? low : spot.y;
-      button.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
-    };
-    m.on('move zoom resize', place);
-    // Also at the start, and when the page's font arrives and changes the width.
-    const size = new ResizeObserver(place);
-    size.observe(button, { box: 'border-box' });
-    return () => {
-      size.disconnect();
-      m.off('move zoom resize', place);
-    };
-  }, [offered, wide, phone, counties, voivodeships]);
+  // The name of the country would lie over the alarms of its oblasts.
+  useEffect(() => void map.current?.getContainer().classList.toggle('map--ukraine', wide), [wide, counties, voivodeships]);
 
   // Close to a county, the rest of the map steps back.
   useEffect(() => {
@@ -619,7 +585,7 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
       group.clearLayers();
       const zoom = m.getZoom();
       const size = m.getSize();
-      const view = { x: 2, y: 2, w: size.x - 4, h: size.y - 4 };
+      const view = { x: covered() + 2, y: 2, w: size.x - covered() - 4, h: size.y - 4 };
       const widthOf = (text: string, px: number) => {
         pen.font = `600 ${px}px "Inter Variable", Inter, sans-serif`;
         return pen.measureText(text).width;
@@ -637,10 +603,8 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
       for (const [code, info] of coverage) if (info.count > 1 && areas.has(code)) taken.push(around([areas.get(code)!.ly, areas.get(code)!.lx], 28, 28));
       for (const code of regional.keys()) if (regions.current.has(code)) taken.push(around(regions.current.get(code)!.getCenter(), 32, 28));
       const frame = m.getContainer().getBoundingClientRect();
-      for (const el of [m.getContainer().querySelector('.leaflet-control-zoom'), uaButton.current]) {
-        const r = el?.getBoundingClientRect();
-        if (r) taken.push({ x: r.x - frame.x - 4, y: r.y - frame.y - 4, w: r.width + 8, h: r.height + 8 });
-      }
+      const r = m.getContainer().querySelector('.leaflet-control-zoom')?.getBoundingClientRect();
+      if (r) taken.push({ x: r.x - frame.x - 4, y: r.y - frame.y - 4, w: r.width + 8, h: r.height + 8 });
       const mine = zoom >= NAMES && selected ? areas.get(selected) : undefined;
       if (mine) {
         for (const line of ringsOf(layers.current.get(mine.teryt) as L.Polygon)) {
@@ -712,7 +676,7 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
       m.off('moveend resize', draw);
       group.remove();
     };
-  }, [warnings, coverage, planned, regional, shapes, hydroGeo, selected, offered, phone, counties, voivodeships]);
+  }, [warnings, coverage, planned, regional, shapes, hydroGeo, selected, phone, counties, voivodeships]);
 
   // The phone layout changes the paddings: frame the map again.
   const wasPhone = useRef(phone);
@@ -729,24 +693,6 @@ export function MapView({ ref, counties, voivodeships, coverage, planned, region
   return (
     <div className="map-frame">
       <div id="map" ref={el} role="region" aria-label="Mapa powiatów Polski. Kliknij powiat, aby zobaczyć alerty, albo znajdź go wyszukiwarką." />
-      {onUkraine && (
-        <button type="button" className={`ua-toggle ua-toggle--${uaBrief.level}`} id="ua-toggle" ref={uaButton} onClick={onUkraine}>
-          <span className="ua__flag" aria-hidden="true" /> Alarmy
-          <br />
-          na Ukrainie
-          <span className="ua-toggle__now">
-            <span className={`ua__mark ua__mark--${uaBrief.level}`} aria-hidden="true" />
-            {uaBrief.near ? (
-              <span>
-                <span className="ua-toggle__near">przy Polsce</span>
-                <span className="ua-toggle__near ua-toggle__near--phone">obok</span>: {uaBrief.text}
-              </span>
-            ) : (
-              uaBrief.text
-            )}
-          </span>
-        </button>
-      )}
     </div>
   );
 }

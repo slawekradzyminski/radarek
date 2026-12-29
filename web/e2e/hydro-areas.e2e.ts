@@ -119,7 +119,7 @@ test('far out the map names cities, and no name covers another or a button', asy
   await expect(page.locator('.area-label--far', { hasText: 'Warszawa' })).toHaveCount(1);
   if (isMobile) expect(await page.locator('.area-label--far').count()).toBeLessThanOrEqual(6);
   else await expect(page.locator('.area-label--far', { hasText: 'Szczecin' })).toHaveCount(1);
-  const overlaps = await page.locator('.area-label, .warning-label, .region-pin, .count-pin, .leaflet-control-zoom, #ua-toggle').evaluateAll((els) => {
+  const overlaps = await page.locator('.area-label, .warning-label, .region-pin, .count-pin, .leaflet-control-zoom').evaluateAll((els) => {
     const boxes = els.map((e) => ({ text: e.textContent, r: e.getBoundingClientRect() }));
     return boxes.flatMap(({ text, r: a }, i) => boxes.slice(i + 1).filter(({ r: b }) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom).map((b) => `${text} / ${b.text}`));
   });
