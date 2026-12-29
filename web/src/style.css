@@ -37,6 +37,7 @@
   --ua-yellow-line: #7a5200;
   --drone-recon: #1d4ed8;
   --drone-fpv: #7e22ce;
+  --missile: #9f1239;
   --river: #7fb2dc;
   /* The danger of forest fires, from low to high. */
   --fire-1: #f3e3c3;
@@ -114,6 +115,7 @@
     --ua-yellow-line: #ffd36b;
     --drone-recon: #93c5fd;
     --drone-fpv: #d8b4fe;
+    --missile: #fda4af;
     --river: #3f78a8;
     --fire-1: #4d4030;
     --fire-2: #a45a2a;
@@ -239,22 +241,35 @@ a { color: var(--focus); }
 .ua__close { width: 44px; height: 44px; margin: -6px -10px -6px auto; border: 0; border-radius: 10px; background: none; color: var(--ink-2); font: inherit; font-size: 24px; cursor: pointer; }
 .ua__close:hover { background: var(--hover); }
 .ua__flag { display: inline-block; flex: none; width: 20px; height: 14px; border-radius: 2px; background: linear-gradient(#0057b7 50%, #ffd700 50%); }
-.ua__panel { position: absolute; top: 12px; left: 12px; z-index: 900; width: 316px; max-height: min(420px, calc(100dvh - 240px)); overflow-y: auto; padding: 12px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); font-size: 15px; }
+.ua__panel { position: absolute; top: 12px; left: 12px; z-index: 900; width: 316px; max-height: min(560px, calc(100dvh - 160px)); overflow-y: auto; padding: 12px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); font-size: 15px; }
 .ua__panel h2 { margin: 8px 0 0; font-size: 18px; }
 .ua__panel h2:focus { outline: none; }
 .ua__panel p { margin: 8px 0; }
 .ua__panel .ua__check { margin-top: 0; color: var(--ink-3); font-size: 14px; }
 .ua__panel .ua__check--old { padding: 8px 10px; border: 1px solid var(--warn-line); border-radius: 8px; background: var(--warn-bg); color: var(--warn-ink); }
 .ua__panel .ua__note { margin-bottom: 0; padding-top: 8px; border-top: 1px solid var(--line); font-size: 14px; color: var(--ink-3); }
-.ua__drones { border-top: 1px solid var(--line); }
-.ua__drones label { min-height: 44px; display: flex; align-items: center; gap: 10px; font-weight: 600; cursor: pointer; }
-.ua__drones input { width: 18px; height: 18px; margin: 0; accent-color: var(--ink); }
-.ua__panel .ua__drones p { margin: 0 0 8px; }
-.ua__panel .ua__fine { font-size: 14px; color: var(--ink-3); }
+.ua__time { margin-left: auto; font-size: 14px; color: var(--ink-3); }
+.ua__time + .ua__close { margin-left: 0; }
+.ua__place { margin-bottom: 12px; }
+/* The switches, counts and legend of the layer in one. */
+.ua-key__row { padding: 4px 0 8px; border-top: 1px solid var(--line); }
+.ua-key__row label { min-height: 36px; display: flex; align-items: center; gap: 12px; font-size: 16px; cursor: pointer; }
+.ua-key__row label strong { font-weight: 600; }
+.ua-key__row input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--ink); }
+.ua-key__count { margin-left: auto; }
+.ua-key__row ul { margin: 0; padding: 0 0 0 32px; list-style: none; display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 14px; color: var(--ink-2); }
+.ua-key__row li { min-height: 24px; display: flex; align-items: center; gap: 6px; }
+.ua-key__row li strong { font-weight: 600; }
+.ua__panel .ua-key__row p, .ua-key__row p { margin: 0; padding-left: 32px; font-size: 14px; color: var(--ink-3); }
+.ua__panel .ua-key__near, .ua-key__near { margin: 0; padding: 10px 0; border-top: 1px solid var(--line); }
+.ua-key__near strong { font-weight: 600; }
+.ua__reports { margin: 8px 0; padding: 0; list-style: none; font-size: 14px; }
+.ua__reports li { display: block; margin-bottom: 8px; }
+.ua__fold summary { min-height: 32px; font-size: 14px; cursor: pointer; }
 .ua__more { border-top: 1px solid var(--line); font-size: 14px; }
 .ua__more summary { min-height: 44px; display: flex; align-items: center; font-weight: 600; cursor: pointer; }
 .ua__more summary::before { content: '▸'; width: 16px; }
-.ua__more[open] summary::before { content: '▾'; }
+.ua__more[open] > summary::before, .ua__more .ua__fold[open] > summary::before { content: '▾'; }
 .ua__more ul { margin: 0 0 8px; padding: 0; list-style: none; }
 .ua__more li { display: flex; gap: 10px; margin-bottom: 8px; }
 .ua__more li .ua__mark { margin-top: 3px; }
@@ -268,6 +283,8 @@ a { color: var(--focus); }
 .ua__mark--red { background: var(--ua-red); border-color: var(--ua-red-line); }
 .ua__mark--yellow { background: var(--ua-yellow); border-color: var(--ua-yellow-line); }
 .ua__mark--standing { background: repeating-linear-gradient(-45deg, var(--map-region) 0 2px, var(--map-base) 2px 5px); border-color: var(--map-region); }
+.ua__mark--part { background: none; border: 1px dashed var(--ink-3); }
+.ua__mark--pale { background: color-mix(in srgb, var(--ua-yellow) 50%, var(--map-base)); border-color: var(--ua-yellow-line); }
 .ua__mark--none { background: none; border-color: var(--ink-3); }
 .ua__mark--stale, .ua__mark--unknown { background: var(--edge); border: 1px dashed var(--ink-3); }
 .raion { cursor: pointer; }
@@ -555,6 +572,7 @@ details[open] > .card__head::after { transform: rotate(-135deg); margin-top: 10p
 .drone-mark { --kind: var(--ink); display: block; width: 46px; height: 46px; overflow: visible; }
 .drone-mark--recon { --kind: var(--drone-recon); }
 .drone-mark--fpv { --kind: var(--drone-fpv); }
+.drone-mark--missile, .drone-mark--ballistic, .drone-mark--kab { --kind: var(--missile); }
 .drone-mark__halo { fill: var(--card); stroke: var(--card); stroke-width: 3.4; stroke-linejoin: round; }
 .drone-mark__beak, .drone-mark__disc { fill: var(--kind); }
 .drone-mark__shape { fill: var(--card); }
@@ -564,8 +582,7 @@ details[open] > .card__head::after { transform: rotate(-135deg); margin-top: 10p
 /* Only the mark itself takes a click; around it is the oblast. */
 .leaflet-marker-icon.drone { pointer-events: none; }
 .drone-mark > * { pointer-events: auto; }
-.legend .drone-key, .sm-legend .drone-key { flex: none; display: block; width: 28px; height: 28px; }
-.legend .drone-mark, .sm-legend .drone-mark { width: 28px; height: 28px; }
+.drone-key { flex: none; width: 24px; height: 24px; }
 
 /* River gauges over a threshold: a diamond, unlike the count and station pins. */
 .gauge-pin { position: relative; display: block; width: 0; height: 0; pointer-events: none; }

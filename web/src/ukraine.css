@@ -36,9 +36,6 @@
 /* A disc of about 20 px at each width, as the letters above. */
 .um-drone { cursor: pointer; }
 .um-drone__mark { transform: scale(calc(1.35 * var(--unit-n))); }
-.ua-page .ua__drones { margin: 8px 0 16px; border-bottom: 1px solid var(--line); }
-.ua-page .ua__drones p { margin: 0 0 8px; }
-.ua-page .ua__drones .ua__fine { font-size: 14px; color: var(--ink-3); }
 
 .ua-rows { margin: 8px 0 16px; padding: 0; list-style: none; border-bottom: 1px solid var(--line); }
 .ua-rows li { display: flex; gap: 14px; padding: 12px 8px; border-top: 1px solid var(--line); }
@@ -48,6 +45,9 @@
 .ua-rows li span span { color: var(--ink-2); }
 .ua-rows .is-picked { background: var(--hover); }
 .ua-page .ua__more { font-size: 15px; }
+.ua-page .ua__more summary { font-size: 16px; }
+.ua-page .ua__note { margin: 0; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; color: var(--ink-3); }
+.ua-page .ua-key .ua__check--old { padding: 8px 10px; border: 1px solid var(--warn-line); border-radius: 8px; background: var(--warn-bg); color: var(--warn-ink); }
 #ua-abroad { margin-top: 24px; }
 
 /* `--unit` is a 600th of the map's width: letters keep about the same size on the screen. */
@@ -70,5 +70,7 @@
   .um-city text { font-size: calc(10 * var(--unit)); }
   .um-city circle { r: calc(2 * var(--unit)); }
   .um-drone__mark { transform: scale(calc(.55 * var(--unit-n))); }
+  .ua-key { display: grid; grid-template-columns: repeat(3, 1fr); column-gap: 40px; }
+  .ua-key > p { grid-column: 1 / -1; }
   .ua-rows { display: grid; grid-template-columns: 1fr 1fr; column-gap: 40px; }
 }

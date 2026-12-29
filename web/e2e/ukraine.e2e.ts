@@ -45,6 +45,8 @@ async function open(page: Page, answer: () => object | null, url = '/', drones: 
   return reads;
 }
 const panel = (page: Page) => page.locator('#ua-panel');
+const openList = (page: Page) => page.locator('#ua-regions > summary').click();
+const row = (page: Page, key: 'alarms' | 'drones' | 'missiles') => page.locator(`#ua-key-${key}`);
 
 test('the layer is off until asked for, and leaves the Polish alerts as they were', async ({ page }) => {
   await open(page, () => file(ALARMS));
@@ -57,8 +59,11 @@ test('the layer is off until asked for, and leaves the Polish alerts as they wer
   await expect(page.locator('path.raion')).toHaveCount(27);
   await expect(page.locator('path.raion--yellow')).toHaveCount(1);
   await expect(page.locator('path.raion--red')).toHaveCount(2);
-  await expect(page.locator('#legend')).toContainText('Ukraina: poziom żółty (drony)');
-  await expect(panel(page)).toContainText('nie dla Polski');
+  await expect(row(page, 'alarms')).toContainText('3 obwody');
+  await expect(row(page, 'alarms')).toContainText('drony 1');
+  // The panel is the legend: nothing is said twice.
+  await expect(page.locator('#legend')).not.toContainText('Ukraina');
+  await expect(panel(page)).toContainText('Dotyczy Ukrainy, nie Polski');
   expect(await page.locator('#list').innerText()).toBe(list);
   expect(await page.locator('.answer').innerText()).toBe(answer);
   await expect(page.locator('#ua-toggle')).toHaveCount(0);
@@ -66,7 +71,6 @@ test('the layer is off until asked for, and leaves the Polish alerts as they wer
   await page.locator('#ua-close').click();
   await expect(page.locator('#ua-toggle')).toBeFocused();
   await expect(page.locator('path.raion')).toHaveCount(0);
-  await expect(page.locator('#legend')).not.toContainText('Ukraina');
 });
 
 /** The whole button is on the map. */
@@ -160,6 +164,7 @@ test('the button says without a click whether there is an alarm near Poland', as
 test('the levels are explained', async ({ page }) => {
   await open(page, () => file(ALARMS));
   await page.locator('#ua-toggle').click();
+  await openList(page);
   await expect(panel(page).getByRole('button', { name: /Obwód wołyński/ })).toContainText('Alarm powietrzny: drony');
   await page.locator('#ua-more summary').click();
   await expect(page.locator('#ua-more')).toContainText('Trzeba od razu zejść do schronu');
@@ -172,19 +177,20 @@ test('all of Ukraine at once, with no choice of a part of it', async ({ page }) 
   await expect(panel(page).getByRole('button', { name: 'Przy Polsce' })).toHaveCount(0);
   await expect(page.locator('#ua-standing')).toContainText('Alarmy dłuższe niż dwa tygodnie: 1');
   await expect(page.locator('path.raion--standing')).toHaveCount(1);
-  await expect(page.locator('#legend')).toContainText('alarm trwa stale');
+  await expect(row(page, 'alarms')).toContainText('stałe 1');
 });
 
 test('without the list of the country the page says so, and claims nothing', async ({ page }) => {
   await open(page, () => file(null));
   await page.locator('#ua-toggle').click();
   await expect(panel(page)).toContainText('Nie mamy teraz listy alarmów dla całej Ukrainy');
-  await expect(panel(page)).not.toContainText('Brak bieżących alarmów');
+  await expect(panel(page)).not.toContainText('brak bieżących');
 });
 
 test('an oblast says the threat its source gave, and says so when it gave none', async ({ page }) => {
   await open(page, () => file(ALARMS));
   await page.locator('#ua-toggle').click();
+  await openList(page);
   await panel(page).getByRole('button', { name: /Obwód wołyński/ }).click();
   await expect(panel(page)).toContainText('Alarm powietrzny: drony');
   await expect(panel(page)).toContainText('Poziom żółty, od 16:06, trwa 24 min');
@@ -224,11 +230,12 @@ test('when reads fail the alarms go out of date, not away; after an hour nothing
   await page.clock.runFor(4 * 60_000);
   await expect(panel(page)).toContainText('Dane nieaktualne, z 16:30');
   await expect(page.locator('path.raion--stale')).toHaveCount(3);
-  await expect(panel(page)).not.toContainText('trwa');
+  await expect(row(page, 'alarms')).toContainText('nieaktualne');
+  await expect(page.locator('#ua-regions .ua__list')).not.toContainText('trwa');
   await page.clock.fastForward(60 * 60_000);
   await expect(panel(page)).toContainText('Nie wiemy, czy trwają alarmy');
   await expect(page.locator('path.raion--stale')).toHaveCount(0);
-  await expect(panel(page)).not.toContainText('Brak bieżących alarmów');
+  await expect(panel(page)).not.toContainText('brak bieżących');
 });
 
 test('no data at all is not "no alarms", and an empty fresh list is', async ({ page }) => {
@@ -238,7 +245,7 @@ test('no data at all is not "no alarms", and an empty fresh list is', async ({ p
   await expect(panel(page)).toContainText('Nie wiemy, czy trwają alarmy');
   body = file([], { last_success: '2026-12-21T15:31:00Z' });
   await page.clock.runFor(31_000);
-  await expect(panel(page)).toContainText('Brak bieżących alarmów');
+  await expect(panel(page)).toContainText('brak bieżących');
 });
 
 test('without the shapes the list still works and the page says what is missing', async ({ page }) => {
@@ -246,6 +253,7 @@ test('without the shapes the list still works and the page says what is missing'
   await open(page, () => file(ALARMS));
   await page.locator('#ua-toggle').click();
   await expect(panel(page)).toContainText('Nie udało się wczytać granic obwodów');
+  await openList(page);
   await expect(panel(page).getByRole('button', { name: /Obwód wołyński/ })).toBeVisible();
   await page.unroute('**/geo/obwody-ua.json');
   await page.locator('#ua-close').click();
@@ -270,21 +278,24 @@ test('drones come with the layer: marked where a point is known, never over Pola
   await open(page, () => file(ALARMS), '/', () => (reads++, sky(DRONES)));
   expect(reads).toBe(0);
   await page.locator('#ua-toggle').click();
-  const drones = page.locator('#ua-drones');
+  const drones = row(page, 'drones');
   await expect(page.locator('#map .drone-mark')).toHaveCount(2);
   await expect(page.locator('#map .drone-mark--old')).toHaveCount(1);
-  await expect(drones).toContainText('3 zgłoszone drony lub grupy');
-  await expect(drones.getByRole('link', { name: 'NEPTUN' })).toHaveAttribute('href', 'https://neptun.in.ua/');
-  await expect(page.locator('#legend')).toContainText('dron, pozycja przybliżona');
+  await expect(drones).toContainText('uderzeniowe 3');
+  await expect(drones).toContainText('w tym starsze 1');
+  await expect(drones).toContainText('bez miejsca na mapie 1');
+  await expect(panel(page)).toContainText(/Najbliżej Polski: dron, ok\. \d+0 km/);
+  // Always in view: the source asks for it.
+  await expect(panel(page).locator('.ua__note').getByRole('link', { name: 'NEPTUN' })).toHaveAttribute('href', 'https://neptun.in.ua/');
   // The other drone's course is not known: the same mark without a beak.
   await expect(page.locator('#map .drone-mark__beak')).toHaveCount(1);
   await expect(page.locator('#map .drone-mark__shape')).toHaveCount(2);
-  await drones.locator('summary').click();
-  await expect(drones.locator('li').first()).toHaveText('obwód czernihowski: 2');
+  await openList(page);
+  await expect(page.locator('#ua-regions')).toContainText('Zgłoszenia: 2 drony');
   await panel(page).getByRole('button', { name: /Obwód wołyński/ }).click();
-  await expect(drones).toContainText('1 zgłoszony dron lub grupa w tym obwodzie');
-  await expect(drones.locator('li')).toContainText('Leci w stronę: Kowel, obwód wołyński. Ok. ');
-  await drones.getByLabel('Pokaż drony').click();
+  await expect(panel(page).locator('.ua__reports li')).toContainText('Leci w stronę: Kowel, obwód wołyński. Ok. ');
+  await drones.getByLabel('Drony').click();
+  await expect(drones).toContainText('ukryte');
   await expect(page.locator('#map .drone-mark')).toHaveCount(0);
   await expect(page.locator('path.raion')).toHaveCount(27);
 });
@@ -306,8 +317,8 @@ test('no drones reported is not "no drones", and a failure is neither', async ({
   let body: object | null = null;
   await open(page, () => file(ALARMS), '/', () => body);
   await page.locator('#ua-toggle').click();
-  const drones = page.locator('#ua-drones');
-  await expect(drones).toContainText('Nie wiemy, gdzie są drony');
+  const drones = row(page, 'drones');
+  await expect(drones).toContainText('nie wiemy');
   body = sky([], { source_time: '2026-12-21T15:31:00Z' });
   await page.clock.runFor(31_000);
   await expect(drones).toContainText('Nie znaczy to, że dronów nie ma');
@@ -320,20 +331,48 @@ test('drones go out of date, and after ten minutes leave the map', async ({ page
   await expect(page.locator('#map .drone-mark')).toHaveCount(2);
   up = false;
   await page.clock.runFor(4 * 60_000);
-  await expect(page.locator('#ua-drones')).toContainText('Dane nieaktualne');
+  await expect(panel(page)).toContainText('Pozycje nieaktualne');
   await expect(page.locator('#map .drone-mark--old')).toHaveCount(2);
   await page.clock.runFor(7 * 60_000);
   await expect(page.locator('#map .drone-mark')).toHaveCount(0);
-  await expect(page.locator('#ua-drones')).toContainText('Nie wiemy, gdzie są drony');
+  await expect(row(page, 'drones')).toContainText('nie wiemy');
 });
 
 test('each kind of drone has its own mark, and the model is told when the source names it', async ({ page }) => {
   await open(page, () => file(ALARMS), '/', () => sky([drone('1', 50.8, 26, { model: 'Shahed' }), drone('2', 49.5, 30, { kind: 'recon' }), drone('3', 47.5, 34, { kind: 'fpv', heading: null })]));
   await page.locator('#ua-toggle').click();
   for (const kind of ['uav', 'recon', 'fpv']) await expect(page.locator(`#map .drone-mark--${kind}`)).toHaveCount(1);
-  await expect(page.locator('#legend')).toContainText('dron rozpoznawczy, pozycja przybliżona');
-  await expect(page.locator('#legend')).toContainText('dron FPV, pozycja przybliżona');
+  await expect(row(page, 'drones')).toContainText('uderzeniowe 1');
+  await expect(row(page, 'drones')).toContainText('rozpoznawcze 1');
+  await expect(row(page, 'drones')).toContainText('FPV 1');
+  await openList(page);
   await panel(page).getByRole('button', { name: /Obwód wołyński/ }).click();
-  await page.locator('#ua-drones summary').click();
-  await expect(page.locator('#ua-drones li').first()).toContainText('Dron Shahed. Leci w stronę: Kowel');
+  await expect(panel(page).locator('.ua__reports li').first()).toContainText('Dron uderzeniowy Shahed. Leci w stronę: Kowel');
+});
+
+test('missiles have their own marks and switch, and leave the map sooner than drones', async ({ page }) => {
+  const missiles = [drone('m1', 49.2, 33.2, { kind: 'missile', model: 'Kalibr', region: '19' }), drone('m2', 48.4, 34.3, { kind: 'ballistic', heading: null, region: '9' }), drone('m3', 47.7, 36.3, { kind: 'kab', heading: null, region: '12' })];
+  let up = true;
+  await open(page, () => file(ALARMS), '/', () => sky(DRONES.slice(0, 1), up ? { missiles } : { missiles, source_time: '2026-12-21T15:40:00Z' }));
+  await page.locator('#ua-toggle').click();
+  for (const kind of ['missile', 'ballistic', 'kab']) await expect(page.locator(`#map .drone-mark--${kind}`)).toHaveCount(1);
+  const line = row(page, 'missiles');
+  for (const text of ['manewrujące 1', 'balistyczne 1', 'bomby KAB 1']) await expect(line).toContainText(text);
+  await line.getByLabel('Rakiety').click();
+  await expect(page.locator('#map .drone-mark')).toHaveCount(1);
+  await line.getByLabel('Rakiety').click();
+  await expect(page.locator('#map .drone-mark')).toHaveCount(4);
+  up = false;
+  await page.clock.runFor(9 * 60_000);
+  await expect(page.locator('#map .drone-mark')).toHaveCount(1);
+  await expect(line).toContainText('Nie znaczy to, że rakiet nie ma');
+});
+
+test('the colours of the alarms can be turned off, and the drones stay', async ({ page }) => {
+  await open(page, () => file(ALARMS), '/', () => sky(DRONES));
+  await page.locator('#ua-toggle').click();
+  await expect(page.locator('path.raion--red')).toHaveCount(2);
+  await row(page, 'alarms').getByLabel('Alarmy').click();
+  await expect(page.locator('path.raion--red, path.raion--yellow, path.raion--standing')).toHaveCount(0);
+  await expect(page.locator('#map .drone-mark')).toHaveCount(2);
 });

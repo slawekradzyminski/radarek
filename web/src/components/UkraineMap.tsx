@@ -65,7 +65,7 @@ export function UkraineMap({ file, now, states, standing, data, picked, onPick, 
   const polish = useMemo(() => (poland ? drawn<{ woj: string }>(poland, point).map((r) => r.d).join('') : ''), [poland]);
   const lands = useMemo(() => (around.data ? drawn<{ name: string }>(shapesOnly(around.data), point) : []), [around.data]);
   const marks = useMemo(() => raionMarks(file, now, places.map((p) => p.props)), [file, now, places]);
-  if (raions.failed || oblasts.failed) return <p className="note">Nie udało się wczytać mapy. Lista niżej jest kompletna.</p>;
+  if (raions.failed || oblasts.failed) return <p className="note">Nie udało się wczytać mapy. Wszystkie alarmy są na liście niżej.</p>;
   if (!places.length || !outlines.length) return <div className="ua-map ua-map--wait" />;
 
   const names = new Map(REGIONS.map((r) => [r.uid, r.name]));

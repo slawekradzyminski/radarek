@@ -117,7 +117,7 @@ export function Attribution({ sources }: { sources: Source[] }) {
           <a href="https://alerts.in.ua/" {...ext}>
             alerts.in.ua
           </a>
-          . Przybliżone pozycje dronów:{' '}
+          . Przybliżone pozycje dronów i rakiet:{' '}
           <a href="https://neptun.in.ua/" {...ext}>
             NEPTUN
           </a>

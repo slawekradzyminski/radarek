@@ -13,6 +13,7 @@ describe('parseDrones', () => {
     expect(parseDrones(body(threat()))).toEqual({
       source_time: '2026-12-21T15:30:00.500Z',
       missed: 0,
+      missiles: [],
       drones: [{ id: 'trk_1', kind: 'uav', model: null, at: { lat: 51.215, lon: 24.708 }, heading: 254, place: 'Ковель', toward: true, region: '8', count: 2, reports: 5, within_km: 4, seen: '2026-12-21T15:27:00.000Z', old: false }],
     });
   });
@@ -24,10 +25,16 @@ describe('parseDrones', () => {
   it('gives no point and no course when only the oblast was named', () => {
     expect(parseDrones(body(threat({ areaOnly: true }))).drones[0]).toMatchObject({ at: null, heading: null, place: null, region: '8' });
   });
-  it('leaves out missiles and tracks that ended, and marks those out of date', () => {
-    const read = parseDrones(body(threat({ type: 'ballistic' }), threat({ type: 'kab' }), threat({ status: 'resolved' }), threat({ id: 'old', status: 'stale' }), threat({ id: 'fpv', type: 'fpv' })));
+  it('leaves out aircraft and tracks that ended, and marks those out of date', () => {
+    const read = parseDrones(body(threat({ type: 'mig31k' }), threat({ type: 'unknown' }), threat({ status: 'resolved' }), threat({ id: 'old', status: 'stale' }), threat({ id: 'fpv', type: 'fpv' })));
     expect(read.missed).toBe(0);
     expect(read.drones.map((d) => [d.id, d.old])).toEqual([['old', true], ['fpv', false]]);
+  });
+  it('keeps missiles apart from the drones, with the model from the title', () => {
+    const titles = [['missile', 'Крилата ракета'], ['missile', 'Калібр'], ['missile', 'Х-101'], ['ballistic', 'Іскандер-М'], ['kab', 'Керована авіабомба']];
+    const read = parseDrones(body(threat(), ...titles.map(([type, title]) => threat({ type, title }))));
+    expect([read.drones.length, read.missed]).toEqual([1, 0]);
+    expect(read.missiles!.map((d) => [d.kind, d.model])).toEqual([['missile', null], ['missile', 'Kalibr'], ['missile', 'Ch-101'], ['ballistic', 'Iskander'], ['kab', null]]);
   });
   it('counts what it cannot read, and keeps the rest', () => {
     const read = parseDrones(body(threat({ lat: null }), threat({ confirmedAt: null, updatedAt: 'x' }), threat({ type: 'new-kind' }), null, threat()));

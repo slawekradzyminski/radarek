@@ -31,7 +31,7 @@ test('says in how many places there is an alarm, and nothing about Poland', asyn
   await expect(verdict(page).locator('h2')).toHaveText('Alarm w 2 obwodach');
   await expect(verdict(page)).toContainText('Najwyższy poziom: czerwony');
   // Only its name on the map, as of any neighbour, and that no drones are shown there.
-  await expect(page.locator('main').getByText(/Polsk|Polsce/)).toHaveText(['Polska', /Nie pokazujemy rakiet ani pozycji nad Polską/]);
+  await expect(page.locator('main').getByText(/Polsk|Polsce/)).toHaveText(['Polska', /Nie pokazujemy pozycji nad Polską/, /^Dotyczy Ukrainy, nie Polski/]);
   await expect(page).toHaveTitle('Alarmy na Ukrainie · Radarek');
 });
 
@@ -58,7 +58,7 @@ test('the map colours raions, and the list tells of oblasts', async ({ page }) =
   // One raion of Volyn, and all five of the oblast of Chernihiv.
   await expect(page.locator('.um-place--yellow')).toHaveCount(1);
   await expect(page.locator('.um-place--red')).toHaveCount(5);
-  await expect(page.locator('.sm-legend')).toContainText('Alarm trwa stale');
+  await expect(page.locator('#ua-key-alarms')).toContainText('stałe 1');
   await page.locator('.um-place[data-uid="29"]').first().click();
   await expect(page.locator('#ua-picked')).toHaveText('Krym: alarm trwa stale od 10 grudnia 2022');
 });
@@ -124,6 +124,7 @@ test('without the shapes the list is complete', async ({ page }) => {
 
 test('nothing runs off the screen, and the pages lead to it', async ({ page }) => {
   await open(page, () => file());
+  await page.locator('#ua-regions > summary').click();
   await page.locator('#ua-list').waitFor();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   // That page needs the file of alerts, and a fresh checkout has none.
@@ -152,20 +153,20 @@ test('drones are on the map, in words under it, and can be turned off', async ({
   await open(page, () => file(), () => [drone('1', 51.2, 24.9), drone('2', 48.5, 33, { kind: 'recon', heading: null, region: '15', place: 'Знам’янка', toward: false }), drone('3', 51.25, 22.57)]);
   await expect(page.locator('.um-drone')).toHaveCount(2);
   await expect(page.locator('.um-drone .drone-mark__beak')).toHaveCount(1);
-  await expect(page.locator('.sm-legend')).toContainText('Dron rozpoznawczy, pozycja przybliżona');
-  await expect(page.locator('#ua-drones')).toContainText('2 zgłoszone drony lub grupy');
+  await expect(page.locator('#ua-key-drones')).toContainText('rozpoznawcze 1');
   await page.locator('.um-drone').first().click();
-  await expect(page.locator('#ua-picked')).toContainText(/^Dron\. Leci w stronę: Kowel, obwód wołyński\. Ok\. \d+0 km od Polski\./);
+  await expect(page.locator('#ua-picked')).toContainText(/^Dron uderzeniowy\. Leci w stronę: Kowel, obwód wołyński\. Ok\. \d+0 km od Polski\./);
   await page.locator('.um-place[data-uid="15"]').first().click();
   await expect(page.locator('#ua-picked')).toHaveText('Obwód kirowohradzki: bez alarmu');
-  await page.locator('#ua-drones summary').click();
-  await expect(page.locator('#ua-drones li')).toContainText('Miejsce zgłoszenia: Znamjanka, obwód kirowohradzki');
-  await page.getByLabel('Pokaż drony').click();
+  await page.locator('#ua-regions > summary').click();
+  await page.locator('#ua-list .is-picked summary').click();
+  await expect(page.locator('#ua-list .is-picked .ua__reports')).toContainText('Miejsce zgłoszenia: Znamjanka, obwód kirowohradzki');
+  await page.getByLabel('Drony').click();
   await expect(page.locator('.um-drone')).toHaveCount(0);
 });
 
 test('without the drones the alarms stay, and nothing is claimed of drones', async ({ page }) => {
   await open(page, () => file(), () => null);
-  await expect(page.locator('#ua-drones')).toContainText('Nie wiemy, gdzie są drony');
+  await expect(page.locator('#ua-key-drones')).toContainText('nie wiemy');
   await expect(page.locator('#ua-list li')).toHaveCount(2);
 });

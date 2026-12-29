@@ -1,19 +1,18 @@
 import { useState } from 'react';
 import { UA_REFETCH_MS } from '../app/config';
 import { useJsonFile } from '../hooks/useJsonFile';
-import { useDrones, useUkraine } from '../hooks/useUkraine';
-import { droneLines } from '../model/drones';
+import { useSky, useUkraine } from '../hooks/useUkraine';
+import { droneLines, type ShownDrone } from '../model/drones';
 import { agoText, formatTime } from '../model/format';
 import { REGIONS } from '../model/raions';
 import { LEVELS, abroadText, alarmText, isStanding, onlyLevel, regionStates, sinceText, standingStates, standingText, uaAnswer, uaFreshness, type RegionState } from '../model/ukraine';
-import { droneKey } from './DroneMark';
-import { DronesPanel } from './DronesPanel';
+import { ALL_LAYERS, ReportsFold, UaKey, UaSources, reportsBeside } from './UaKey';
 import { LevelsHelp } from './UkraineLayer';
 import { UkraineMap } from './UkraineMap';
 
 const capital = (s: string) => s[0].toUpperCase() + s.slice(1);
 
-function PlaceRow({ s, now, known, picked }: { s: RegionState; now: Date; known: boolean; picked: boolean }) {
+function PlaceRow({ s, now, known, picked, reports }: { s: RegionState; now: Date; known: boolean; picked: boolean; reports: ShownDrone[] }) {
   const top = s.alarms.filter((a) => a.level === s.level);
   return (
     <li data-uid={s.uid} className={picked ? 'is-picked' : undefined}>
@@ -28,6 +27,7 @@ function PlaceRow({ s, now, known, picked }: { s: RegionState; now: Date; known:
           {capital(LEVELS[s.level])}
           {s.partial ? ', część obwodu' : ''}, {sinceText(s.alarms[0], now, known)}
         </span>
+        <ReportsFold list={reports} now={now} />
       </span>
     </li>
   );
@@ -37,10 +37,11 @@ export function UkrainePage() {
   const { file, failed, now } = useUkraine(true, UA_REFETCH_MS);
   const [picked, setPicked] = useState<string | null>(null);
   const [droneId, setDroneId] = useState<string | null>(null);
-  const [dronesOn, setDronesOn] = useState(true);
+  const [on, setOn] = useState(ALL_LAYERS);
   const poland = useJsonFile<GeoJSON.FeatureCollection>('/geo/wojewodztwa.geojson', true);
-  const drones = useDrones(dronesOn, poland.data);
-  const drone = drones.list?.find((d) => d.id === droneId);
+  const sky = useSky(true, on, poland.data);
+  const objects = sky.onMap?.list ?? [];
+  const drone = objects.find((d) => d.id === droneId);
   const fresh = uaFreshness(file, now);
   const known = fresh === 'fresh';
   // The list for the whole country may be missing from a good read.
@@ -52,6 +53,7 @@ export function UkrainePage() {
   const old = stands.find((s) => s.uid === picked);
   // The alerts of Poland are on the other pages, read from RCB.
   const abroad = known ? (file!.abroad ?? []).filter((a) => !a.poland) : [];
+  const beside = reportsBeside(states, objects);
   const answer = uaAnswer(file, failed, now);
   const place = REGIONS.find((r) => r.uid === picked);
   const state = states.find((s) => s.uid === picked);
@@ -68,37 +70,56 @@ export function UkrainePage() {
       </section>
 
       <section className="ua-page__map" aria-label="Mapa i lista alarmów na Ukrainie">
-        <UkraineMap file={file} now={now} states={states} standing={stands} data={!country ? 'none' : known ? 'known' : 'last'} picked={picked} onPick={(uid) => {
-          setDroneId(null);
-          setPicked(uid === picked && !drone ? null : uid);
-        }} poland={poland.data} drones={drones.onMap} onDrone={(id) => setDroneId(id === droneId ? null : id)} />
-        <ul className="sm-legend">
-          <li>
-            <span className="ua__mark ua__mark--red" /> Czerwony: rakiety lub zmasowany atak
-          </li>
-          <li>
-            <span className="ua__mark ua__mark--yellow" /> Żółty: drony
-          </li>
-          {states.some((s) => s.alarms.some((a) => a.part && !a.raion)) && <li>Jaśniejszy kolor: część rejonu</li>}
-          {stands.some((s) => !s.partial && !states.some((x) => x.uid === s.uid)) && (
-            <li>
-              <span className="ua__mark ua__mark--standing" /> Alarm trwa stale, ponad dwa tygodnie
-            </li>
-          )}
-          {droneKey(drones.onMap).map((r) => (
-            <li key={r.text}>
-              {r.mark} {r.text}
-            </li>
-          ))}
-        </ul>
+        <UkraineMap
+          file={file}
+          now={now}
+          states={states}
+          standing={stands}
+          data={!country || !on.alarms ? 'none' : known ? 'known' : 'last'}
+          picked={picked}
+          onPick={(uid) => {
+            setDroneId(null);
+            setPicked(uid === picked && !drone ? null : uid);
+          }}
+          poland={poland.data}
+          drones={sky.onMap}
+          onDrone={(id) => setDroneId(id === droneId ? null : id)}
+        />
         <p className="note" id="ua-picked" aria-live="polite">
-          {drone ? `${droneLines(drone, drones.data.now).join('. ')}.` : place ? `${capital(place.name)}: ${!country ? 'nie wiemy' : state ? `${LEVELS[state.level]}${state.partial ? ', część obwodu' : ''}` : old ? standingText(old, known) : known ? 'bez alarmu' : 'przy ostatnim odczycie bez alarmu'}` : 'Dotknij mapy lub drona, aby sprawdzić szczegóły.'}
+          {drone ? `${droneLines(drone, sky.data.now).join('. ')}.` : place ? `${capital(place.name)}: ${!country ? 'nie wiemy' : state ? `${LEVELS[state.level]}${state.partial ? ', część obwodu' : ''}` : old ? standingText(old, known) : known ? 'bez alarmu' : 'przy ostatnim odczycie bez alarmu'}` : 'Dotknij mapy lub znaku, aby sprawdzić szczegóły.'}
         </p>
-        <DronesPanel sky={{ data: drones.data, list: drones.list, on: dronesOn, onToggle: setDronesOn }} region={place ?? null} />
-        {states.length > 0 && (
+        <UaKey
+          states={states}
+          standing={stands}
+          alarms={!file && !failed ? 'wait' : !country ? 'none' : known ? 'known' : 'last'}
+          sky={sky}
+          on={on}
+          onToggle={setOn}
+          part={
+            states.some((s) => s.alarms.some((a) => a.part && !a.raion)) && (
+              <li>
+                <span className="ua__mark ua__mark--pale" aria-hidden="true" />
+                <span>część rejonu</span>
+              </li>
+            )
+          }
+        />
+        {states.length + beside.length + unplaced.length + standing.length > 0 && (
+          <details className="ua__more" id="ua-regions">
+            <summary>Lista według obwodów</summary>
+        {states.length + beside.length > 0 && (
           <ul className="ua-rows" id="ua-list">
             {states.map((s) => (
-              <PlaceRow key={s.uid} s={s} now={now} known={known} picked={s.uid === picked} />
+              <PlaceRow key={s.uid} s={s} now={now} known={known} picked={s.uid === picked} reports={objects.filter((d) => d.region === s.uid)} />
+            ))}
+            {beside.map((r) => (
+              <li key={r.name} className={r.uid && r.uid === picked ? 'is-picked' : undefined}>
+                <span className="ua__mark ua__mark--none" aria-hidden="true" />
+                <span>
+                  <strong>{capital(r.name)}</strong>
+                  <ReportsFold list={r.list} now={now} />
+                </span>
+              </li>
             ))}
           </ul>
         )}
@@ -129,6 +150,10 @@ export function UkrainePage() {
             </ul>
           </details>
         )}
+          </details>
+        )}
+        <LevelsHelp />
+        <UaSources />
         {abroad.length > 0 && (
           <section id="ua-abroad">
             <h2>Alerty w innych krajach</h2>
@@ -148,7 +173,6 @@ export function UkrainePage() {
             </ul>
           </section>
         )}
-        <LevelsHelp />
       </section>
     </div>
   );

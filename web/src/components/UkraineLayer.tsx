@@ -1,9 +1,10 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
-import type { UkraineData } from '../hooks/useUkraine';
-import { DronesPanel, type Sky } from './DronesPanel';
-import { agoText, formatTime } from '../model/format';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { Sky, UkraineData } from '../hooks/useUkraine';
+import { skyWords } from '../model/drones';
+import { formatTime } from '../model/format';
 import { REGIONS } from '../model/raions';
-import { LEVELS, LEVEL_MEANS, alarmText, isStanding, onlyLevel, sinceText, standingStates, standingText, uaFreshness, type PlaceState, type UaRegionAlarm } from '../model/ukraine';
+import { LEVELS, LEVEL_MEANS, alarmText, isStanding, onlyLevel, sinceText, standingText, uaFreshness, type PlaceState, type Standing, type UaRegionAlarm } from '../model/ukraine';
+import { Reports, ReportsFold, UaKey, UaSources, reportsBeside, type Layers } from './UaKey';
 
 interface Props {
   onClose: () => void;
@@ -14,7 +15,10 @@ interface Props {
   states: PlaceState[];
   picked: string | null;
   onPick: (uid: string | null) => void;
+  standing: Standing[];
   sky: Sky;
+  on: Layers;
+  onToggle: (on: Layers) => void;
 }
 
 const source = (
@@ -38,10 +42,10 @@ function Alarm({ a, now, known }: { a: UaRegionAlarm; now: Date; known: boolean 
   );
 }
 
-/** The levels as the source explains them, for a reader who does not know them. */
+/** What the colours and marks mean, for a reader who does not know them. */
 export const LevelsHelp = () => (
   <details className="ua__more" id="ua-more">
-    <summary>Co oznaczają te alarmy?</summary>
+    <summary>Co znaczą kolory i znaki</summary>
     <ul>
       <li>
         <span className="ua__mark ua__mark--yellow" aria-hidden="true" />
@@ -60,11 +64,15 @@ export const LevelsHelp = () => (
     <p>
       Znaczenie poziomów podajemy za {source}. Kolory na mapie pokazują, gdzie ogłoszono alarm, a nie gdzie lecą drony lub rakiety.
     </p>
+    <p>
+      Kółko to dron, a romb to rakieta lub bomba. Dziób znaku pokazuje kurs, gdy jest znany. Znak z przerywaną obwódką ma starszą pozycję: dron po 7 minutach, rakieta manewrująca po 5, bomba po 4, a rakieta balistyczna po półtorej minuty.
+    </p>
+    <p>Pozycje szacuje NEPTUN na podstawie komunikatów, więc są przybliżone i niepełne. To nie jest radar. Odległość od Polski liczymy w linii prostej od ostatniej zgłoszonej pozycji. Nie pokazujemy pozycji nad Polską.</p>
   </details>
 );
 
 /** While the layer is on: what the alarms are and how fresh. The button that opens it is on the map. */
-export function UkraineLayer({ onClose, data, noShapes, states, picked, onPick, sky }: Props) {
+export function UkraineLayer({ onClose, data, noShapes, states, standing: stands, picked, onPick, sky, on, onToggle }: Props) {
   const { file, failed, now } = data;
   // The button that opened the panel is gone, so the keyboard goes on from here.
   const close = useRef<HTMLButtonElement>(null);
@@ -73,12 +81,13 @@ export function UkraineLayer({ onClose, data, noShapes, states, picked, onPick, 
   // them: go on from the oblast's name, and on the way back from its row.
   const panel = useRef<HTMLElement>(null);
   const before = useRef(picked);
+  const [listOpen, setListOpen] = useState(false);
   useLayoutEffect(() => {
     const was = before.current;
     if (was === picked) return;
     before.current = picked;
     if (document.activeElement !== document.body) return;
-    const next = panel.current!.querySelector<HTMLElement>(picked ? 'h2' : `[data-region="${was}"]`);
+    const next = picked || listOpen ? panel.current!.querySelector<HTMLElement>(picked ? 'h2' : `[data-region="${was}"]`) : null;
     // An oblast can also be picked on the map: the page must not jump away from it.
     (next ?? close.current!).focus({ preventScroll: !!picked });
   }, [picked]);
@@ -91,7 +100,9 @@ export function UkraineLayer({ onClose, data, noShapes, states, picked, onPick, 
   const state = states.find((s) => s.uid === picked);
   const unplaced = read ? country!.filter((a) => !a.region && !isStanding(a, now)) : [];
   const standing = read ? country!.filter((a) => isStanding(a, now)) : [];
-  const old = read ? standingStates(file, now).find((s) => s.uid === picked) : undefined;
+  const old = read ? stands.find((s) => s.uid === picked) : undefined;
+  const reports = (uid: string | null) => sky.onMap?.list.filter((d) => d.region === uid) ?? [];
+  const beside = reportsBeside(states, sky.onMap?.list ?? []);
   const where = (a: UaRegionAlarm) => {
     const region = REGIONS.find((r) => r.uid === a.region)?.name;
     return capital([region, a.part].filter(Boolean).join(', '));
@@ -100,24 +111,28 @@ export function UkraineLayer({ onClose, data, noShapes, states, picked, onPick, 
     <section className="ua__panel" id="ua-panel" aria-label="Alarmy na Ukrainie" ref={panel}>
       <div className="ua__head">
         <span className="ua__flag" aria-hidden="true" />
-        <strong>Alarmy na Ukrainie</strong>
+        <strong>Ukraina teraz</strong>
+        {known && (
+          <span className="ua__time">
+            <span className="visually-hidden">Sprawdzono </span>
+            {formatTime(file!.last_success!)}
+          </span>
+        )}
         <button type="button" className="ua__close" id="ua-close" aria-label="Ukryj alarmy na Ukrainie" ref={close} onClick={onClose}>
           ×
         </button>
       </div>
-      <p className={`ua__check${known || (!file && !failed) ? '' : ' ua__check--old'}`} role="status">
-        {fresh === 'gone'
-          ? !file && !failed
-            ? 'Wczytuję alarmy…'
-            : 'Nie wiemy, czy trwają alarmy, bo nie mamy aktualnych danych.'
-          : known
-            ? `Sprawdzono ${agoText(file!.last_success!, now)}`
-            : `Dane nieaktualne, z ${formatTime(file!.last_success!)}. Alarmy mogły się już zmienić.`}
-      </p>
+      <div role="status">
+        {!known && (file || failed) && (
+          <p className="ua__check ua__check--old">
+            {fresh === 'gone' ? 'Nie wiemy, czy trwają alarmy, bo nie mamy aktualnych danych.' : `Dane nieaktualne, z ${formatTime(file!.last_success!)}. Alarmy mogły się już zmienić.`}
+          </p>
+        )}
+      </div>
       {fresh !== 'gone' && !country && <p>Nie mamy teraz listy alarmów dla całej Ukrainy.</p>}
       {noShapes && <p>Nie udało się wczytać granic obwodów, więc nie ma ich na mapie. Wyłącz i włącz warstwę, aby spróbować ponownie.</p>}
-      {place ? (
-        <>
+      {place && (
+        <div className="ua__place">
           <h2 tabIndex={-1}>{capital(place.name)}</h2>
           {read &&
             (state ? (
@@ -130,68 +145,100 @@ export function UkraineLayer({ onClose, data, noShapes, states, picked, onPick, 
               <p>{old ? `${capital(standingText(old, known))}.` : known ? 'Bez alarmu.' : 'Przy ostatnim odczycie bez alarmu.'}</p>
             ))}
           {old && <p>Są tu alarmy, które trwają ponad dwa tygodnie. Źródło nie liczy ich jako bieżących.</p>}
+          {reports(place.uid).length > 0 && <Reports list={reports(place.uid)} now={sky.data.now} />}
           <button type="button" className="btn" onClick={() => onPick(null)}>
             Wszystkie obwody
           </button>
-        </>
-      ) : (
-        read && (
-          <>
-            {states.length > 0 && (
-              <ul className="ua__list">
-                {states.map((s) => (
-                  <li key={s.uid}>
-                    <button type="button" data-region={s.uid} onClick={() => onPick(s.uid)}>
-                      <span className={`ua__mark ua__mark--${known ? s.level : 'stale'}`} aria-hidden="true" />
-                      <span>
-                        <strong>{capital(s.name)}</strong>
-                        <span>{alarmText({ ...s.alarms[0], threats: s.alarms.filter((a) => a.level === s.level).flatMap((a) => a.threats) })}</span>
-                        <span>
-                          {capital(LEVELS[s.level])}
-                          {s.partial ? ', część obwodu' : ''}, {sinceText(s.alarms[0], now, known)}
-                        </span>
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {unplaced.length > 0 && (
-              <ul className="ua__alarms">
-                {unplaced.map((a) => (
-                  <li key={a.id}>
-                    <strong>{a.part}</strong>
-                    <span>Nie umiemy pokazać tego miejsca na mapie.</span>
-                    <span>
-                      {alarmText(a)}, {LEVELS[a.level]}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {!states.length && !unplaced.length && <p>{known ? 'Brak bieżących alarmów.' : 'Przy ostatnim odczycie nie było alarmów.'}</p>}
-          </>
-        )
+        </div>
       )}
-      <DronesPanel sky={sky} region={place ?? null} />
-      {!place && standing.length > 0 && (
-        <details className="ua__more" id="ua-standing">
-          <summary>Alarmy dłuższe niż dwa tygodnie: {standing.length}</summary>
-          <p>Trwają stale, głównie przy froncie i na terytorium okupowanym. Źródło nie liczy ich jako bieżących, więc na mapie nie mają koloru. Kreskujemy obwody, które obejmują w całości.</p>
-          <ul>
-            {standing.map((a) => (
-              <li key={a.id}>
-                {where(a)}, {sinceText(a, now, false)}
+      <UaKey
+        states={states}
+        standing={stands}
+        alarms={!file && !failed ? 'wait' : !read ? 'none' : known ? 'known' : 'last'}
+        sky={sky}
+        on={on}
+        onToggle={onToggle}
+        part={
+          states.some((s) => s.partial) && (
+            <li>
+              <span className="ua__mark ua__mark--part" aria-hidden="true" />
+              <span>część obwodu</span>
+            </li>
+          )
+        }
+      />
+      {!place && (states.length > 0 || unplaced.length > 0 || beside.length > 0 || standing.length > 0) && (
+        <details className="ua__more" id="ua-regions" open={listOpen} onToggle={(e) => e.target === e.currentTarget && setListOpen(e.currentTarget.open)}>
+          <summary>Lista według obwodów</summary>
+          <ul className="ua__list">
+            {states.map((s) => (
+              <li key={s.uid}>
+                <button type="button" data-region={s.uid} onClick={() => onPick(s.uid)}>
+                  <span className={`ua__mark ua__mark--${known ? s.level : 'stale'}`} aria-hidden="true" />
+                  <span>
+                    <strong>{capital(s.name)}</strong>
+                    <span>{alarmText({ ...s.alarms[0], threats: s.alarms.filter((a) => a.level === s.level).flatMap((a) => a.threats) })}</span>
+                    <span>
+                      {capital(LEVELS[s.level])}
+                      {s.partial ? ', część obwodu' : ''}, {sinceText(s.alarms[0], now, known)}
+                    </span>
+                    {reports(s.uid).length > 0 && <span>Zgłoszenia: {skyWords(reports(s.uid))}</span>}
+                  </span>
+                </button>
+              </li>
+            ))}
+            {beside.map((r) => (
+              <li key={r.name}>
+                {r.uid ? (
+                  <button type="button" data-region={r.uid} onClick={() => onPick(r.uid)}>
+                    <span className="ua__mark ua__mark--none" aria-hidden="true" />
+                    <span>
+                      <strong>{capital(r.name)}</strong>
+                      <span>Zgłoszenia: {skyWords(r.list)}</span>
+                    </span>
+                  </button>
+                ) : (
+                  <>
+                    <strong>{capital(r.name)}</strong>
+                    <ReportsFold list={r.list} now={sky.data.now} />
+                  </>
+                )}
               </li>
             ))}
           </ul>
+          {unplaced.length > 0 && (
+            <ul className="ua__alarms">
+              {unplaced.map((a) => (
+                <li key={a.id}>
+                  <strong>{a.part}</strong>
+                  <span>Nie umiemy pokazać tego miejsca na mapie.</span>
+                  <span>
+                    {alarmText(a)}, {LEVELS[a.level]}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {standing.length > 0 && (
+            <details className="ua__more" id="ua-standing">
+              <summary>Alarmy dłuższe niż dwa tygodnie: {standing.length}</summary>
+              <p>Trwają stale, głównie przy froncie i na terytorium okupowanym. Źródło nie liczy ich jako bieżących, więc na mapie nie mają koloru. Kreskujemy obwody, które obejmują w całości.</p>
+              <ul>
+                {standing.map((a) => (
+                  <li key={a.id}>
+                    {where(a)}, {sinceText(a, now, false)}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
         </details>
       )}
       <LevelsHelp />
-      <p>
-        <a href="/ukraina">Alarmy na Ukrainie na osobnej stronie</a>
-      </p>
-      <p className="ua__note">To alarmy dla Ukrainy, nie dla Polski. O zagrożeniu w Polsce informuje RCB. Źródło: {source}</p>
+      <UaSources>
+        {' '}
+        <a href="/ukraina">Osobna strona z większą mapą</a>
+      </UaSources>
     </section>
   );
 }

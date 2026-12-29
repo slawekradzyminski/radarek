@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DRONES_URL, UA_REFETCH_MS, UKRAINE_URL } from '../app/config';
 import { keepReading } from '../app/reading';
-import { dronesFreshness, outsidePoland, type DroneFile } from '../model/drones';
+import { dronesFreshness, hasLanded, isMissile, outsidePoland, type DroneFile } from '../model/drones';
 import type { UaFile } from '../model/ukraine';
 
 export interface LiveFile<T> {
@@ -50,15 +50,21 @@ function useLiveFile<T>(url: string, on: boolean, every: number): LiveFile<T> {
 /** The alarms in Ukraine. */
 export const useUkraine = (on: boolean, every: number) => useLiveFile<UaFile>(UKRAINE_URL, on, every);
 
+export type SkyKey = 'drones' | 'missiles';
+
 /**
- * The drones over Ukraine, read only while they are on the map: the positions
- * are of no use to anyone else. `list` is null when nothing is known of now.
+ * The drones and missiles over Ukraine, read only while some are on the map:
+ * the positions are of no use to anyone else. `list` is null when nothing is
+ * known of now; `onMap` has only those turned on.
  */
-export function useDrones(on: boolean, poland: GeoJSON.FeatureCollection | null) {
-  const data = useLiveFile<DroneFile>(DRONES_URL, on, UA_REFETCH_MS);
+export function useSky(on: boolean, shown: Record<SkyKey, boolean>, poland: GeoJSON.FeatureCollection | null) {
+  const reads = on && (shown.drones || shown.missiles);
+  const data = useLiveFile<DroneFile>(DRONES_URL, reads, UA_REFETCH_MS);
   const { file, now } = data;
   const state = dronesFreshness(file, now);
-  const list = useMemo(() => (on && file && state !== 'gone' ? outsidePoland(file.drones, poland) : null), [on, file, state, poland]);
-  const onMap = useMemo(() => list && { list, now, stale: state !== 'fresh' }, [list, now, state]);
-  return { data, list, onMap };
+  const all = useMemo(() => (reads && file && state !== 'gone' ? outsidePoland([...file.drones, ...(file.missiles ?? [])], poland) : null), [reads, file, state, poland]);
+  const list = useMemo(() => all?.filter((d) => !hasLanded(d, now)) ?? null, [all, now]);
+  const onMap = useMemo(() => list && { list: list.filter((d) => shown[isMissile(d.kind) ? 'missiles' : 'drones']), now, stale: state !== 'fresh' }, [list, now, state, shown]);
+  return { data, list, onMap, state };
 }
+export type Sky = ReturnType<typeof useSky>;

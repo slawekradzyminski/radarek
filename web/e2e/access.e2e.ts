@@ -53,6 +53,7 @@ test('an oblast and the way back to the list keep the keyboard in the panel', as
   await page.goto('/');
   await press(page, page.locator('#ua-toggle'));
   await expect(page.locator('#ua-close')).toBeFocused();
+  await press(page, page.locator('#ua-regions > summary'));
   const row = page.locator('#ua-panel').getByRole('button', { name: /Obwód wołyński/ });
   await press(page, row);
   await expect(page.locator('#ua-panel h2')).toBeFocused();

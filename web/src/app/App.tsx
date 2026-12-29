@@ -15,6 +15,7 @@ import { NotifySection } from '../components/NotifySection';
 import { Patterns } from '../components/Patterns';
 import { Search } from '../components/Search';
 import { ThemeButton } from '../components/ThemeButton';
+import { ALL_LAYERS } from '../components/UaKey';
 import { UkraineLayer } from '../components/UkraineLayer';
 import { useToast } from '../components/Toast';
 import { readHome, useHomeCounty } from '../hooks/useHomeCounty';
@@ -24,7 +25,7 @@ import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useCommunes } from '../hooks/useCommunes';
 import { useHistoryFile } from '../hooks/useHistoryFile';
 import { useJsonFile } from '../hooks/useJsonFile';
-import { useDrones, useUkraine } from '../hooks/useUkraine';
+import { useSky, useUkraine } from '../hooks/useUkraine';
 import { atNow } from '../model/ageing';
 import { coverage as coverageOf, isSevere, plannedCoverage, regionalCoverage, stationPins } from '../model/alerts';
 import { answerFor } from '../model/answer';
@@ -172,13 +173,13 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
   // Read also while the layer is off: its button says whether there is an alarm.
   const ua = useUkraine(LIVE && !historyOpen, uaOn ? UA_REFETCH_MS : UA_BRIEF_MS);
   const uaShapes = useJsonFile<RegionGeo>(REGIONS_URL, uaOn);
+  const [layers, setLayers] = useState(ALL_LAYERS);
   const uaState = uaFreshness(ua.file, ua.now);
   const uaStates = useMemo(() => (uaState === 'gone' ? [] : regionStates(ua.file, ua.now)), [ua.file, uaState]);
   const uaStanding = useMemo(() => (uaState === 'gone' ? [] : standingStates(ua.file, ua.now)), [ua.file, uaState]);
-  const ukraine = useMemo(() => (uaOn ? { geo: uaShapes.data, states: uaStates, standing: uaStanding, stale: uaState !== 'fresh', picked: region } : null), [uaOn, uaShapes.data, uaStates, uaStanding, uaState, region]);
+  const ukraine = useMemo(() => (uaOn ? { geo: uaShapes.data, states: layers.alarms ? uaStates : [], standing: layers.alarms ? uaStanding : [], stale: uaState !== 'fresh', picked: region } : null), [uaOn, uaShapes.data, layers.alarms, uaStates, uaStanding, uaState, region]);
 
-  const [dronesPicked, setDronesPicked] = useState(true);
-  const drones = useDrones(uaOn && dronesPicked, geo.voivodeships);
+  const sky = useSky(uaOn, layers, geo.voivodeships);
 
   const slugs = useMemo(() => new Map(countyPlaces(areas).map((p) => [p.code, p.slug])), [areas]);
   const slug = commune?.slug ?? (selected ? slugs.get(selected)! : null);
@@ -334,7 +335,7 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
             gauges={highGauges}
             fire={fireOnMap}
             ukraine={ukraine}
-            drones={drones.onMap}
+            drones={sky.onMap}
             onRegion={setRegion}
             uaBrief={uaBrief(ua.file, ua.failed, ua.now)}
             onUkraine={LIVE && !historyOpen && !uaOn ? () => showUkraine(true) : null}
@@ -351,10 +352,13 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
               states={uaStates}
               picked={region}
               onPick={setRegion}
-              sky={{ data: drones.data, list: drones.list, on: dronesPicked, onToggle: setDronesPicked }}
+              standing={uaStanding}
+              sky={sky}
+              on={layers}
+              onToggle={setLayers}
             />
           )}
-          <Legend snap={shown} sourceOf={sourceOf} coverage={cov} planned={planned} regional={regionalCov} stations={stations} shapes={shapes} gauges={highGauges} fire={fireOnMap?.degrees ?? null} ukraine={ukraine} drones={drones.onMap} />
+          <Legend snap={shown} sourceOf={sourceOf} coverage={cov} planned={planned} regional={regionalCov} stations={stations} shapes={shapes} gauges={highGauges} fire={fireOnMap?.degrees ?? null} />
         </main>
 
         <div className="list" id="list" tabIndex={-1}>

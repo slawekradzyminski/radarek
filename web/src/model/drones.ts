@@ -1,5 +1,5 @@
 /**
- * Drones over Ukraine, from NEPTUN: positions estimated from public reports,
+ * Drones and missiles over Ukraine, from NEPTUN: positions estimated from public reports,
  * not measured. Part of the layer of alarms in Ukraine; never a warning for a
  * Polish county, never counted.
  */
@@ -7,11 +7,15 @@ import { agoText, plural } from './format';
 import { REGIONS } from './raions';
 import { inPolish } from './ukrainianNames';
 
-export type DroneKind = 'uav' | 'recon' | 'fpv';
+export const DRONES = ['uav', 'recon', 'fpv'] as const;
+/** Cruise, ballistic, and guided bombs dropped from aircraft; the names are the source's. */
+export const MISSILES = ['missile', 'ballistic', 'kab'] as const;
+export type SkyKind = (typeof DRONES)[number] | (typeof MISSILES)[number];
+export const isMissile = (kind: SkyKind) => (MISSILES as readonly string[]).includes(kind);
 
 export interface UaDrone {
   id: string;
-  kind: DroneKind;
+  kind: SkyKind;
   /** The model in Polish, when the source names it; mostly it does not. */
   model: string | null;
   /** The source named only the region: there is no point to draw. */
@@ -42,7 +46,9 @@ export interface DroneFile {
   /** When the source made its list. */
   source_time: string;
   drones: UaDrone[];
-  /** Drones on the list that could not be read. */
+  /** Apart from the drones, so that a page opened before they came does not meet a kind it cannot draw. */
+  missiles?: UaDrone[];
+  /** Drones and missiles on the list that could not be read. */
   missed: number;
 }
 
@@ -50,8 +56,11 @@ export interface DroneFile {
 export const DRONES_STALE_MS = 3 * 60_000;
 /** After this long a drone is tens of kilometres away. */
 export const DRONES_GONE_MS = 10 * 60_000;
-/** From this age NEPTUN's own map treats a position as out of date. */
-export const DRONE_OLD_MS = 7 * 60_000;
+/** From this age, in minutes, a position is out of date; about as on NEPTUN's own map. */
+const OLD_MIN: Record<SkyKind, number> = { uav: 7, recon: 7, fpv: 7, missile: 5, ballistic: 1.5, kab: 4 };
+/** After this long a missile has fallen, whatever the list says. */
+const LANDED_MIN: Partial<Record<SkyKind, number>> = { missile: 10, ballistic: 5, kab: 10 };
+const minutes = (d: UaDrone, now: Date) => (now.getTime() - Date.parse(d.seen)) / 60_000;
 
 export function dronesFreshness(file: DroneFile | null, now: Date): 'fresh' | 'stale' | 'gone' {
   if (!file) return 'gone';
@@ -59,14 +68,16 @@ export function dronesFreshness(file: DroneFile | null, now: Date): 'fresh' | 's
   return age <= DRONES_STALE_MS ? 'fresh' : age <= DRONES_GONE_MS ? 'stale' : 'gone';
 }
 
-export const isOld = (d: UaDrone, now: Date) => d.old || now.getTime() - Date.parse(d.seen) > DRONE_OLD_MS;
+export const isOld = (d: UaDrone, now: Date) => d.old || minutes(d, now) > OLD_MIN[d.kind];
+export const hasLanded = (d: UaDrone, now: Date) => minutes(d, now) > (LANDED_MIN[d.kind] ?? Infinity);
 
-const KINDS: Record<DroneKind, string> = { uav: 'Dron', recon: 'Dron rozpoznawczy', fpv: 'Dron FPV' };
-
-export const kindName = (kind: DroneKind) => KINDS[kind];
+const KINDS: Record<SkyKind, string> = { uav: 'Dron uderzeniowy', recon: 'Dron rozpoznawczy', fpv: 'Dron FPV', missile: 'Rakieta manewrująca', ballistic: 'Rakieta balistyczna', kab: 'Bomba kierowana (KAB)' };
+/** Beside its mark, under "Drony" or "Rakiety". */
+export const KIND_SHORT: Record<SkyKind, string> = { uav: 'uderzeniowe', recon: 'rozpoznawcze', fpv: 'FPV', missile: 'manewrujące', ballistic: 'balistyczne', kab: 'bomby KAB' };
 
 /** To ten kilometres: the position itself is a guess. */
-const fromPoland = (km: number) => (km < 10 ? 'Mniej niż 10 km od Polski' : `Ok. ${Math.round(km / 10) * 10} km od Polski`);
+const about = (km: number) => (km < 10 ? 'mniej niż 10 km' : `ok. ${Math.round(km / 10) * 10} km`);
+const capital = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 /** What is known of one drone, a line each; the first is its name. */
 export function droneLines(d: ShownDrone, now: Date): string[] {
@@ -75,22 +86,31 @@ export function droneLines(d: ShownDrone, now: Date): string[] {
   return [
     [KINDS[d.kind], d.model].filter(Boolean).join(' ') + (d.count && d.count > 1 ? `, grupa: ${d.count}` : ''),
     !d.at || !d.place ? (region ? `Podano tylko: ${region}` : 'Miejsce nieznane') : `${d.toward ? 'Leci w stronę' : 'Miejsce zgłoszenia'}: ${place}`,
-    ...(d.poland_km === null ? [] : [fromPoland(d.poland_km)]),
+    ...(d.poland_km === null ? [] : [`${capital(about(d.poland_km))} od Polski`]),
     `${agoText(d.seen, now)}, ${d.reports} ${plural(d.reports, 'zgłoszenie', 'zgłoszenia', 'zgłoszeń')}`,
     ...(d.at ? [d.within_km ? `Pozycja przybliżona, do ok. ${Math.ceil(d.within_km)} km` : 'Pozycja przybliżona'] : []),
   ];
 }
 
-/** "21 zgłoszonych dronów lub grup" */
-export const dronesWord = (n: number) => `${n} ${plural(n, 'zgłoszony dron lub grupa', 'zgłoszone drony lub grupy', 'zgłoszonych dronów lub grup')}`;
+const noun = (kind: SkyKind) => (kind === 'kab' ? 'bomba' : isMissile(kind) ? 'rakieta' : 'dron');
 
-/** How many in each region, the most first; those of an unknown region last. */
-export function dronesByRegion(drones: UaDrone[]): { uid: string | null; name: string; count: number }[] {
-  const counts = new Map<string | null, number>();
-  for (const d of drones) counts.set(d.region, (counts.get(d.region) ?? 0) + 1);
-  return [...counts]
-    .map(([uid, count]) => ({ uid, count, name: REGIONS.find((r) => r.uid === uid)?.name ?? 'inne miejsce' }))
-    .sort((a, b) => Number(!a.uid) - Number(!b.uid) || b.count - a.count || a.name.localeCompare(b.name, 'pl'));
+/** "3 drony, 1 rakieta" */
+export function skyWords(list: UaDrone[]): string {
+  const count = (of: string) => list.filter((d) => noun(d.kind) === of).length;
+  return [
+    [count('rakieta'), 'rakieta', 'rakiety', 'rakiet'] as const,
+    [count('bomba'), 'bomba', 'bomby', 'bomb'] as const,
+    [count('dron'), 'dron', 'drony', 'dronów'] as const,
+  ]
+    .filter(([n]) => n)
+    .map(([n, one, few, many]) => `${n} ${plural(n, one, few, many)}`)
+    .join(', ');
+}
+
+/** The one nearest to Poland, of those whose position is not out of date. */
+export function nearest(list: ShownDrone[], now: Date): { what: string; far: string } | null {
+  const [first] = list.filter((d) => d.poland_km !== null && !isOld(d, now)).sort((a, b) => a.poland_km! - b.poland_km!);
+  return first ? { what: noun(first.kind), far: about(first.poland_km!) } : null;
 }
 
 const crossed = (ring: GeoJSON.Position[], lon: number, lat: number) => {
