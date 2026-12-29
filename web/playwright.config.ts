@@ -4,14 +4,15 @@ import { defineConfig, devices } from '@playwright/test';
 // Pinned to @playwright/test 1.65.0 (Chromium 1254).
 export default defineConfig({
   testDir: './e2e',
-  testMatch: '**/*.e2e.ts',
+  // The deployed site gets a short check only; everything else runs here, on made up data.
+  testMatch: process.env.E2E_BASE_URL ? '**/*.live.ts' : '**/*.e2e.ts',
   fullyParallel: true,
   // Four browsers finish as fast as Playwright's default (half the cores) with about 40% less
   // memory, so other local jobs keep running. Override with --workers. CI keeps the default.
   workers: process.env.CI ? undefined : 4,
   reporter: [['list']],
   use: {
-    // E2E_BASE_URL runs the same tests against a deployed demo.
+    // Set by `npm run test:live` to the deployed site.
     baseURL: process.env.E2E_BASE_URL ?? 'http://127.0.0.1:4173',
     locale: 'pl-PL',
     timezoneId: 'Europe/Warsaw',

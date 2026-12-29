@@ -169,10 +169,10 @@ node web/scripts/push-key.mjs
 
 `npx --prefix web vite preview --port 4174` uruchamia build w lokalnym środowisku Workers (cron: patrz niżej).
 
-Testy E2E na wdrożonej wersji:
+Po wdrożeniu krótkie sprawdzenie serwisu. Czeka, aż zbudowana tu wersja się rozejdzie, i otwiera cztery strony z prawdziwymi danymi. Pełne testy E2E działają tylko lokalnie i w GitHub Actions.
 
 ```bash
-E2E_BASE_URL=https://radarek.pl npm --prefix web run test:e2e
+npm --prefix web run test:live
 ```
 
 ### Kontrola
