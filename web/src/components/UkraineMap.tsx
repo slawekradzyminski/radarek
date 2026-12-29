@@ -154,8 +154,13 @@ function AlarmMap({ file, now, states, standing, data, picked, onPick, poland, d
   useEffect(() => {
     if (!map.current || !poland) return;
     const parts = poland.features.flatMap(({ geometry: g }) => (g.type === 'MultiPolygon' ? g.coordinates : g.type === 'Polygon' ? [g.coordinates] : []));
-    const shape = L.polygon(L.GeoJSON.coordsToLatLngs(parts, 2) as L.LatLng[][][], { smoothFactor: 0, pane: 'land', interactive: false, className: 'um-poland', fillColor: 'var(--map-abroad)', fillOpacity: 1, color: 'var(--map-abroad-line)', weight: 2.8 }).addTo(map.current);
-    return () => void shape.remove();
+    const at = L.GeoJSON.coordsToLatLngs(parts, 2) as L.LatLng[][][];
+    // The border, then the land over its inner half: that hides the lines of the voivodeships.
+    const shapes = [
+      { className: 'um-poland', fill: false, color: 'var(--map-abroad-line)', weight: 3.6 },
+      { fillColor: 'var(--map-abroad)', fillOpacity: 1, color: 'var(--map-abroad)', weight: 1.2 },
+    ].map((look) => L.polygon(at, { smoothFactor: 0, pane: 'land', interactive: false, ...look }).addTo(map.current!));
+    return () => shapes.forEach((s) => s.remove());
     // Each point is kept: thinned out apart, the voivodeships would show gaps. After the land, which it covers.
   }, [poland, land, raions, oblasts, phone]);
 

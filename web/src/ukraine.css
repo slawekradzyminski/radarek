@@ -7,8 +7,6 @@
 .page main .verdict--ua-red { border: 2px solid var(--ua-red-line); }
 .page main .verdict--ua-yellow { border: 2px solid var(--ua-yellow-line); }
 .ua-map { height: 480px; border-radius: 12px; isolation: isolate; }
-/* One shape: the fill covers the borders of the voivodeships. */
-.um-poland { paint-order: stroke; }
 /* Over the hatching. */
 .ua-map .raion-label { color: var(--ink); text-shadow: 0 0 3px var(--map-base), 0 0 3px var(--map-base), 0 0 3px var(--map-base); }
 .um-place { cursor: pointer; }

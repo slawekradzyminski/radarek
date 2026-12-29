@@ -1,21 +1,21 @@
 // Between the build and the deploy: puts the files of the last releases beside
 // the new ones. For a while after a deployment Cloudflare may still give the old
-// page, and without its files that page is blank.
-//   node scripts/keep-assets.mjs [url]
+// page, and without its files that page is blank. Used by deploy.mjs.
 import { existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const OUT = fileURLToPath(new URL('../.cloudflare/output/v1/workers/default/assets/', import.meta.url));
+export const SITE = 'https://radarek.pl';
+export const OUT = fileURLToPath(new URL('../.cloudflare/output/v1/workers/default/assets/', import.meta.url));
 const PAGES = ['/', '/syreny', '/ukraina', '/schronienie', '/prywatnosc'];
 /** Published beside the files: the names of each release, the newest first. */
-const LIST = 'wydania.json';
+export const LIST = 'wydania.json';
 /** Two deployments within minutes leave two old versions around. */
 const KEPT = 3;
 /** Fonts and scripts alike carry a hash, so a name never changes its content. */
 const NAME = /^[\w.-]+-[\w-]{8}\.\w+$/;
 
-const get = (url) => fetch(url, { signal: AbortSignal.timeout(20_000), cache: 'no-store' });
+export const get = (url) => fetch(url, { signal: AbortSignal.timeout(20_000), cache: 'no-store' });
 
 /** The names of the releases on the server. Any answer but the list or "no such file" stops the deployment. */
 async function releases(url) {
@@ -36,7 +36,8 @@ export async function keepAssets(url, out) {
   const mine = readdirSync(dir).filter((n) => NAME.test(n)).sort();
   if (!mine.length) throw new Error(`no build in ${dir}`);
   // The same build deployed again is no new release.
-  const before = (await releases(url)).filter((names) => names.some((n) => !mine.includes(n))).slice(0, KEPT);
+  const there = await releases(url);
+  const before = there.filter((names) => names.some((n) => !mine.includes(n))).slice(0, KEPT);
   const old = [...new Set(before.flat())].filter((n) => !existsSync(join(dir, n)));
   const files = await Promise.all(old.map(async (name) => {
     const r = await get(new URL(`/assets/${name}`, url));
@@ -48,10 +49,6 @@ export async function keepAssets(url, out) {
   const got = files.filter(Boolean);
   for (const [name, body] of got) writeFileSync(join(dir, name), body);
   writeFileSync(join(dir, LIST), JSON.stringify([mine, ...before]));
-  return { releases: before.length, files: got.length };
-}
-
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const { releases: n, files } = await keepAssets(process.argv[2] ?? 'https://radarek.pl', OUT);
-  console.log(`kept ${files} files of ${n} earlier releases`);
+  const known = new Set(there.flat());
+  return { releases: before.length, files: got.length, there, added: mine.filter((n) => !known.has(n)) };
 }

@@ -153,7 +153,9 @@ rustup target add wasm32-unknown-unknown
 npm --prefix web run deploy
 ```
 
-Przed wysłaniem [`keep-assets.mjs`](web/scripts/keep-assets.mjs) pobiera z radarek.pl pliki trzech poprzednich wydań i dokłada je do nowych. Przez chwilę po wdrożeniu Cloudflare może jeszcze podawać starą stronę, a bez jej plików byłaby pusta. Dlatego wdrażaj tym poleceniem, a nie samym `cf deploy`.
+Przed wysłaniem [`keep-assets.mjs`](web/scripts/keep-assets.mjs) pobiera z radarek.pl pliki trzech poprzednich wydań i dokłada je do nowych. Przez chwilę po wdrożeniu Cloudflare może jeszcze podawać starą stronę, a bez jej plików byłaby pusta.
+
+Działa to też w drugą stronę: nowa strona mogłaby trafić na serwer, który nie ma jeszcze jej plików, i ładować się po kilka razy. Dlatego [`deploy.mjs`](web/scripts/deploy.mjs) wysyła zmianę w dwóch krokach: najpierw nowe pliki z dotychczasowymi stronami, a gdy przez minutę wszystkie pliki się pobierają, nowe strony. Gdy pliki nie dotrą w 5 minut, wdrożenie się zatrzymuje, a serwis zostaje przy dotychczasowych stronach. Kod Workera zmienia się już w pierwszym kroku, więc musi obsłużyć też poprzednią wersję stron. Wdrażaj tym poleceniem, a nie samym `cf deploy`.
 
 Powiadomienia potrzebują kolejki `radarek-powiadomienia`, tabel w D1 i klucza VAPID. Nowe tabele z `web/migrations` dodaje się przed wdrożeniem kodu, który ich używa (w katalogu `web`):
 

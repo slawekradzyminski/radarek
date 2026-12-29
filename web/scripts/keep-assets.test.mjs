@@ -23,7 +23,7 @@ afterEach(() => vi.unstubAllGlobals());
 it('a release from before the list is read from its pages', async () => {
   serve({ ...pages, '/assets/index-aaaaaaaa.js': 'old' });
   const out = build('index-bbbbbbbb.js');
-  expect(await keepAssets('https://x.test', out)).toEqual({ releases: 1, files: 1 });
+  expect(await keepAssets('https://x.test', out)).toMatchObject({ releases: 1, files: 1, added: ['index-bbbbbbbb.js'] });
   expect(readFileSync(join(out, 'assets/index-aaaaaaaa.js'), 'utf8')).toBe('old');
   expect(list(out)).toEqual([['index-bbbbbbbb.js'], ['index-aaaaaaaa.js']]);
 });
@@ -46,7 +46,7 @@ it('the same build again pushes no release out', async () => {
 
 it('a file already gone is passed over, but a failing server stops the deployment', async () => {
   serve(pages);
-  expect(await keepAssets('https://x.test', build('index-bbbbbbbb.js'))).toEqual({ releases: 1, files: 0 });
+  expect(await keepAssets('https://x.test', build('index-bbbbbbbb.js'))).toMatchObject({ releases: 1, files: 0, added: ['index-bbbbbbbb.js'] });
   serve({ '/assets/wydania.json': 500 });
   await expect(keepAssets('https://x.test', build('index-bbbbbbbb.js'))).rejects.toThrow('HTTP 500');
 });
