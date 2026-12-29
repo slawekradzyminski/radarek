@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { DRONES_URL, UA_REFETCH_MS, UKRAINE_URL } from '../app/config';
 import { keepReading } from '../app/reading';
-import type { DroneFile } from '../model/drones';
+import { dronesFreshness, outsidePoland, type DroneFile } from '../model/drones';
 import type { UaFile } from '../model/ukraine';
 
 export interface LiveFile<T> {
@@ -50,5 +50,15 @@ function useLiveFile<T>(url: string, on: boolean, every: number): LiveFile<T> {
 /** The alarms in Ukraine. */
 export const useUkraine = (on: boolean, every: number) => useLiveFile<UaFile>(UKRAINE_URL, on, every);
 
-/** The drones over Ukraine, read only while they are on the map. */
-export const useDrones = (on: boolean) => useLiveFile<DroneFile>(DRONES_URL, on, UA_REFETCH_MS);
+/**
+ * The drones over Ukraine, read only while they are on the map: the positions
+ * are of no use to anyone else. `list` is null when nothing is known of now.
+ */
+export function useDrones(on: boolean, poland: GeoJSON.FeatureCollection | null) {
+  const data = useLiveFile<DroneFile>(DRONES_URL, on, UA_REFETCH_MS);
+  const { file, now } = data;
+  const state = dronesFreshness(file, now);
+  const list = useMemo(() => (on && file && state !== 'gone' ? outsidePoland(file.drones, poland) : null), [on, file, state, poland]);
+  const onMap = useMemo(() => list && { list, now, stale: state !== 'fresh' }, [list, now, state]);
+  return { data, list, onMap };
+}

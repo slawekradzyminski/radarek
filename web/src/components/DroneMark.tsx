@@ -1,7 +1,7 @@
-import type { DroneKind, UaDrone } from '../model/drones';
+import { isOld, kindName, type DroneKind, type ShownDrone } from '../model/drones';
 
 export interface DronesOnMap {
-  list: UaDrone[];
+  list: ShownDrone[];
   now: Date;
   /** The whole list is out of date. */
   stale: boolean;
@@ -18,14 +18,27 @@ const SHAPES: Record<DroneKind, string> = {
 const BEAK = 'M0-22.5 6.2-10H-6.2Z';
 export const DRONE_SIZE = 46;
 const BOX = '-23 -23 46 46';
-const nameOf = (kind: DroneKind, old?: boolean) => `drone-mark drone-mark--${kind}${old ? ' drone-mark--old' : ''}`;
+export const droneClass = (kind: DroneKind, old?: boolean) => `drone-mark drone-mark--${kind}${old ? ' drone-mark--old' : ''}`;
 
-/** The same as DroneMark, for Leaflet: the halo lies under both the beak and the disc. */
-export function droneHtml(kind: DroneKind, heading: number | null, old: boolean): string {
+/** What a mark is drawn of: the halo lies under both the beak and the disc. */
+export function droneShapes(kind: DroneKind, heading: number | null): string {
   const beak = (name: string) => (heading === null ? '' : `<path class="${name}" d="${BEAK}" transform="rotate(${heading})" />`);
-  return `<svg class="${nameOf(kind, old)}" viewBox="${BOX}" aria-hidden="true">${beak('drone-mark__halo')}<circle class="drone-mark__halo" r="12" />${beak('drone-mark__beak')}<circle class="drone-mark__disc" r="12" /><path class="drone-mark__shape" d="${SHAPES[kind]}" transform="scale(.95)" /></svg>`;
+  return `${beak('drone-mark__halo')}<circle class="drone-mark__halo" r="12" />${beak('drone-mark__beak')}<circle class="drone-mark__disc" r="12" /><path class="drone-mark__shape" d="${SHAPES[kind]}" transform="scale(.95)" />`;
 }
+/** The same as DroneMark, for Leaflet. */
+export const droneHtml = (kind: DroneKind, heading: number | null, old: boolean) =>
+  `<svg class="${droneClass(kind, old)}" viewBox="${BOX}" aria-hidden="true">${droneShapes(kind, heading)}</svg>`;
 
 export const DroneMark = ({ kind, old }: { kind: DroneKind; old?: boolean }) => (
   <span className="drone-key" dangerouslySetInnerHTML={{ __html: droneHtml(kind, 45, !!old) }} />
 );
+
+/** Rows of a legend for the drones now on the map. */
+export function droneKey(drones: DronesOnMap | null) {
+  const drawn = drones?.list.filter((d) => d.at) ?? [];
+  const old = drawn.filter((d) => drones!.stale || isOld(d, drones!.now));
+  return [
+    ...(['uav', 'recon', 'fpv'] satisfies DroneKind[]).map((k) => drawn.some((d) => d.kind === k && !old.includes(d)) && { text: `${kindName(k)}, pozycja przybliżona`, mark: <DroneMark kind={k} /> }),
+    old.length > 0 && { text: 'Dron, pozycja starsza niż kilka minut', mark: <DroneMark kind="uav" old /> },
+  ].filter((r) => !!r);
+}

@@ -1,12 +1,12 @@
 import type { LiveFile } from '../hooks/useUkraine';
-import { droneLines, dronesByRegion, dronesFreshness, dronesWord, type DroneFile, type UaDrone } from '../model/drones';
+import { droneLines, dronesByRegion, dronesFreshness, dronesWord, type DroneFile, type ShownDrone } from '../model/drones';
 import { agoText } from '../model/format';
 import type { Region } from '../model/raions';
 
 export interface Sky {
   data: LiveFile<DroneFile>;
   /** Those to show; null when nothing is known of now. */
-  list: UaDrone[] | null;
+  list: ShownDrone[] | null;
   on: boolean;
   onToggle: (on: boolean) => void;
 }

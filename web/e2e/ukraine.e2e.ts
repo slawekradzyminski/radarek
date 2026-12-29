@@ -283,7 +283,7 @@ test('drones come with the layer: marked where a point is known, never over Pola
   await expect(drones.locator('li').first()).toHaveText('obwód czernihowski: 2');
   await panel(page).getByRole('button', { name: /Obwód wołyński/ }).click();
   await expect(drones).toContainText('1 zgłoszony dron lub grupa w tym obwodzie');
-  await expect(drones.locator('li')).toContainText('Leci w stronę: Ковель');
+  await expect(drones.locator('li')).toContainText('Leci w stronę: Kowel, obwód wołyński. Ok. ');
   await drones.getByLabel('Pokaż drony').click();
   await expect(page.locator('#map .drone-mark')).toHaveCount(0);
   await expect(page.locator('path.raion')).toHaveCount(27);
@@ -298,6 +298,8 @@ test('a drone on the map tells how old and how exact its position is', async ({ 
   if (isMobile) await mark.tap();
   else await mark.hover();
   await expect(page.locator('.area-tip')).toContainText('Pozycja przybliżona, do ok. 4 km');
+  await expect(page.locator('.area-tip')).toContainText('Leci w stronę: Kowel, obwód wołyński');
+  await expect(page.locator('.area-tip')).toContainText(/Ok\. \d+0 km od Polski/);
 });
 
 test('no drones reported is not "no drones", and a failure is neither', async ({ page }) => {
@@ -333,5 +335,5 @@ test('each kind of drone has its own mark, and the model is told when the source
   await expect(page.locator('#legend')).toContainText('dron FPV, pozycja przybliżona');
   await panel(page).getByRole('button', { name: /Obwód wołyński/ }).click();
   await page.locator('#ua-drones summary').click();
-  await expect(page.locator('#ua-drones li').first()).toContainText('Dron Shahed. Leci w stronę: Ковель');
+  await expect(page.locator('#ua-drones li').first()).toContainText('Dron Shahed. Leci w stronę: Kowel');
 });

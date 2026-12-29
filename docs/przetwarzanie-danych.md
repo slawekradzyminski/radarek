@@ -68,13 +68,13 @@ Kod: [`web/worker/ukraine.ts`](../web/worker/ukraine.ts), [`web/src/model/ukrain
 
 Kod: [`web/worker/drones.ts`](../web/worker/drones.ts), [`web/src/model/drones.ts`](../web/src/model/drones.ts). Pozycje pochodzą z `https://neptun.in.ua/api/v1/threats`. API nie wymaga klucza.
 
-1. **Co to jest.** Część warstwy „Alarmy na Ukrainie”, którą można osobno wyłączyć. NEPTUN szacuje pozycje z komunikatów, głównie z Telegrama, a odczytuje je AI. To nie jest radar ani ostrzeżenie. Nie wliczamy dronów do alertów i nie przypisujemy ich do powiatów.
+1. **Co to jest.** Część warstwy „Alarmy na Ukrainie” i strony `/ukraina`, którą można osobno wyłączyć. NEPTUN szacuje pozycje z komunikatów, głównie z Telegrama, a odczytuje je AI. To nie jest radar ani ostrzeżenie. Nie wliczamy dronów do alertów i nie przypisujemy ich do powiatów.
 2. **Co pokazujemy.** Drony uderzeniowe, rozpoznawcze i FPV. Rakiety, bomby i samoloty pomijamy. Jeden znacznik to jedno zgłoszenie, czyli dron albo grupa. Każdy z tych trzech rodzajów ma własny znacznik. Model (np. Shahed) piszemy tylko wtedy, gdy jest w tytule zgłoszenia, a 29.12.2026 źródło go nie podawało.
-3. **Miejsce.** Znacznik stoi w ostatniej zgłoszonej pozycji i nie przesuwamy go po kursie, bo kurs jest zwykle domniemany. Sylwetka i kolor mówią o rodzaju drona i nie zależą od kursu. Kurs pokazuje dziób znacznika, a gdy go nie znamy, dzioba nie ma. Gdy źródło podało tylko obwód (`areaOnly`), dron jest na liście, ale nie na mapie.
-4. **Polska.** Punktów w granicach Polski nie pokazujemy ani na mapie, ani na liście. Pozycja odgadnięta z komunikatu nie może wyglądać jak zagrożenie w polskim powiecie, a o nim informuje RCB.
+3. **Miejsce.** Znacznik stoi w ostatniej zgłoszonej pozycji i nie przesuwamy go po kursie, bo kurs jest zwykle domniemany. Sylwetka i kolor mówią o rodzaju drona i nie zależą od kursu. Kurs pokazuje dziób znacznika, a gdy go nie znamy, dzioba nie ma. Gdy źródło podało tylko obwód (`areaOnly`), dron jest na liście, ale nie na mapie. Nazwy miejscowości zapisujemy po polsku: duże miasta mają polskie nazwy, a pozostałe transkrypcję ([`ukrainianNames.ts`](../web/src/model/ukrainianNames.ts)).
+4. **Polska.** Punktów w granicach Polski nie pokazujemy ani na mapie, ani na liście. Pozycja odgadnięta z komunikatu nie może wyglądać jak zagrożenie w polskim powiecie, a o nim informuje RCB. Podajemy odległość od najbliższego punktu granicy w linii prostej, zaokrągloną do 10 km. To odległość ostatniej zgłoszonej pozycji, a nie prognoza lotu.
 5. **Świeżość.** Pozycja starsza niż 7 minut jest wyblakła, bo tyle przyjmuje też NEPTUN. Listę starszą niż 3 minuty oznaczamy jako nieaktualną, a po 10 minutach zdejmujemy znaczniki i piszemy, że nie wiemy. Wiek listy liczymy od czasu podanego przez źródło (`serverTime`).
 6. **Pusta lista.** Piszemy, że brak zgłoszeń nie znaczy, że dronów nie ma.
-7. **Zapytania.** Worker pyta źródło dopiero wtedy, gdy ktoś ma włączone drony, a odpowiedź trzyma 15 sekund dla wszystkich. Otwarta strona pyta co 30 sekund. Nic nie zapisujemy w KV.
+7. **Zapytania.** Worker pyta źródło dopiero wtedy, gdy ktoś ma włączone drony, a odpowiedź trzyma 15 sekund w pamięci podręcznej centrum danych Cloudflare, wspólnej dla jego gości. Otwarta strona pyta co 30 sekund. Nic nie zapisujemy w KV.
 8. **Błędy.** Nieudany odczyt zwraca błąd, a nie pustą listę. Zgłoszenie, którego nie umiemy odczytać, pomijamy i podajemy ich liczbę.
 
 ## Jakość powietrza GIOŚ

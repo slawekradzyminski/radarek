@@ -17,6 +17,7 @@ test.beforeEach(async ({ page }) => {
   await page.clock.install({ time: new Date('2026-12-21T15:30:30Z') });
   await page.route('**/data/imgw.json', (r) => r.fulfill(json(view)));
   await page.route('**/data/syreny.json', (r) => r.fulfill({ json: rso(AT) }));
+  await page.route('**/data/drony-ua.json', (r) => r.fulfill({ json: { source_time: '2026-12-21T15:30:00Z', drones: [], missed: 0 } }));
   await page.route('**/data/history.json', (r) => r.fulfill({ json: { since: '2026-12-20T10:00:00Z', days: 14, areas: {}, alerts: [] } }));
 });
 

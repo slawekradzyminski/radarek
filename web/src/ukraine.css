@@ -33,6 +33,13 @@
 .um-city circle { r: calc(4 * var(--unit)); fill: var(--ink); }
 .um-city text { font-size: calc(22 * var(--unit)); stroke-width: .24em; fill: var(--ink); stroke: var(--page); paint-order: stroke; stroke-linejoin: round; font-weight: 600; }
 
+/* A disc of about 20 px at each width, as the letters above. */
+.um-drone { cursor: pointer; }
+.um-drone__mark { transform: scale(calc(1.35 * var(--unit-n))); }
+.ua-page .ua__drones { margin: 8px 0 16px; border-bottom: 1px solid var(--line); }
+.ua-page .ua__drones p { margin: 0 0 8px; }
+.ua-page .ua__drones .ua__fine { font-size: 14px; color: var(--ink-3); }
+
 .ua-rows { margin: 8px 0 16px; padding: 0; list-style: none; border-bottom: 1px solid var(--line); }
 .ua-rows li { display: flex; gap: 14px; padding: 12px 8px; border-top: 1px solid var(--line); }
 .ua-rows li > .ua__mark { margin-top: 5px; }
@@ -51,6 +58,7 @@
   .um-land-name { font-size: calc(13 * var(--unit)); }
   .um-city text { font-size: calc(15 * var(--unit)); }
   .um-city circle { r: calc(3 * var(--unit)); }
+  .um-drone__mark { transform: scale(calc(.8 * var(--unit-n))); }
 }
 @media (min-width: 960px) {
   /* The answer in one line, and the whole map in the window under it. */
@@ -61,5 +69,6 @@
   .um-land-name { font-size: calc(8.5 * var(--unit)); }
   .um-city text { font-size: calc(10 * var(--unit)); }
   .um-city circle { r: calc(2 * var(--unit)); }
+  .um-drone__mark { transform: scale(calc(.55 * var(--unit-n))); }
   .ua-rows { display: grid; grid-template-columns: 1fr 1fr; column-gap: 40px; }
 }

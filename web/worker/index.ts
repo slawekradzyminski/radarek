@@ -192,7 +192,7 @@ export default {
       // Not cached: three minutes without a check already make it out of date.
       return new Response(alarms, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
     }
-    if (url.pathname === '/data/drony-ua.json') return dronesResponse();
+    if (url.pathname === '/data/drony-ua.json') return dronesResponse(fetch, caches.default);
     if (url.pathname === '/data/powiadomienia.json') {
       // For check-production.mjs: notices that stopped would look like quiet weather.
       const [status, push] = await Promise.all([noticeStatus(env.BAZA), pushHealth(env.BAZA, !!env.VAPID_KEY)]).catch(() => [null, null]);

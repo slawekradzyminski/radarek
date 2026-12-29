@@ -48,6 +48,16 @@ describe('dronesResponse', () => {
     expect([r.status, r.headers.get('cache-control')]).toEqual([200, 'no-store']);
     expect(await r.json()).toMatchObject({ drones: [{ id: 'trk_1' }] });
   });
+  it('asks the source once for everyone, also after a failure', async () => {
+    for (const [status, age] of [[200, 'max-age=15'], [503, 'max-age=5']] as const) {
+      let [asked, kept] = [0, undefined as Response | undefined];
+      const cache = { match: async () => kept?.clone(), put: async (_: unknown, r: Response) => void (kept = r) } as unknown as Cache;
+      const fetcher = (async () => (asked++, new Response(body(threat()), { status }))) as unknown as typeof fetch;
+      const [first, second] = [await dronesResponse(fetcher, cache), await dronesResponse(fetcher, cache)];
+      expect([asked, kept!.headers.get('cache-control'), second.headers.get('cache-control'), second.status]).toEqual([1, age, 'no-store', first.status]);
+      expect(await second.text()).toBe(await first.text());
+    }
+  });
   it('a failure is an error, never an empty list', async () => {
     const network = () => Promise.reject(new Error('down'));
     const answers = await Promise.all([from(() => new Response('', { status: 503 })), from(() => new Response('<html>')), from(network)]);

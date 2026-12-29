@@ -5,6 +5,7 @@
  */
 import { agoText, plural } from './format';
 import { REGIONS } from './raions';
+import { inPolish } from './ukrainianNames';
 
 export type DroneKind = 'uav' | 'recon' | 'fpv';
 
@@ -34,6 +35,9 @@ export interface UaDrone {
   old: boolean;
 }
 
+/** One that may be shown: `poland_km` from the border, null when not known. */
+export type ShownDrone = UaDrone & { poland_km: number | null };
+
 export interface DroneFile {
   /** When the source made its list. */
   source_time: string;
@@ -61,11 +65,17 @@ const KINDS: Record<DroneKind, string> = { uav: 'Dron', recon: 'Dron rozpoznawcz
 
 export const kindName = (kind: DroneKind) => KINDS[kind];
 
+/** To ten kilometres: the position itself is a guess. */
+const fromPoland = (km: number) => (km < 10 ? 'Mniej niż 10 km od Polski' : `Ok. ${Math.round(km / 10) * 10} km od Polski`);
+
 /** What is known of one drone, a line each; the first is its name. */
-export function droneLines(d: UaDrone, now: Date): string[] {
+export function droneLines(d: ShownDrone, now: Date): string[] {
+  const region = REGIONS.find((r) => r.uid === d.region)?.name;
+  const place = [...new Set([d.place && inPolish(d.place), region].filter(Boolean))].join(', ');
   return [
     [KINDS[d.kind], d.model].filter(Boolean).join(' ') + (d.count && d.count > 1 ? `, grupa: ${d.count}` : ''),
-    !d.at || !d.place ? 'Miejsce nieznane, podano tylko obwód' : d.toward ? `Leci w stronę: ${d.place}` : `Zgłoszony w: ${d.place}`,
+    !d.at || !d.place ? (region ? `Podano tylko: ${region}` : 'Miejsce nieznane') : `${d.toward ? 'Leci w stronę' : 'Miejsce zgłoszenia'}: ${place}`,
+    ...(d.poland_km === null ? [] : [fromPoland(d.poland_km)]),
     `${agoText(d.seen, now)}, ${d.reports} ${plural(d.reports, 'zgłoszenie', 'zgłoszenia', 'zgłoszeń')}`,
     ...(d.at ? [d.within_km ? `Pozycja przybliżona, do ok. ${Math.ceil(d.within_km)} km` : 'Pozycja przybliżona'] : []),
   ];
@@ -100,9 +110,33 @@ export const within = (shapes: GeoJSON.FeatureCollection, { lat, lon }: { lat: n
     return parts.some((rings) => rings.reduce((is, ring) => is !== crossed(ring, lon, lat), false));
   });
 
+const RAD = Math.PI / 180;
+/** From a point outside to the nearest border of the shapes. */
+export function kmTo(shapes: GeoJSON.FeatureCollection, { lat, lon }: { lat: number; lon: number }): number {
+  // Flat around the point; close enough to choose the nearest place of the border.
+  const flat = Math.cos(lat * RAD);
+  let [best, to] = [Infinity, [lon, lat]];
+  for (const { geometry: g } of shapes.features) {
+    for (const ring of g.type === 'Polygon' ? g.coordinates : g.type === 'MultiPolygon' ? g.coordinates.flat() : []) {
+      for (let i = 1; i < ring.length; i++) {
+        const [ax, ay] = [(ring[i - 1][0] - lon) * flat, ring[i - 1][1] - lat];
+        const [dx, dy] = [(ring[i][0] - lon) * flat - ax, ring[i][1] - lat - ay];
+        const t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy || 1)));
+        const [x, y] = [ax + t * dx, ay + t * dy];
+        if (x * x + y * y < best) [best, to] = [x * x + y * y, [x / flat + lon, y + lat]];
+      }
+    }
+  }
+  const h = Math.sin(((to[1] - lat) * RAD) / 2) ** 2 + flat * Math.cos(to[1] * RAD) * Math.sin(((to[0] - lon) * RAD) / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(h));
+}
+
 /**
  * A position guessed from a message must not look like a drone over a Polish
- * county: about threats in Poland Radarek tells only what RCB does.
+ * county: about threats in Poland Radarek tells only what RCB does. Without
+ * the shape of Poland (null) those that may be in it are left out.
  */
-export const outsidePoland = (drones: UaDrone[], poland: GeoJSON.FeatureCollection): UaDrone[] =>
-  drones.filter((d) => !d.at || d.at.lon > 24.2 || d.at.lat < 48.9 || !within(poland, d.at));
+export const outsidePoland = (drones: UaDrone[], poland: GeoJSON.FeatureCollection | null): ShownDrone[] =>
+  drones
+    .filter((d) => !d.at || d.at.lon > 24.2 || d.at.lat < 48.9 || (!!poland && !within(poland, d.at)))
+    .map((d) => ({ ...d, poland_km: d.at && poland ? kmTo(poland, d.at) : null }));

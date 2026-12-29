@@ -564,8 +564,8 @@ details[open] > .card__head::after { transform: rotate(-135deg); margin-top: 10p
 /* Only the mark itself takes a click; around it is the oblast. */
 .leaflet-marker-icon.drone { pointer-events: none; }
 .drone-mark > * { pointer-events: auto; }
-.legend .drone-key { flex: none; display: block; width: 28px; height: 28px; }
-.legend .drone-mark { width: 28px; height: 28px; }
+.legend .drone-key, .sm-legend .drone-key { flex: none; display: block; width: 28px; height: 28px; }
+.legend .drone-mark, .sm-legend .drone-mark { width: 28px; height: 28px; }
 
 /* River gauges over a threshold: a diamond, unlike the count and station pins. */
 .gauge-pin { position: relative; display: block; width: 0; height: 0; pointer-events: none; }

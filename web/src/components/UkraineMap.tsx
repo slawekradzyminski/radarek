@@ -3,7 +3,9 @@ import { ALL_RAIONS_URL, NEIGHBOURS_URL, REGIONS_URL } from '../app/config';
 import { useJsonFile } from '../hooks/useJsonFile';
 import { drawn, projection, shapesOnly } from '../model/drawing';
 import { REGIONS } from '../model/raions';
+import { droneLines, isOld } from '../model/drones';
 import { LEVELS, raionMarks, standingText, type PlaceState, type RaionPlace, type Standing, type UaFile } from '../model/ukraine';
+import { droneClass, droneShapes, type DronesOnMap } from './DroneMark';
 
 const point = projection(21.6, 52.5, 50);
 type City = [name: string, lon: number, lat: number, end?: boolean];
@@ -41,22 +43,26 @@ interface Props {
   data: 'known' | 'last' | 'none';
   picked: string | null;
   onPick: (uid: string) => void;
+  /** The shape of Poland; null until it is read. */
+  poland: unknown;
+  /** Null while no drones are drawn. */
+  drones: DronesOnMap | null;
+  onDrone: (id: string) => void;
 }
 
 /**
  * Where the alarms are declared, drawn as the map of Poland on /syreny: raions
  * in thin lines, the oblasts over them. The list under it is the way in by keyboard.
  */
-export function UkraineMap({ file, now, states, standing, data, picked, onPick }: Props) {
+export function UkraineMap({ file, now, states, standing, data, picked, onPick, poland, drones, onDrone }: Props) {
   const raions = useJsonFile<unknown>(ALL_RAIONS_URL, true);
   const oblasts = useJsonFile<unknown>(REGIONS_URL, true);
-  // Both only for orientation: without them the alarms still show.
-  const poland = useJsonFile<unknown>('/geo/wojewodztwa.geojson', true);
+  // Only for orientation, as Poland: without them the alarms still show.
   const around = useJsonFile<unknown>(NEIGHBOURS_URL, true);
   const places = useMemo(() => (raions.data ? drawn<RaionPlace>(raions.data, point) : []), [raions.data]);
   const outlines = useMemo(() => (oblasts.data ? drawn<{ uid: string }>(oblasts.data, point) : []), [oblasts.data]);
   // One shape: the voivodeships would look like oblasts without an alarm.
-  const polish = useMemo(() => (poland.data ? drawn<{ woj: string }>(poland.data, point).map((r) => r.d).join('') : ''), [poland.data]);
+  const polish = useMemo(() => (poland ? drawn<{ woj: string }>(poland, point).map((r) => r.d).join('') : ''), [poland]);
   const lands = useMemo(() => (around.data ? drawn<{ name: string }>(shapesOnly(around.data), point) : []), [around.data]);
   const marks = useMemo(() => raionMarks(file, now, places.map((p) => p.props)), [file, now, places]);
   if (raions.failed || oblasts.failed) return <p className="note">Nie udało się wczytać mapy. Lista niżej jest kompletna.</p>;
@@ -76,7 +82,7 @@ export function UkraineMap({ file, now, states, standing, data, picked, onPick }
     return [names.get(uid), data === 'known' && (s ? `${LEVELS[s.level]}${part}` : old ? standingText(old, true) : 'bez alarmu')].filter(Boolean).join(' · ');
   };
   return (
-    <svg className="ua-map" style={{ '--unit': `${unit}px` } as CSSProperties} viewBox={view.map((n) => n.toFixed(1)).join(' ')} role="img" aria-label="Mapa alarmów na Ukrainie według rejonów. Alarmy są też na liście poniżej.">
+    <svg className="ua-map" style={{ '--unit': `${unit}px`, '--unit-n': unit } as CSSProperties} viewBox={view.map((n) => n.toFixed(1)).join(' ')} role="img" aria-label="Mapa alarmów na Ukrainie według rejonów. Alarmy są też na liście poniżej.">
       <defs>
         <pattern id="um-standing" patternUnits="userSpaceOnUse" width={8 * unit} height={8 * unit} patternTransform="rotate(-45)">
           <rect width={8 * unit} height={8 * unit} className="um-hatch-base" />
@@ -139,6 +145,20 @@ export function UkraineMap({ file, now, states, standing, data, picked, onPick }
           Krym
         </text>
       </g>
+      {/* The old ones lie under the others. */}
+      {(drones?.list ?? [])
+        .filter((d) => d.at)
+        .map((d) => ({ d, old: drones!.stale || isOld(d, drones!.now) }))
+        .sort((a, b) => Number(b.old) - Number(a.old))
+        .map(({ d, old }) => {
+          const [x, y] = point([d.at!.lon, d.at!.lat]);
+          return (
+            <g key={d.id} transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})`} className="um-drone" onClick={() => onDrone(d.id)}>
+              <title>{droneLines(d, drones!.now).join('\n')}</title>
+              <g className={`um-drone__mark ${droneClass(d.kind, old)}`} dangerouslySetInnerHTML={{ __html: droneShapes(d.kind, d.heading) }} />
+            </g>
+          );
+        })}
     </svg>
   );
 }

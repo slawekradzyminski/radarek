@@ -86,14 +86,12 @@ export function parseDrones(body: string): DroneFile {
 
 const answer = (body: unknown, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
 
-export async function dronesResponse(fetcher: typeof fetch = fetch): Promise<Response> {
+async function read(fetcher: typeof fetch = fetch): Promise<Response> {
   let error: string;
   try {
     const r = await fetcher(DRONES_URL, {
       signal: AbortSignal.timeout(TIMEOUT_MS),
       headers: { accept: 'application/json', 'user-agent': 'radarek-importer/0.1' },
-      // Failures too, only shorter: many open pages must not press a source in trouble.
-      cf: { cacheEverything: true, cacheTtlByStatus: { '200-299': KEPT_S, '300-599': 5 } },
     });
     if (r.status !== 200) error = `http: HTTP ${r.status}`;
     else {
@@ -110,4 +108,18 @@ export async function dronesResponse(fetcher: typeof fetch = fetch): Promise<Res
   }
   console.log(JSON.stringify({ drones: error }));
   return answer({ error }, 502);
+}
+
+/** Kept here and not by `cf` in fetch: with that the source was still read every 5 s (29.12.2026). */
+const KEY = 'https://radarek.pl/data/drony-ua.json';
+
+/** `cache`: none in `vite` and in tests. */
+export async function dronesResponse(fetcher: typeof fetch = fetch, cache: Pick<Cache, 'match' | 'put'> | null = null): Promise<Response> {
+  const kept = await cache?.match(KEY).catch(() => undefined);
+  if (kept) return answer(await kept.json(), kept.status);
+  const fresh = await read(fetcher);
+  // Failures too, only shorter: many open pages must not press a source in trouble.
+  const copy = new Response(fresh.clone().body, { status: fresh.status, headers: { 'content-type': 'application/json', 'cache-control': `max-age=${fresh.ok ? KEPT_S : 5}` } });
+  await cache?.put(KEY, copy).catch((e: Error) => console.log(JSON.stringify({ drones_cache: e.message })));
+  return fresh;
 }

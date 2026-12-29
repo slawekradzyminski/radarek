@@ -10,11 +10,17 @@ const ALARMS = [alarm('1', ['40']), alarm('2', ['93'], { level: 'red', threats: 
 const COUNTRY = [far('1', '8', { part: 'Ковельський район', raion: true, level: 'yellow' }), far('5', '25', { threats: ['ballistic_missiles'] }), far('6', '29', { since: '2022-12-10T22:00:00Z' })];
 const file = (alarms: unknown[] = ALARMS, over = {}) => ({ last_check: T, last_success: T, last_error: null, source_updated: null, last_modified: null, alarms, country: COUNTRY, abroad: [], ...over });
 
-async function open(page: Page, answer: () => object | null) {
+const drone = (id: string, lat: number, lon: number, over = {}) => ({ id, kind: 'uav', model: null, at: { lat, lon }, heading: 250, place: 'Ковель', toward: true, region: '8', count: null, reports: 2, within_km: 4, seen: '2026-12-21T15:28:00Z', old: false, ...over });
+
+async function open(page: Page, answer: () => object | null, drones: () => object[] | null = () => []) {
   await page.clock.install({ time: new Date('2026-12-21T15:30:30Z') });
   await page.route('**/data/alarmy-ua.json', (r) => {
     const body = answer();
     return body ? r.fulfill({ json: body }) : r.fulfill({ status: 503, json: { error: 'no_data_yet: x' } });
+  });
+  await page.route('**/data/drony-ua.json', (r) => {
+    const list = drones();
+    return list ? r.fulfill({ json: { source_time: T, drones: list, missed: 0 } }) : r.fulfill({ status: 502, json: { error: 'network: x' } });
   });
   await page.goto('/ukraina');
 }
@@ -24,8 +30,8 @@ test('says in how many places there is an alarm, and nothing about Poland', asyn
   await open(page, () => file());
   await expect(verdict(page).locator('h2')).toHaveText('Alarm w 2 obwodach');
   await expect(verdict(page)).toContainText('Najwyższy poziom: czerwony');
-  // Only its name on the map, as of any neighbour.
-  await expect(page.locator('main').getByText(/Polsk|Polsce/)).toHaveText(['Polska']);
+  // Only its name on the map, as of any neighbour, and that no drones are shown there.
+  await expect(page.locator('main').getByText(/Polsk|Polsce/)).toHaveText(['Polska', /Nie pokazujemy rakiet ani pozycji nad Polską/]);
   await expect(page).toHaveTitle('Alarmy na Ukrainie · Radarek');
 });
 
@@ -139,4 +145,27 @@ test('a read lost when the tab wakes is repeated within seconds', async ({ page 
   await page.clock.setSystemTime(new Date('2026-12-21T18:30:00Z'));
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await expect(verdict(page)).toContainText('Sprawdzone: 19:30');
+});
+
+test('drones are on the map, in words under it, and can be turned off', async ({ page }) => {
+  // The third is in Lublin: not shown.
+  await open(page, () => file(), () => [drone('1', 51.2, 24.9), drone('2', 48.5, 33, { kind: 'recon', heading: null, region: '15', place: 'Знам’янка', toward: false }), drone('3', 51.25, 22.57)]);
+  await expect(page.locator('.um-drone')).toHaveCount(2);
+  await expect(page.locator('.um-drone .drone-mark__beak')).toHaveCount(1);
+  await expect(page.locator('.sm-legend')).toContainText('Dron rozpoznawczy, pozycja przybliżona');
+  await expect(page.locator('#ua-drones')).toContainText('2 zgłoszone drony lub grupy');
+  await page.locator('.um-drone').first().click();
+  await expect(page.locator('#ua-picked')).toContainText(/^Dron\. Leci w stronę: Kowel, obwód wołyński\. Ok\. \d+0 km od Polski\./);
+  await page.locator('.um-place[data-uid="15"]').first().click();
+  await expect(page.locator('#ua-picked')).toHaveText('Obwód kirowohradzki: bez alarmu');
+  await page.locator('#ua-drones summary').click();
+  await expect(page.locator('#ua-drones li')).toContainText('Miejsce zgłoszenia: Znamjanka, obwód kirowohradzki');
+  await page.getByLabel('Pokaż drony').click();
+  await expect(page.locator('.um-drone')).toHaveCount(0);
+});
+
+test('without the drones the alarms stay, and nothing is claimed of drones', async ({ page }) => {
+  await open(page, () => file(), () => null);
+  await expect(page.locator('#ua-drones')).toContainText('Nie wiemy, gdzie są drony');
+  await expect(page.locator('#ua-list li')).toHaveCount(2);
 });

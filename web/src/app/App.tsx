@@ -36,7 +36,6 @@ import { areasOf, countyAt, hydroIndex, hydroShapes, reaches, type HydroGeo } fr
 import { announcedStart, dayKey, endOfDay, historyEvents, snapshotAt, type HistoryEvent } from '../model/history';
 import { countySpots, hydroSpots, warningLabels } from '../model/mapLabels';
 import { panelModel, tooltipLines } from '../model/panel';
-import { dronesFreshness, outsidePoland } from '../model/drones';
 import { regionStates, standingStates, uaBrief, uaFreshness } from '../model/ukraine';
 import type { Alert, AreaInfo, DemoData, Source } from '../types';
 import { DEMO, FIRE_URL, FIRE_ZONES_URL, GAUGES_URL, HYDRO_AREAS_URL, LIVE, NEIGHBOURS_URL, PHONE_QUERY, REGIONS_URL, RIVERS_URL, UA_BRIEF_MS, UA_REFETCH_MS } from './config';
@@ -178,13 +177,8 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
   const uaStanding = useMemo(() => (uaState === 'gone' ? [] : standingStates(ua.file, ua.now)), [ua.file, uaState]);
   const ukraine = useMemo(() => (uaOn ? { geo: uaShapes.data, states: uaStates, standing: uaStanding, stale: uaState !== 'fresh', picked: region } : null), [uaOn, uaShapes.data, uaStates, uaStanding, uaState, region]);
 
-  // Read only when shown: the positions are of no use to anyone else.
   const [dronesPicked, setDronesPicked] = useState(true);
-  const dronesOn = uaOn && dronesPicked;
-  const sky = useDrones(dronesOn);
-  const skyState = dronesFreshness(sky.file, sky.now);
-  const drones = useMemo(() => (dronesOn && sky.file && skyState !== 'gone' ? outsidePoland(sky.file.drones, geo.voivodeships) : null), [dronesOn, sky.file, skyState, geo]);
-  const dronesOnMap = useMemo(() => drones && { list: drones, now: sky.now, stale: skyState !== 'fresh' }, [drones, sky.now, skyState]);
+  const drones = useDrones(uaOn && dronesPicked, geo.voivodeships);
 
   const slugs = useMemo(() => new Map(countyPlaces(areas).map((p) => [p.code, p.slug])), [areas]);
   const slug = commune?.slug ?? (selected ? slugs.get(selected)! : null);
@@ -340,7 +334,7 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
             gauges={highGauges}
             fire={fireOnMap}
             ukraine={ukraine}
-            drones={dronesOnMap}
+            drones={drones.onMap}
             onRegion={setRegion}
             uaBrief={uaBrief(ua.file, ua.failed, ua.now)}
             onUkraine={LIVE && !historyOpen && !uaOn ? () => showUkraine(true) : null}
@@ -357,10 +351,10 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
               states={uaStates}
               picked={region}
               onPick={setRegion}
-              sky={{ data: sky, list: drones, on: dronesPicked, onToggle: setDronesPicked }}
+              sky={{ data: drones.data, list: drones.list, on: dronesPicked, onToggle: setDronesPicked }}
             />
           )}
-          <Legend snap={shown} sourceOf={sourceOf} coverage={cov} planned={planned} regional={regionalCov} stations={stations} shapes={shapes} gauges={highGauges} fire={fireOnMap?.degrees ?? null} ukraine={ukraine} drones={dronesOnMap} />
+          <Legend snap={shown} sourceOf={sourceOf} coverage={cov} planned={planned} regional={regionalCov} stations={stations} shapes={shapes} gauges={highGauges} fire={fireOnMap?.degrees ?? null} ukraine={ukraine} drones={drones.onMap} />
         </main>
 
         <div className="list" id="list" tabIndex={-1}>
