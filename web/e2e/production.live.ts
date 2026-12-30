@@ -40,7 +40,7 @@ test('the map shows Poland, and Ukraine opens over it', { tag: '@phone' }, async
   await expect(page.locator('.answer__title')).not.toBeEmpty();
   await expect(page.locator('#health')).toContainText('Ostatnie sprawdzenie');
   await expect(page.locator('#map path.area')).toHaveCount(380);
-  await page.locator('#ua-map-toggle').click();
+  await page.locator('#ua-toggle').click();
   await expect(page.locator('path.raion')).toHaveCount(27);
   await expect(page.locator('#ua-panel .ua__time')).toHaveText(/\d\d:\d\d/);
   await expect(page.locator('#pl-open')).toBeVisible();

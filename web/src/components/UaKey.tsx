@@ -65,7 +65,7 @@ export function UaKey({ states, standing, alarms, sky, on, onToggle, part }: Pro
               const n = list.filter((d) => d.kind === k).length;
               return n > 0 && <Item key={k} mark={<DroneMark kind={k} />} text={KIND_SHORT[k]} count={n} />;
             })}
-            {old.length > 0 && <Item mark={<DroneMark kind={old[0].kind} old />} text="w tym starsze" count={old.length} />}
+            {old.length > 0 && <Item mark={<DroneMark kind={old[0].kind} old />} text="bez świeżej pozycji" count={old.length} />}
             {placeless > 0 && <Item mark={null} text="bez miejsca na mapie" count={placeless} />}
           </ul>
         ) : (

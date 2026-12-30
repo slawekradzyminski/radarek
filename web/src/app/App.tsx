@@ -6,7 +6,7 @@ import { AnswerSection, PlaceRow } from '../components/AnswerSection';
 import { Banner } from '../components/Health';
 import { Clock } from '../components/Clock';
 import { Contact } from '../components/Contact';
-import { PolandLine, UkraineLine } from '../components/CountryLine';
+import { CountrySwitch, PolandLine, UkraineLine } from '../components/CountryLine';
 import { Filters } from '../components/Filters';
 import { HistoryView } from '../components/HistoryView';
 import { BrandMark } from '../components/Icons';
@@ -219,12 +219,13 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
   /** The button that opened Ukraine: the one in the column or the one on the map. */
   const uaOpener = useRef('ua-toggle');
   const showUkraine = (on: boolean, opener = uaOpener.current) => {
+    if (on === uaOn) return;
     uaOpener.current = opener;
     setUaPicked(on);
     setRegion(null);
     window.scrollTo(0, 0);
-    // The close button is gone; the keyboard goes back to the one that opens it.
-    if (!on) requestAnimationFrame(() => document.getElementById(uaOpener.current)?.focus({ preventScroll: true }));
+    // The close button is gone; the keyboard goes back to the one that opens it. The switch of a phone stays.
+    if (!on && !phone) requestAnimationFrame(() => document.getElementById(uaOpener.current)?.focus({ preventScroll: true }));
   };
 
   const setMode = (history: boolean) => {
@@ -271,12 +272,15 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
     onCopyLink: copyLink,
   };
 
-  // One of the two countries is open; the other waits in one line. On a phone Ukraine comes right after the map.
+  // One of the two countries is open. Beside the map the other waits in one line; a phone has a switch above
+  // everything, and Ukraine right after the map.
+  const uaNear = uaBrief(ua.file, ua.failed, ua.now);
+  const poland = { answer, area, stale: snap.sources.some((s) => s.state !== 'current') };
   const ukraineBox = LIVE && !historyOpen && (
     <div className="ukraine" id="ukraina" tabIndex={-1}>
       {uaOn ? (
         <UkraineLayer
-              onClose={() => showUkraine(false)}
+              onClose={phone ? null : () => showUkraine(false)}
               data={ua}
               noShapes={uaShapes.failed && !uaShapes.data}
               states={uaStates}
@@ -288,7 +292,7 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
               onToggle={setLayers}
             />
       ) : (
-        <UkraineLine data={ua} states={uaStates} brief={uaBrief(ua.file, ua.failed, ua.now)} onOpen={() => showUkraine(true, 'ua-toggle')} />
+        <UkraineLine data={ua} states={uaStates} brief={uaNear} onOpen={() => showUkraine(true, 'ua-toggle')} />
       )}
     </div>
   );
@@ -326,7 +330,8 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
               onFocus={loadPlaces}
             />
           </div>
-          {uaOn && <PolandLine answer={answer} area={area} stale={snap.sources.some((s) => s.state !== 'current')} onOpen={() => showUkraine(false)} />}
+          {phone && LIVE && !historyOpen && <CountrySwitch {...poland} data={ua} states={uaStates} brief={uaNear} ukraine={uaOn} onPick={(on) => showUkraine(on, 'ua-toggle')} />}
+          {!phone && uaOn && <PolandLine {...poland} onOpen={() => showUkraine(false)} />}
           <div className="box box--answer" hidden={uaOn}>
             {historyOpen ? (
               <section className="answer answer--history">
@@ -375,8 +380,8 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
             ukraine={ukraine}
             drones={sky.onMap}
             onRegion={setRegion}
-            uaBrief={uaBrief(ua.file, ua.failed, ua.now)}
-            onUkraine={LIVE && !historyOpen && !uaOn ? () => showUkraine(true, 'ua-map-toggle') : null}
+            uaBrief={uaNear}
+            onUkraine={LIVE && !phone && !historyOpen && !uaOn ? () => showUkraine(true, 'ua-map-toggle') : null}
             selected={selected}
             phone={phone}
             tooltip={(code) => [...tooltipLines(shown, data.sources, code, kinds, areaIndex, historyOpen ? new Date(moment) : healthNow), ...(fireOnMap ? [fireTooltip(fire, fireOnMap.geo, code)] : [])]}
@@ -385,7 +390,7 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
           <Legend snap={shown} sourceOf={sourceOf} coverage={cov} planned={planned} regional={regionalCov} stations={stations} shapes={shapes} gauges={highGauges} fire={fireOnMap?.degrees ?? null} />
         </main>
 
-        {phone && ukraineBox}
+        {phone && uaOn && ukraineBox}
         <div className="list" id="list" tabIndex={-1}>
           <div className="box box--rest" hidden={uaOn}>
             {historyOpen ? (

@@ -8,7 +8,8 @@ import { ChevronIcon } from './Icons';
 import { Reports, ReportsFold, UaKey, UaSources, reportsBeside, type Layers } from './UaKey';
 
 interface Props {
-  onClose: () => void;
+  /** Null on a phone: its switch between the countries closes the panel. */
+  onClose: (() => void) | null;
   data: UkraineData;
   /** The shapes could not be read: the list works, the map stays empty. */
   noShapes: boolean;
@@ -66,7 +67,7 @@ export const LevelsHelp = () => (
       Znaczenie poziomów podajemy za {source}. Kolory na mapie pokazują, gdzie ogłoszono alarm, a nie gdzie lecą drony lub rakiety.
     </p>
     <p>
-      Kółko to dron, a romb to rakieta lub bomba. Dziób znaku pokazuje kurs, gdy jest znany. Znak z przerywaną obwódką ma starszą pozycję: dron po 7 minutach, rakieta manewrująca po 5, bomba po 4, a rakieta balistyczna po półtorej minuty.
+      Kółko to dron, a romb to rakieta lub bomba. Dziób znaku pokazuje kurs, gdy jest znany. Znak z przerywaną obwódką nie ma świeżej pozycji: dron po 7 minutach, rakieta manewrująca po 5, bomba po 4, a rakieta balistyczna po półtorej minuty.
     </p>
     <p>Pozycje szacuje NEPTUN na podstawie komunikatów, więc są przybliżone i niepełne. To nie jest radar. Odległość od Polski liczymy w linii prostej od ostatniej zgłoszonej pozycji. Nie pokazujemy pozycji nad Polską.</p>
   </details>
@@ -77,7 +78,7 @@ export function UkraineLayer({ onClose, data, noShapes, states, standing: stands
   const { file, failed, now } = data;
   // The button that opened the panel is gone, so the keyboard goes on from here.
   const close = useRef<HTMLButtonElement>(null);
-  useEffect(() => close.current!.focus({ preventScroll: true }), []);
+  useEffect(() => close.current?.focus({ preventScroll: true }), []);
   // The list and an oblast replace each other, and the pressed button goes with
   // them: go on from the oblast's name, and on the way back from its row.
   const panel = useRef<HTMLElement>(null);
@@ -90,7 +91,7 @@ export function UkraineLayer({ onClose, data, noShapes, states, standing: stands
     if (document.activeElement !== document.body) return;
     const next = picked || listOpen ? panel.current!.querySelector<HTMLElement>(picked ? 'h2' : `[data-region="${was}"]`) : null;
     // An oblast can also be picked on the map: the page must not jump away from it.
-    (next ?? close.current!).focus({ preventScroll: !!picked });
+    (next ?? close.current ?? panel.current!.querySelector('h1')!).focus({ preventScroll: !!picked });
   }, [picked]);
   const fresh = uaFreshness(file, now);
   const known = fresh === 'fresh';
@@ -112,16 +113,18 @@ export function UkraineLayer({ onClose, data, noShapes, states, standing: stands
     <section className="box ua__panel" id="ua-panel" aria-label="Alarmy na Ukrainie" ref={panel}>
       <div className="ua__head">
         <span className="flag flag--ua" aria-hidden="true" />
-        <h1>Ukraina teraz</h1>
+        <h1 tabIndex={-1}>Ukraina teraz</h1>
         {known && (
           <span className="ua__time">
             <span className="visually-hidden">Sprawdzono </span>
             {formatTime(file!.last_success!)}
           </span>
         )}
-        <button type="button" className="ua__close" id="ua-close" aria-label="Zwiń Ukrainę i pokaż Polskę" ref={close} onClick={onClose}>
-          <ChevronIcon up />
-        </button>
+        {onClose && (
+          <button type="button" className="ua__close" id="ua-close" aria-label="Zwiń Ukrainę i pokaż Polskę" ref={close} onClick={onClose}>
+            <ChevronIcon up />
+          </button>
+        )}
       </div>
       <div role="status">
         {!known && (file || failed) && (
@@ -131,7 +134,7 @@ export function UkraineLayer({ onClose, data, noShapes, states, standing: stands
         )}
       </div>
       {fresh !== 'gone' && !country && <p>Nie mamy teraz listy alarmów dla całej Ukrainy.</p>}
-      {noShapes && <p>Nie udało się wczytać granic obwodów, więc nie ma ich na mapie. Zwiń i rozwiń Ukrainę, aby spróbować ponownie.</p>}
+      {noShapes && <p>Nie udało się wczytać granic obwodów, więc nie ma ich na mapie. {onClose ? 'Zwiń i rozwiń Ukrainę' : 'Przełącz na Polskę i z powrotem'}, aby spróbować ponownie.</p>}
       {place && (
         <div className="ua__place">
           <h2 tabIndex={-1}>{capital(place.name)}</h2>

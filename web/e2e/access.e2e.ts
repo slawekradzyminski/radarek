@@ -49,10 +49,10 @@ test('"Wróć do teraz" leaves the keyboard at the heading', async ({ page }) =>
   await expect(page.locator('h1')).toBeFocused();
 });
 
-test('an oblast and the way back to the list keep the keyboard in the panel', { tag: '@phone' }, async ({ page }) => {
+test('an oblast and the way back to the list keep the keyboard in the panel', { tag: '@phone' }, async ({ page, isMobile }) => {
   await page.goto('/');
   await press(page, page.locator('#ua-toggle'));
-  await expect(page.locator('#ua-close')).toBeFocused();
+  await expect(page.locator(isMobile ? '#ua-toggle' : '#ua-close')).toBeFocused();
   await press(page, page.locator('#ua-regions > summary'));
   const row = page.locator('#ua-panel').getByRole('button', { name: /Obwód wołyński/ });
   await press(page, row);

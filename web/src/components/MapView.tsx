@@ -77,7 +77,7 @@ interface Props {
   /** Null while they are off or not known. */
   drones: DronesOnMap | null;
   onRegion: (uid: string) => void;
-  /** Opens Ukraine; null hides the button, when it is open or not offered. */
+  /** Opens Ukraine; null hides the button, when it is open or not offered, and on a phone, which has a switch. */
   onUkraine: (() => void) | null;
   /** What the button says about now. */
   uaBrief: UaBrief;
@@ -147,9 +147,7 @@ export function MapView({ ref, column, counties, voivodeships, coverage, planned
     const room = (map.current?.getSize().x ?? 0) - covered();
     const bounds = !wide ? POLAND_BOUNDS : room < 600 ? ALL_UKRAINE : WITH_POLAND;
     const edge = phone ? 4 : wide ? 8 : 24;
-    // A phone has no room east of Poland: a little to the left, the button fits.
-    const right = phone && !wide ? 62 : edge;
-    const pad: L.FitBoundsOptions = { paddingTopLeft: [covered() + edge, edge], paddingBottomRight: [right, edge] };
+    const pad: L.FitBoundsOptions = { paddingTopLeft: [covered() + edge, edge], paddingBottomRight: [edge, edge] };
     // Flying also when animated: fitBounds in the middle of a flight to a
     // county is lost, and the map stays close.
     if (animate) map.current?.flyToBounds(bounds, { ...pad, duration: 0.4 });
@@ -452,15 +450,11 @@ export function MapView({ ref, column, counties, voivodeships, coverage, planned
       const [w, h] = [button.offsetWidth, button.offsetHeight];
       const at = m.latLngToContainerPoint(UKRAINE_BUTTON);
       // Below the zoom buttons in the corner.
-      const top = latest.current.phone ? 8 : 112;
-      const { phone, selected } = latest.current;
-      const low = height - h - 8;
+      const top = 112;
+      const { selected } = latest.current;
       // Close to a county all around is Poland: the button stays at the edge towards Ukraine.
       const south = selected ? at.y - h / 2 - 8 : m.latLngToContainerPoint(POLAND_BOUNDS.getSouthEast()).y;
-      const spot = besidePoland(at, south, { w, h }, { w: width, h: height }, top, covered() + 8);
-      const x = spot.x;
-      // A phone's map ends at the border: there the free corner is under Przemyśl.
-      const y = phone && !selected ? low : spot.y;
+      const { x, y } = besidePoland(at, south, { w, h }, { w: width, h: height }, top, covered() + 8);
       button.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
     };
     m.on('move zoom resize', place);
@@ -471,7 +465,7 @@ export function MapView({ ref, column, counties, voivodeships, coverage, planned
       size.disconnect();
       m.off('move zoom resize', place);
     };
-  }, [offered, wide, phone, counties, voivodeships]);
+  }, [offered, wide, counties, voivodeships]);
 
   // Close to a county, the rest of the map steps back.
   useEffect(() => {
@@ -624,10 +618,7 @@ export function MapView({ ref, column, counties, voivodeships, coverage, planned
           <span className="ua-toggle__now">
             <span className={`ua__mark ua__mark--${uaBrief.level}`} aria-hidden="true" />
             {uaBrief.near ? (
-              <span>
-                <span className="ua-toggle__near">przy Polsce</span>
-                <span className="ua-toggle__near ua-toggle__near--phone">obok</span>: {uaBrief.text}
-              </span>
+              <span>przy Polsce: {uaBrief.text}</span>
             ) : (
               uaBrief.text
             )}
