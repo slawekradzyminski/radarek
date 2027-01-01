@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
 // End-to-end tests run against the production build served by `vite preview`.
-// Pinned to @playwright/test 1.65.0 (Chromium 1254).
+// Pinned to @playwright/test 1.66.1 (Chromium 1260).
 export default defineConfig({
   testDir: './e2e',
   // The deployed site gets a short check only; everything else runs here, on made up data.
