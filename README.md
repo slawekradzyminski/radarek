@@ -143,10 +143,10 @@ https://radarek.pl pokazuje [ostrzeżenia meteorologiczne](https://danepubliczne
 
 Strona to Worker Cloudflare: pliki statyczne z buildu Vite oraz kod z [`web/worker/index.ts`](web/worker/index.ts). Co 10 minut cron czyta listy IMGW, a dwa razy na godzinę także listę GIOŚ. Adapter w Rust, skompilowany do WebAssembly ([`wasm/`](wasm/)), przetwarza odpowiedź, a Worker zapisuje stan i plik dla strony w KV. Strona czyta ten plik pod `/data/imgw.json`, a 14-dniową historię pod `/data/history.json`. Komunikaty wojewodów o syrenach są osobno pod `/data/syreny.json`, stany wody pod `/data/wodowskazy.json`, a zagrożenie pożarowe lasów pod `/data/pozary.json`. Drugi cron co minutę czyta alarmy na Ukrainie i zapisuje je pod `/data/alarmy-ua.json`, a także alerty RCB i ich kopie w RSO. Gdy alert się zmienił, od razu powstaje nowy plik dla strony. Konfiguracja: [`web/cloudflare.config.ts`](web/cloudflare.config.ts). Adresy: radarek.pl, www.radarek.pl i https://radarek-demo.slawomir-radzyminski.workers.dev. Strefa radarek.pl jest w Cloudflare (serwery nazw `adele.ns.cloudflare.com` i `damian.ns.cloudflare.com`). Poczta zostaje w OVH: rekordy MX i SPF są przepisane do strefy ręcznie.
 
-Wdrożenie wymaga `cf auth login` oraz rustup z celem `wasm32-unknown-unknown`:
+Wdrożenie wymaga `cf auth login` oraz rustup. Wersję Rust i cel `wasm32-unknown-unknown` podaje [`rust-toolchain.toml`](rust-toolchain.toml):
 
 ```bash
-rustup target add wasm32-unknown-unknown
+rustup toolchain install
 ```
 
 ```bash
