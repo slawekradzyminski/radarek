@@ -1,0 +1,7 @@
+# One Rust version for local builds and CI. New Clippy releases add lints, so an
+# unpinned "stable" can fail CI without any code change. Bump it on purpose.
+[toolchain]
+channel = "1.101"
+components = ["rustfmt", "clippy"]
+targets = ["wasm32-unknown-unknown"]
+profile = "minimal"
