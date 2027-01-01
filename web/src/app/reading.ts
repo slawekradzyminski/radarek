@@ -1,6 +1,6 @@
 // How the pages read their files. A phone that wakes often has no network for a
 // few seconds, and a request sent before it slept may never end.
-import { BEHIND_MS, FETCH_TIMEOUT_MS, RETRY_MS, VISIBLE_REFETCH_MS } from './config';
+import { ANSWER_MS, BEHIND_MS, FETCH_TIMEOUT_MS, RETRY_MS, VISIBLE_REFETCH_MS } from './config';
 
 /** A file the server refused, with the backend's coded error when it sent one. */
 export class HttpError extends Error {
@@ -12,8 +12,10 @@ export class HttpError extends Error {
   }
 }
 
-export async function readJson(url: string, init?: RequestInit): Promise<unknown> {
+/** `answered`: called when the answer begins, before the whole file is here. */
+export async function readJson(url: string, init?: RequestInit, answered?: () => void): Promise<unknown> {
   const r = await fetch(url, init);
+  answered?.();
   if (!r.ok) {
     const body = (await r.json().catch(() => null)) as { error?: unknown } | null;
     throw new HttpError(`${r.url}: HTTP ${r.status}`, typeof body?.error === 'string' ? body.error : null);
@@ -23,11 +25,22 @@ export async function readJson(url: string, init?: RequestInit): Promise<unknown
 
 const timed = (signal?: AbortSignal) => AbortSignal.any([...(signal ? [signal] : []), AbortSignal.timeout(FETCH_TIMEOUT_MS)]);
 
+/** Gives up early on a silent connection, but not on a file that comes slowly. */
+async function readAnswered(url: string, signal?: AbortSignal): Promise<unknown> {
+  const silent = new AbortController();
+  const id = setTimeout(() => silent.abort(), ANSWER_MS);
+  try {
+    return await readJson(url, { signal: AbortSignal.any([timed(signal), silent.signal]) }, () => clearTimeout(id));
+  } finally {
+    clearTimeout(id);
+  }
+}
+
 /** A file read once: asked for again within seconds when no answer came. A refusal is an answer. */
 export async function readPatiently(url: string, signal?: AbortSignal): Promise<unknown> {
   for (const wait of RETRY_MS) {
     try {
-      return await readJson(url, { signal: timed(signal) });
+      return await readAnswered(url, signal);
     } catch (err) {
       if (err instanceof HttpError || signal?.aborted) throw err;
       await new Promise((go) => setTimeout(go, wait));
@@ -136,8 +149,9 @@ export type Link = 'ok' | 'reading' | 'failed';
 export const linkOf = (now: Date, readAt: number, failures: number): Link =>
   now.getTime() - readAt <= BEHIND_MS ? 'ok' : failures > 1 ? 'failed' : 'reading';
 
-/** The page's files are here, so the retries in the head of the page start anew. */
+/** The page's files are here, so the retries in the head of the page stop, and next time start anew. */
 export function pageLoaded() {
+  (window as Window & { radarekStarted?: boolean }).radarekStarted = true;
   try {
     sessionStorage.removeItem('reload');
   } catch {
@@ -145,8 +159,23 @@ export function pageLoaded() {
   }
 }
 
-/** For a page that could not start: once it is seen again or the network returns, it tries anew. */
+/** The page as the server gives it now, or null without an answer. */
+export const servedPage = () =>
+  fetch(location.pathname + location.search, { cache: 'no-store', signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })
+    .then((r) => (r.ok ? r.text() : null))
+    .catch(() => null);
+
+/** Loads the page again after `wait`, but never into the browser's own error page, which would stay. */
+export function reloadOnceServed(wait: number) {
+  setTimeout(async () => {
+    if (await servedPage()) location.reload();
+    else reloadOnceServed(60_000);
+  }, wait);
+}
+
+/** For a page that could not start: once it is seen again or the network returns, and every minute, it tries anew. */
 export function reloadOnReturn() {
+  reloadOnceServed(60_000);
   // Not at `pageshow`, which also ends the first load.
   window.addEventListener('online', () => location.reload());
   document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && location.reload());

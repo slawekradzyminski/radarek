@@ -5,10 +5,10 @@ import '@fontsource/space-grotesk/600.css';
 import '@fontsource/space-grotesk/700.css';
 import './style.css';
 
-import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App, type Geo } from './app/App';
 import { DATA_URL, LIVE } from './app/config';
+import { keepCurrent, mount } from './app/mount';
 import { placeFromUrl } from './app/place';
 import { HttpError, pageLoaded, readPatiently, reloadOnReturn } from './app/reading';
 import { loadErrorText } from './model/errors';
@@ -29,11 +29,8 @@ async function boot() {
   const [counties, voivodeships] = await geoFiles;
   const geo = { counties, voivodeships } as Geo;
   const place = await placeFromUrl(geo.counties.features.map((f) => f.properties));
-  root.render(
-    <StrictMode>
-      <App initial={data as DemoData} geo={geo} place={place} />
-    </StrictMode>,
-  );
+  mount(root, <App initial={data as DemoData} geo={geo} place={place} />);
+  keepCurrent();
 }
 
 boot().catch((err: unknown) => {

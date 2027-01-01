@@ -17,6 +17,57 @@
         function show() { document.getElementById('root').innerHTML = '<p id="load-error" style="padding:20px">Nie udało się wczytać strony. Odśwież ją za chwilę. Komunikaty RCB: <a href="https://www.gov.pl/web/rcb/komunikaty">gov.pl/web/rcb</a></p>'; }
       }, true);
     </script>
+    <script>
+      // A connection that died while the computer or the tab slept gives no error,
+      // only silence, and a page that waits for its styles stays white.
+      (function () {
+        function missing() { return [].filter.call(document.querySelectorAll('link[rel="stylesheet"]'), function (l) { return !l.sheet; }); }
+        function waiting() { return !window.radarekRetry && (!window.radarekStarted || missing().length > 0); }
+        function load() { if (waiting()) location.reload(); }
+        // Over the page, which without its styles is only a large logo.
+        function say(id, text) {
+          var dark = document.documentElement.dataset.theme === 'dark';
+          done(true);
+          var p = document.createElement('p');
+          p.id = id;
+          p.className = 'silent';
+          p.style.cssText = 'position:fixed;inset:0;z-index:9999;margin:0;padding:20px;font-family:sans-serif;' + (dark ? 'background:#0f172a;color:#fff' : 'background:#fff;color:#0f172a');
+          p.innerHTML = text + ' Komunikaty RCB: <a style="color:inherit" href="https://www.gov.pl/web/rcb/komunikaty">gov.pl/web/rcb</a>';
+          document.body.appendChild(p);
+        }
+        function done(anyway) {
+          if (anyway !== true && waiting()) return;
+          var p = document.querySelector('.silent');
+          if (p) p.remove();
+          if (anyway !== true) try { sessionStorage.removeItem('silent'); } catch (x) {}
+        }
+        addEventListener('load', done);
+        setTimeout(function () {
+          if (!waiting() || !document.body) return;
+          document.documentElement.classList.add('late');
+          if (!missing().length) return;
+          say('late', 'Wczytuję stronę…');
+          missing().forEach(function (l) {
+            // A new link asks again, and one for print does not hold up the painting.
+            var again = l.cloneNode();
+            again.media = 'print';
+            again.addEventListener('load', function () { again.media = 'all'; done(); });
+            l.replaceWith(again);
+          });
+        }, 5000);
+        // Ask anew twice; what has come is kept by the browser. Then say so, and wait for a sign of a network.
+        setTimeout(function () {
+          if (!waiting()) return;
+          var n = 2;
+          try { n = Number(sessionStorage.getItem('silent')) || 0; sessionStorage.setItem('silent', n + 1); } catch (x) {}
+          if (n < 2 && document.visibilityState === 'visible') return load();
+          addEventListener('online', load);
+          setInterval(function () { if (waiting()) fetch(location.href, { cache: 'no-store' }).then(load, function () {}); }, 60000);
+          document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') load(); });
+          if (n >= 2 && document.body) say('load-error', 'Nie udało się wczytać strony. Odśwież ją za chwilę.');
+        }, 15000);
+      })();
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#ffffff" />
     <script>

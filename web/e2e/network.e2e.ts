@@ -139,3 +139,66 @@ test('a map zoomed with the button stays there when its size changes', async ({ 
   await page.waitForTimeout(600);
   expect(await width()).toBeGreaterThan(near * 0.95);
 });
+
+// A connection that died in the sleep: no error, only silence.
+for (const path of ['/', '/syreny', '/ukraina', '/schronienie'])
+  test(`${path} is not white when its styles do not come, and loads itself again`, async ({ page }) => {
+    let asked = 0;
+    let silent = true;
+    await page.route('**/assets/*.css', (r) => {
+      asked += 1;
+      return silent ? undefined : r.fallback();
+    });
+    await page.goto(path, { waitUntil: 'commit' });
+    await expect.poll(() => asked).toBeGreaterThan(0);
+    const painted = () => page.evaluate(() => new Promise<boolean>((done) => {
+      // The test's clock replaces `performance`, and not this.
+      new PerformanceObserver((list) => done(list.getEntriesByName('first-contentful-paint').length > 0)).observe({ type: 'paint', buffered: true });
+      const { port1, port2 } = new MessageChannel();
+      let turns = 0;
+      port1.onmessage = () => (++turns < 200 ? port2.postMessage(0) : done(false));
+      port2.postMessage(0);
+    }));
+    expect(await painted()).toBe(false);
+    await page.clock.runFor(5_000);
+    await expect.poll(painted).toBe(true);
+    await expect(page.locator('#late')).toBeInViewport();
+    silent = false;
+    await page.clock.runFor(10_000);
+    await expect(page.locator({ '/': '#health', '/schronienie': '#address' }[path] ?? '#verdict')).toBeVisible();
+    await expect.poll(() => page.evaluate(() => sessionStorage.getItem('silent'))).toBeNull();
+    await expect(page.locator('link[rel="stylesheet"][media="print"]')).toHaveCount(0);
+    await expect(page.locator('.silent')).toHaveCount(0);
+  });
+
+test('a script that never comes is asked for twice more, then the page says so', async ({ page }) => {
+  let asked = 0;
+  await page.route('**/assets/index-*.js', () => void (asked += 1));
+  await page.goto('/', { waitUntil: 'commit' });
+  for (const times of [1, 2, 3]) {
+    await expect.poll(() => asked).toBe(times);
+    await page.clock.runFor(15_000);
+  }
+  await expect(page.locator('#load-error')).toContainText('Nie udało się wczytać strony');
+  expect(asked).toBe(3);
+});
+
+test('warnings without any answer are asked for again within seconds', async ({ page }) => {
+  let asked = 0;
+  await page.route('**/data/imgw.json', (r) => (++asked === 1 ? undefined : r.fulfill(json(view))));
+  await page.goto('/');
+  await expect.poll(() => asked).toBe(1);
+  await page.clock.runFor(8_500);
+  await expect(page.locator('#health')).toBeVisible();
+});
+
+test('a refresh does not ask for the scripts and styles again', async ({ request }) => {
+  const html = await (await request.get('/')).text();
+  const files = [...html.matchAll(/"(\/assets\/[\w.-]+)"/g)].map((m) => m[1]);
+  expect(files.length).toBeGreaterThan(2);
+  for (const f of files) expect((await request.get(f)).headers()['cache-control'], f).toContain('immutable');
+  // One that is not there yet, during a deployment, must not be remembered.
+  const missing = await request.get('/assets/none-12345678.js');
+  expect(missing.status()).toBe(404);
+  expect(missing.headers()['cache-control'] ?? '').not.toContain('immutable');
+});

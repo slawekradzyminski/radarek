@@ -6,8 +6,8 @@ import './style.css';
 import './sirens.css';
 import './shelters.css';
 
-import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { mount } from './app/mount';
 import { pageLoaded } from './app/reading';
 import { SheltersPage } from './components/SheltersPage';
 import { ThemeButton } from './components/ThemeButton';
@@ -16,8 +16,5 @@ import { ThemeButton } from './components/ThemeButton';
 createRoot(document.getElementById('theme')!).render(<ThemeButton />);
 
 pageLoaded();
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <SheltersPage />
-  </StrictMode>,
-);
+mount(createRoot(document.getElementById('root')!), <SheltersPage />);
+// No keepCurrent(): a new load would lose the address typed in, and the register changes rarely.

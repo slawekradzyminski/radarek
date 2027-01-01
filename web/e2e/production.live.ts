@@ -37,7 +37,8 @@ test('the version built here is the one served', { tag: '@phone' }, async ({ req
 test('the map shows Poland, and Ukraine opens over it', { tag: '@phone' }, async ({ page }) => {
   const errors = errorsOf(page);
   await page.goto('/');
-  await expect(page.locator('.answer__title')).not.toBeEmpty();
+  // An alert in force has its card here, a quiet day a title: the summary is there on both.
+  await expect(page.locator('#answer .panel__summary')).toHaveText(/\S/);
   await expect(page.locator('#health')).toContainText('Ostatnie sprawdzenie');
   await expect(page.locator('#map path.area')).toHaveCount(380);
   await page.locator('#ua-toggle').click();

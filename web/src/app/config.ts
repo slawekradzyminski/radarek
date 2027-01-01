@@ -43,6 +43,15 @@ export const UA_BRIEF_MS = 60_000;
 export const AGE_MS = 60_000;
 /** A request that hangs longer is abandoned; the last data stays. */
 export const FETCH_TIMEOUT_MS = 20_000;
+/** A first request without any answer for this long is sent again: the connection may have died in the sleep. */
+export const ANSWER_MS = 6_000;
+/** A page broken by an error loads itself again after this long, each time later. */
+export const CRASH_MS = [5_000, 60_000, 300_000];
+/** Without an error for this long, the count starts anew. */
+export const STEADY_MS = 10 * 60_000;
+/** How often an open page looks for its new version, and how long it must be left alone to take it. */
+export const VERSION_MS = 10 * 60_000;
+export const IDLE_MS = 30 * 60_000;
 /** Back to a tab after this long: fetch at once. */
 export const VISIBLE_REFETCH_MS = 30_000;
 /** After a failed request, the next ones come this soon: a phone just woken has no network yet. */

@@ -157,6 +157,10 @@ Przed wysłaniem [`keep-assets.mjs`](web/scripts/keep-assets.mjs) pobiera z rada
 
 Działa to też w drugą stronę: nowa strona mogłaby trafić na serwer, który nie ma jeszcze jej plików, i ładować się po kilka razy. Dlatego [`deploy.mjs`](web/scripts/deploy.mjs) wysyła zmianę w dwóch krokach: najpierw nowe pliki z dotychczasowymi stronami, a gdy przez minutę wszystkie pliki się pobierają, nowe strony. Gdy pliki nie dotrą w 5 minut, wdrożenie się zatrzymuje, a serwis zostaje przy dotychczasowych stronach. Kod Workera zmienia się już w pierwszym kroku, więc musi obsłużyć też poprzednią wersję stron. Wdrażaj tym poleceniem, a nie samym `cf deploy`.
 
+Pliki z `/assets/` mają w nazwie skrót treści, więc przeglądarka trzyma je na stałe ([`_headers`](web/public/_headers)) i przy odświeżeniu o nie nie pyta. Brakującego pliku nie zapamiętuje. Gdy połączenie milczy, na przykład po uśpieniu karty, strona po 5 sekundach pokazuje komunikat zamiast bieli, a po 15 ładuje się ponownie, najwyżej dwa razy, potem co minutę, gdy serwer odpowiada.
+
+Strona może być otwarta cały dzień ([`mount.tsx`](web/src/app/mount.tsx)). Po błędzie rysowania pokazuje komunikat i sama się wczytuje. Nową wersję pobiera, gdy przez pół godziny nikt jej nie używa. `/schronienie` tego nie robi, żeby nie zgubić wpisanego adresu.
+
 Powiadomienia potrzebują kolejki `radarek-powiadomienia`, tabel w D1 i klucza VAPID. Nowe tabele z `web/migrations` dodaje się przed wdrożeniem kodu, który ich używa (w katalogu `web`):
 
 ```bash

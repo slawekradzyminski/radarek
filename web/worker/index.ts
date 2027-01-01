@@ -205,7 +205,12 @@ export default {
     const alias = aliasOf(url.pathname);
     // Not permanent: browsers would remember it after the page moves.
     if (alias) return new Response(null, { status: 302, headers: { location: alias + url.search, 'cache-control': 'no-store' } });
-    return (await placePage(url, env.ASSETS)) ?? env.ASSETS.fetch(request);
+    const page = (await placePage(url, env.ASSETS)) ?? (await env.ASSETS.fetch(request));
+    // public/_headers lets browsers keep /assets/ for a year, a missing file too. During a deployment it is only not here yet.
+    if (page.status !== 404) return page;
+    const missing = new Response(page.body, page);
+    missing.headers.set('cache-control', 'no-store');
+    return missing;
   },
 
   async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {

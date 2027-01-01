@@ -6,8 +6,8 @@ import './style.css';
 import './sirens.css';
 import './ukraine.css';
 
-import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { keepCurrent, mount } from './app/mount';
 import { pageLoaded } from './app/reading';
 import { ThemeButton } from './components/ThemeButton';
 import { UkrainePage } from './components/UkrainePage';
@@ -15,8 +15,5 @@ import { UkrainePage } from './components/UkrainePage';
 // The header is in ukraina.html, outside the page's root.
 createRoot(document.getElementById('theme')!).render(<ThemeButton />);
 pageLoaded();
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <UkrainePage />
-  </StrictMode>,
-);
+mount(createRoot(document.getElementById('root')!), <UkrainePage />);
+keepCurrent();
