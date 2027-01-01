@@ -53,7 +53,7 @@ test('an address leads to the nearest points, also in the next county', { tag: '
   await expect(page.locator('.shelter-pin.is-picked')).toHaveText('2');
   await page.getByRole('button', { name: 'Tylko całodobowe' }).click();
   await expect(list).toHaveCount(1);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });
 
 test('of several places the person chooses; an unknown number is said', async ({ page }) => {

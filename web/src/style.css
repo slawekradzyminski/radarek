@@ -570,7 +570,7 @@ details[open] > .card__head::after { transform: rotate(-135deg); margin-top: 10p
   .ukraine { margin: 12px 12px 0; }
   /* The switch already names the country. */
   .switch ~ .box--answer .place:has(.flag--pl) :is(.flag, h1) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .switch ~ .box--answer .place:has(.flag--pl):not(:has(.btn)) { position: absolute; }
+  .switch ~ .box--answer .place:has(.flag--pl):not(:has(.btn)) { position: absolute; width: auto; }
   .box--top { padding: 0 8px; border: 0; }
   .box--answer { border-bottom: 1px solid var(--line); border-radius: 14px; }
   .answer { border-radius: 13px; }

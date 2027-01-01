@@ -153,7 +153,7 @@ test('nothing runs off the screen, and the pages lead to it', { tag: '@phone' },
   await open(page, () => file());
   await page.locator('#ua-regions > summary').click();
   await page.locator('#ua-list').waitFor();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   // That page needs the file of alerts, and a fresh checkout has none.
   await page.route('**/data/imgw.json', (r) => r.fulfill({ contentType: 'application/json', body: view }));
   await page.goto('/syreny');

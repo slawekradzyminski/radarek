@@ -180,7 +180,7 @@ test.describe('phase 8: why do the sirens sound', () => {
     await expect(page).toHaveURL(/\/syreny\/krakow$/);
     await expect(page.locator('h1')).toHaveText('Dlaczego wyją syreny?');
     await expect(page.locator('#siren-list')).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   });
 });
 

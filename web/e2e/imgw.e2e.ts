@@ -524,7 +524,8 @@ test.describe('review 6', () => {
     expect(await y('#answer')).toBeLessThan(await y('#map'));
     expect(await y('#map')).toBeLessThan(await y('#cards'));
     await expect(page.locator('#map')).not.toHaveClass(/leaflet-touch-drag/);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    // Not innerWidth: on a phone it grows with a page that is too wide.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   });
 
   test('going back to the whole country keeps the keyboard in the panel', async ({ page }) => {

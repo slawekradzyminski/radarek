@@ -39,7 +39,7 @@ test.describe('acceptance from PLAN.md', () => {
 
   test('page has no horizontal overflow', { tag: '@phone-only' }, async ({ page }) => {
     await open(page);
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(0);
   });
 });

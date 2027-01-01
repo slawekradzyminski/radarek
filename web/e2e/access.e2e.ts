@@ -69,5 +69,5 @@ test('on a touch screen the small links and folds are 44 px high', { tag: '@phon
     await expect(target).toBeVisible();
     expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   }
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 });
