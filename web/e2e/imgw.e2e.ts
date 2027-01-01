@@ -95,7 +95,7 @@ test.describe('review 2: a page left open', () => {
     await page.clock.fastForward('01:00');
     await expect(card).toHaveCount(0);
     await expect(page.locator('#answer')).not.toContainText('Nie ma też ostrzeżeń');
-    await expect(page.locator('#banner')).toContainText('brak danych nie oznacza braku zagrożeń');
+    await expect(page.locator('#banner')).toContainText('Brak danych nie oznacza braku zagrożeń');
     await expect(page.locator('#banner')).toContainText(/ostatni poprawny odczyt 21 grudnia(,| o)? 16:30/);
   });
 
@@ -238,7 +238,7 @@ test.describe('a tab that slept', () => {
     await comeBack(page, (route) => (online ? route.fulfill({ contentType: 'application/json', body: fresh() }) : route.abort()));
     const banner = page.locator('#banner');
     await expect(banner).toContainText('Nie udało się pobrać nowych danych', { timeout: 10_000 });
-    await expect(banner).toContainText('brak danych nie oznacza braku zagrożeń');
+    await expect(banner).toContainText('Brak danych nie oznacza braku zagrożeń');
     online = true;
     await banner.getByRole('button', { name: 'Spróbuj ponownie' }).click();
     await expect(banner).toBeHidden();

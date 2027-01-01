@@ -98,13 +98,13 @@ export function Banner({ snap, sourceOf, healthNow, link, onRetry }: BannerProps
                   {sourceHealthText(x, sourceOf(x.id), healthNow)}
                 </span>
               ))}
-              . Pokazujemy ostatni poprawny stan — brak danych nie oznacza braku zagrożeń.
+              . Pokazujemy ostatni poprawny stan. Brak danych nie oznacza braku zagrożeń.
             </span>
           ) : link === 'reading' ? (
             <span>Wczytuję najnowsze dane. Na razie widzisz stan z {momentText(snap.at, healthNow)}.</span>
           ) : (
             <span>
-              Nie udało się pobrać nowych danych. Widzisz stan z {momentText(snap.at, healthNow)} — brak danych nie oznacza braku zagrożeń. Sprawdź połączenie z internetem.
+              Nie udało się pobrać nowych danych. Widzisz stan z {momentText(snap.at, healthNow)}. Brak danych nie oznacza braku zagrożeń. Sprawdź połączenie z internetem.
               <button className="btn" type="button" onClick={onRetry}>
                 Spróbuj ponownie
               </button>

@@ -26,7 +26,7 @@ test.describe('acceptance from PLAN.md', () => {
 
     await page.getByRole('button', { name: 'Pokaż stan o 12:30 czasu polskiego' }).click();
     await expect(page.locator('#banner')).toContainText('HTTP 500');
-    await expect(page.locator('#banner')).toContainText('brak danych nie oznacza braku zagrożeń');
+    await expect(page.locator('#banner')).toContainText('Brak danych nie oznacza braku zagrożeń');
   });
 
   test('area B sees only the update and the cancellation', async ({ page }) => {

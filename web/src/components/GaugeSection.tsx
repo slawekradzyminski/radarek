@@ -47,7 +47,7 @@ export function GaugeSection({ gauges, failed, county }: Props) {
       {gauges.length > 0 && (
         <details className="regional__note">
           <summary>To pomiar, nie ostrzeżenie</summary>
-          Stany wody pochodzą z IMGW-PIB i porównujemy je z progami danego wodowskazu. To dane operacyjne, publikowane z opóźnieniem do kilku godzin. Pokazujemy tylko wodowskazy, które mają
+          Stany wody pochodzą z IMGW-PIB i porównujemy je z progami danego wodowskazu. IMGW-PIB publikuje je z opóźnieniem do kilku godzin. Pokazujemy tylko wodowskazy, które mają
           oba progi i pomiar z ostatnich 6 godzin.
         </details>
       )}

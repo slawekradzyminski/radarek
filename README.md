@@ -2,7 +2,7 @@
 
 **Jedna mapa Polski z ostrzeżeniami z różnych źródeł.**
 
-Radarek to niezależny projekt open source. Chcemy, by po wybraniu miejsca na mapie każdy mógł szybko sprawdzić, jakie alerty obowiązują w okolicy, jakiego obszaru dotyczą i do kiedy są ważne.
+Radarek to niezależny projekt open source. Po wybraniu miejsca na mapie pokazuje, jakie alerty tam obowiązują, jakiego obszaru dotyczą i do kiedy są ważne.
 
 **Mapa działa na [radarek.pl](https://radarek.pl) z ostrzeżeniami meteorologicznymi i hydrologicznymi IMGW-PIB.** Ostrzeżenia hydrologiczne są wydawane dla zlewni rzek, więc na mapie zaznaczamy obszary IMGW-PIB, a obok nich rzeki i wodowskazy powyżej stanu ostrzegawczego. Mapa zaznacza też stacje GIOŚ, które zmierzyły przekroczenie poziomu informowania lub alarmowego zanieczyszczeń powietrza. Pokazuje też alerty RCB, w tym o zagrożeniu z powietrza, w powiatach wymienionych w komunikacie. Radarek nie zastępuje oficjalnych komunikatów, które publikują m.in. [Rządowe Centrum Bezpieczeństwa](https://www.gov.pl/web/rcb) i [IMGW-PIB](https://meteo.imgw.pl/).
 
@@ -14,7 +14,7 @@ Strona [radarek.pl/ukraina](https://radarek.pl/ukraina) pokazuje na dużej mapie
 
 ## Co znajdziesz na mapie
 
-Łączymy ostrzeżenia IMGW-PIB, powiadomienia GIOŚ i alerty RCB, w tym o zagrożeniach z powietrza. W sezonie od marca do września mapa pokazuje też stopień zagrożenia pożarowego lasów w strefach IBL, z Banku Danych o Lasach. Docelowo chcemy pokazywać również inne publiczne komunikaty służb.
+W sezonie od marca do września mapa pokazuje też stopień zagrożenia pożarowego lasów w strefach IBL, z Banku Danych o Lasach.
 
 Jeśli dla wybranego miejsca obowiązują jednocześnie ostrzeżenie przed burzą i alert o zagrożeniu powodziowym, zobaczysz oba. Przy każdym sprawdzisz:
 
@@ -22,11 +22,11 @@ Jeśli dla wybranego miejsca obowiązują jednocześnie ostrzeżenie przed burz�
 - treść komunikatu, nazwę instytucji i link do źródła,
 - co się zmieniło od poprzedniej wersji i czy wydawca odwołał alert.
 
-## Jak pokażemy zmiany
+## Jak pokazujemy zmiany
 
-W [fikcyjnym przykładzie](examples/history.json) komunikat obejmuje jeden obszar. Aktualizacja dodaje drugi, a odwołanie zamyka zdarzenie. Odbiorca z drugiego obszaru powinien zobaczyć tylko aktualizację i odwołanie. Powtórne wczytanie pliku nie powinno dublować zdarzeń.
+W [fikcyjnym przykładzie](examples/history.json) komunikat obejmuje jeden obszar. Aktualizacja dodaje drugi, a odwołanie zamyka zdarzenie. Odbiorca z drugiego obszaru widzi tylko aktualizację i odwołanie. Powtórne wczytanie pliku nie dubluje zdarzeń.
 
-Planowany moduł w Rust zachowa oryginał, źródło, identyfikator i chronologię. AI pomoże dopasować nazwy obszarów i opisać różnice. Opis AI będzie wyraźnie oddzielony od tekstu źródłowego. Brak danych nie oznacza odwołania ostrzeżenia.
+Moduł w Rust zapisuje kolejne wersje komunikatu z ich źródłem, identyfikatorem i czasem. Dopasowuje obszary i opisuje różnice między wersjami według stałych reguł, bez AI. Brak danych nie oznacza odwołania ostrzeżenia.
 
 ## Lokalne demo
 
@@ -36,10 +36,10 @@ Potrzebne: Rust (cargo) i Node.js 20+.
 
 Strona to React 19 z Vite i Leaflet (`web/src`):
 
-- `app/` — stan strony, adres URL i konfiguracja,
-- `components/` — mapa, odpowiedź, lista, karty i historia,
-- `hooks/` — odświeżanie danych i dopasowanie do telefonu,
-- `model/` — czysta logika z testami Vitest: wybór alertów (`alerts`), odpowiedź na górze strony (`answer`), teksty (`wording`, `format`, `errors`), wyszukiwarka, postarzanie danych według zegara (`ageing`) i porównanie wersji (`wordDiff`).
+- `app/`: stan strony, adres URL i konfiguracja,
+- `components/`: mapa, odpowiedź, lista, karty i historia,
+- `hooks/`: odświeżanie danych i dopasowanie do telefonu,
+- `model/`: czysta logika z testami Vitest: wybór alertów (`alerts`), odpowiedź na górze strony (`answer`), teksty (`wording`, `format`, `errors`), wyszukiwarka, postarzanie danych według zegara (`ageing`) i porównanie wersji (`wordDiff`).
 
 Gwiazdka przy nazwie powiatu zapamiętuje go w `localStorage` tej przeglądarki, a Radarek otwiera się potem na nim. Zapamiętany wybór zostaje w przeglądarce, ale nazwa miejsca jest też w adresie strony, a ten widzą serwer i statystyki odwiedzin.
 
@@ -228,8 +228,8 @@ Zasady adaptera:
 
 - **Czas.** IMGW podaje czasy polskie bez strefy. Wskazuje na to odczyt z 21.12.2026: identyfikator zawiera 10:38 UTC, a pole `opublikowano` ma wartość 11:38. Adapter przelicza czas według reguły zmiany czasu w UE.
 - **Wersje.** IMGW nie numeruje wersji. Nowa wersja powstaje tylko wtedy, gdy zmieni się treść, stopień, termin lub zbiór kodów TERYT danego `id`. Ta sama odpowiedź pobrana ponownie nic nie dodaje, także wtedy, gdy IMGW poda te same kody w innej kolejności.
-- **Obszary.** Kody TERYT są sprawdzane z granicami PRG. Kod spoza PRG jest raportowany jako nieprzypisany, nigdy zgadywany.
-- **Odrzucanie odpowiedzi.** Odpowiedź jest odrzucana w całości i zapisywana jako nieudane sprawdzenie, gdy: zwróci HTTP 500, minie limit czasu (20 s), JSON jest uszkodzony, kod nie jest czterocyfrowym TERYT, odpowiedź jest starsza niż znana wersja albo czas publikacji wypada po czasie sprawdzenia. Strona pokazuje wtedy ostatni poprawny zestaw, a po 90 minutach bez udanego odczytu oznacza go jako nieaktualny.
+- **Obszary.** Adapter porównuje kody TERYT z granicami PRG. Kod spoza PRG oznacza jako nieprzypisany i nie zgaduje obszaru.
+- **Odrzucanie odpowiedzi.** Adapter odrzuca całą odpowiedź i zapisuje nieudane sprawdzenie, gdy: źródło zwróci HTTP 500, minie limit czasu (20 s), JSON jest uszkodzony, kod nie jest czterocyfrowym TERYT, odpowiedź jest starsza niż znana wersja albo czas publikacji wypada po czasie sprawdzenia. Strona pokazuje wtedy ostatni poprawny zestaw, a po 90 minutach bez udanego odczytu oznacza go jako nieaktualny.
 - **Hydro.** Adapter [`importer/src/imgw_hydro.rs`](importer/src/imgw_hydro.rs) korzysta z tych samych reguł wersji, znikania i odrzucania co meteo, ale każde źródło ma własne sprawdzenia i status. Ostrzeżenie rozpoznaje po numerze i biurze prognoz, bo feed nie ma `id`. Obszarem jest województwo z opisem zlewni, a kody zlewni trafiają na stronę w polu `parts`. Data `9999-12-31` oznacza „do odwołania”.
 - **Znikające ostrzeżenia.** Ostrzeżenie, które znika z listy przed końcem terminu, znika też z mapy i listy na stronie, a w historii dostaje dopisek „Wydawca już tego nie podaje”. To nie jest ani odwołanie, ani upływ terminu. Ostrzeżenie, które znika po terminie, po prostu wygasa. Poprawna pusta lista to inny przypadek niż brak danych.
 
@@ -253,14 +253,14 @@ Testy na fikcyjnych odpowiedziach ([`examples/gios/`](examples/gios/)) są w [`i
 
 Ocena pozostałych źródeł, m.in. pożarów lasów i zagrożeń z powietrza: [`docs/zrodla-etap-5.md`](docs/zrodla-etap-5.md). Porzucona próba strony o wodzie: [`docs/proba-woda.md`](docs/proba-woda.md).
 
-## Źródła do sprawdzenia
+## Dokumentacja źródeł
 
 - [Ostrzeżenia IMGW](https://api.dane.gov.pl/1.4/datasets/919) i [archiwum](https://api.dane.gov.pl/1.4/datasets/922)
 - [Alert RCB](https://www.gov.pl/web/rcb/alert-rcb---najwazniejsze-pytania-i-odpowiedzi)
 - [Dokumentacja alerts.in.ua](https://devs.alerts.in.ua/)
 - [Dokumentacja NEPTUN](https://neptun.in.ua/developers) i [regulamin API](https://neptun.in.ua/api-terms)
 
-Przed integracją trzeba ustalić warunki wykorzystania każdego źródła. Przykłady komunikatów w repozytorium są syntetyczne. Dane IMGW są pobierane tylko przez Worker i nie trafiają do repozytorium. Tokeny i dane lokalne przechowuj poza repozytorium.
+Przed podłączeniem nowego źródła trzeba ustalić warunki jego wykorzystania. Przykłady komunikatów w repozytorium są syntetyczne. Dane IMGW są pobierane tylko przez Worker i nie trafiają do repozytorium. Tokeny i dane lokalne przechowuj poza repozytorium.
 
 ## Licencja
 

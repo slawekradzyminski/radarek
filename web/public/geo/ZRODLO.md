@@ -1,4 +1,4 @@
-# Granice powiatów — pochodzenie i przetworzenie
+# Granice powiatów: pochodzenie i przetworzenie
 
 - **Źródło:** Państwowy Rejestr Granic (PRG), Główny Urząd Geodezji i Kartografii,
   usługa WFS `https://mapy.geoportal.gov.pl/wss/service/PZGIK/PRG/WFS/AdministrativeBoundaries`,
@@ -6,22 +6,22 @@
 - **Data pobrania:** 22 grudnia 2026, 380 jednostek:
   314 powiatów i 66 miast na prawach powiatu.
 - **Przetworzenie:** [`scripts/prg/fetch.sh`](../../../scripts/prg/fetch.sh)
-  1. `gml_to_geojson.py` — GML → GeoJSON, zamiana kolejności osi (EPSG:2180 w URN podaje
+  1. `gml_to_geojson.py`: GML → GeoJSON, zamiana kolejności osi (EPSG:2180 w URN podaje
      najpierw northing), pola `teryt` (tekst, zera wiodące zachowane), `name` (nazwa z PRG),
      `label` (nazwa do wyświetlenia), `kind` (`county` lub `city` dla kodów 61–79), `version` (`WERSJA_OD`).
-  2. `sea.py` — morze z BDOO 2026 (warstwa `OT_PTWP_A`, „woda morska”), wycięte z powiatów. PRG zalicza do nich wody
+  2. `sea.py`: morze z BDOO 2026 (warstwa `OT_PTWP_A`, „woda morska”), wycięte z powiatów. PRG zalicza do nich wody
      Zatoki Gdańskiej i zalewów, przez co znikał Hel. Wysp mniejszych niż 1 km² nie rysujemy.
-  3. mapshaper — wygładzenie granic na lądzie z tolerancją 1,5 km, a linii brzegu i wysp 300 m (wspólna granica
+  3. mapshaper: wygładzenie granic na lądzie z tolerancją 1,5 km, a linii brzegu i wysp 300 m (wspólna granica
      raz dla obu powiatów), usunięcie zbędnych punktów z dokładnością do 60 m, czyszczenie topologii, reprojekcja do WGS 84, punkt wewnętrzny `lx`/`ly` na licznik alertów
      (powiat tarnowski otacza Tarnów, więc środek ramki leżałby w mieście), dokładność 0,0001°.
-  4. `wojewodztwa.geojson` — 16 województw powstałych przez scalenie jednostek po dwóch pierwszych cyfrach TERYT.
+  4. `wojewodztwa.geojson`: 16 województw powstałych przez scalenie jednostek po dwóch pierwszych cyfrach TERYT.
 - **Gminy:** `gminy.json` to nazwy gmin i kod powiatu, w którym leżą, bez granic. Służą tylko wyszukiwarce.
   Warstwa `ms:A03_Granice_gmin`, pobrana 22 grudnia 2026 (2479 jednostek), przetworzona przez
   [`scripts/prg/gminy.py`](../../../scripts/prg/gminy.py).
 - **Warunki:** dane PRG są udostępniane przez GUGiK bezpłatnie. Uproszczone granice służą do
   orientacji na mapie, nie do celów prawnych ani pomiarowych.
 
-# Obszary ostrzeżeń hydrologicznych — `obszary-hydro.json`
+# Obszary ostrzeżeń hydrologicznych: `obszary-hydro.json`
 
 - **Źródło:** Instytut Meteorologii i Gospodarki Wodnej – Państwowy Instytut Badawczy, plik mapy hydro.imgw.pl
   `https://hydro.imgw.pl/assets/geo/catchments/warningsCatchments.geojson` (wersja z 5 stycznia 2026). Dane zostały przetworzone.
@@ -33,14 +33,14 @@
 - **Warunki:** plik nie jest częścią danepubliczne.imgw.pl, a odpowiedź IMGW-PIB z 22 grudnia 2026 dotyczy adresów API z ostrzeżeniami.
   Warunki dla tego pliku nie są potwierdzone.
 
-# Strefy zagrożenia pożarowego lasów — `strefy-pozarowe.json`
+# Strefy zagrożenia pożarowego lasów: `strefy-pozarowe.json`
 
 - **Źródło:** Bank Danych o Lasach i Instytut Badawczy Leśnictwa, [usługa BDL](https://mapserver.bdl.lasy.gov.pl/ArcGIS/rest/services/WMS_zagrozenie_pozarowe_w_lasach/MapServer/0). Dane zostały przetworzone.
 - **Data pobrania:** 28 grudnia 2026, 60 stref i obszar bez prognozy (`brak`).
 - **Przetworzenie:** [`web/scripts/fire-zones.mjs`](../../scripts/fire-zones.mjs). Granice są uproszczone do około 600 m i przycięte do granic powiatów z PRG. Każda strefa ma listę powiatów, w których zajmuje co najmniej 1% powierzchni powiatu lub strefy.
 - **Warunki:** [regulamin BDL](https://www.bdl.lasy.gov.pl/portal/regulamin). BDL potwierdził 28 grudnia 2026, że takie wykorzystanie jest z nim zgodne, i zalecił podawać oba źródła.
 
-# Rzeki — `rzeki.json`
+# Rzeki: `rzeki.json`
 
 - **Źródło:** Baza Danych Obiektów Ogólnogeograficznych (BDOO), Główny Urząd Geodezji i Kartografii, wydanie 2026,
   `https://opendata.geoportal.gov.pl/bdoo/2026/Polska_BDOO.zip`, warstwa `OT_SWRS_L`.
@@ -50,7 +50,7 @@
   więc odcinki Bugu, Odry i Nysy Łużyckiej uzupełnia linia granicy z PRG. Krótsze rzeki graniczne, np. Olza, mogą mieć przerwy.
 - **Warunki:** GUGiK udostępnia BDOO bezpłatnie i do dowolnego wykorzystania. Linie służą do orientacji na mapie.
 
-# Sąsiedzi i Bałtyk — `sasiedzi.json`
+# Sąsiedzi i Bałtyk: `sasiedzi.json`
 
 - **Źródło:** Natural Earth 1:10 mln, `https://naciscdn.org/naturalearth/10m/cultural/ne_10m_admin_0_countries_pol.zip`
   (wariant z granicami uznawanymi przez Polskę).
@@ -59,7 +59,7 @@
   i polskie nazwy. Zalewy, które Natural Earth zalicza do jezior (warstwa `ne_10m_lakes`), wycinamy z lądu. Morze to tło mapy. Położenie podpisów ustaliliśmy sami. Polskiego wybrzeża i granic Polski z tego źródła nie rysujemy, bo nasze są z PRG. Obszar Polski i jej wody (`scripts/prg/morze.geojson`, z BDOO i PRG) wycinamy z tego lądu, żeby nie wystawał spod naszego wybrzeża. Cieśninę Pilawską, której w źródle nie ma, dodaliśmy sami; jej szerokość na mapie jest umowna. Granice sąsiadów przedłużamy do najbliższego punktu granicy z PRG.
 - **Warunki:** domena publiczna.
 
-# Rejony i obwody Ukrainy — `rejony-ua.json`, `rejony-cale-ua.json`, `obwody-ua.json`
+# Rejony i obwody Ukrainy: `rejony-ua.json`, `rejony-cale-ua.json`, `obwody-ua.json`
 
 - **Źródło:** OCHA, [Ukraine - Subnational Administrative Boundaries](https://data.humdata.org/dataset/cod-ab-ukr), na podstawie danych przedsiębiorstwa „Kartographia”, wydanie z 11 listopada 2026.
 - **Data pobrania:** 23 grudnia 2026, 17 rejonów obwodów wołyńskiego, lwowskiego i zakarpackiego. Obwody całej Ukrainy pobrano 26 grudnia 2026.

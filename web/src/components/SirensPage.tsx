@@ -169,7 +169,7 @@ export function SirensPage({ initial, first }: { initial: DemoData; first: Place
 
   const complete = m.rcbCurrent && m.rsoCurrent;
   const empty = {
-    current: complete ? 'Brak aktualnych komunikatów. To nie znaczy, że alarmu nie ma.' : 'Nie mamy aktualnego odczytu wszystkich źródeł.',
+    current: complete ? 'Brak aktualnych komunikatów.' : 'Nie mamy aktualnego odczytu wszystkich źródeł.',
     next: complete ? 'Nie ma zapowiedzi na później. RCB zwykle publikuje je w dniu ćwiczeń.' : 'Nie mamy aktualnego odczytu wszystkich źródeł.',
     past: historyFailed ? 'Nie udało się wczytać historii.' : history ? 'Nic nie zapisaliśmy.' : 'Wczytuję historię…',
   }[when];
