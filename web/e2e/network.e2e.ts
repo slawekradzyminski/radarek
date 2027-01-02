@@ -121,6 +121,44 @@ test('a request for the alarms in Ukraine frozen with the tab does not hold up t
   await expect(page.locator('#verdict')).toContainText('Sprawdzone: 19:30');
 });
 
+const alarms = (at = AT) => ({ last_check: at, last_success: at, last_error: null, source_updated: null, last_modified: null, alarms: [], country: [], abroad: [] });
+
+for (const path of ['/', '/ukraina'])
+  test(`${path} opened in a background tab has the alarms in Ukraine when somebody looks`, async ({ page }) => {
+    let asked = 0;
+    await page.addInitScript(() => Object.defineProperty(document, 'visibilityState', { get: () => 'hidden' }));
+    await page.route('**/data/alarmy-ua.json', (r) => (asked++, r.fulfill({ json: alarms() })));
+    await page.goto(path);
+    await expect(page.locator(path === '/' ? '#ua-toggle' : '#verdict')).toContainText(path === '/' ? 'bez nowych alarmów' : 'nie ma teraz nowych alarmów');
+    // Nobody looks, so it is not asked again.
+    await page.clock.runFor(150_000);
+    expect(asked).toBe(1);
+  });
+
+for (const path of ['/', '/ukraina'])
+  test(`${path}: alarms in Ukraine without any answer are asked for again within seconds`, async ({ page }) => {
+    let asked = 0;
+    await page.route('**/data/alarmy-ua.json', (r) => (++asked === 1 ? undefined : r.fulfill({ json: alarms() })));
+    await page.goto(path);
+    await expect.poll(() => asked).toBe(1);
+    await expect(page.locator(path === '/' ? '#ua-toggle' : '#verdict')).toBeVisible();
+    await page.clock.runFor(8_500);
+    await expect(page.locator(path === '/' ? '#ua-toggle' : '#verdict')).toContainText(path === '/' ? 'bez nowych alarmów' : 'nie ma teraz nowych alarmów');
+  });
+
+test('the alarms in Ukraine are asked for before the warnings come, and once', async ({ page }) => {
+  let asked = 0;
+  let release = () => {};
+  const held = new Promise<void>((go) => (release = go));
+  await page.route('**/data/imgw.json', async (r) => (await held, r.fulfill(json(view))));
+  await page.route('**/data/alarmy-ua.json', (r) => (asked++, r.fulfill({ json: alarms() })));
+  await page.goto('/');
+  await expect.poll(() => asked).toBe(1);
+  release();
+  await expect(page.locator('#ua-toggle')).toContainText('bez nowych alarmów');
+  expect(asked).toBe(1);
+});
+
 test('a map zoomed with the button stays there when its size changes', async ({ page }) => {
   await page.goto('/');
   const county = page.locator('path.area-1465');

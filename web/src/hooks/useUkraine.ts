@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { DRONES_URL, UA_REFETCH_MS, UKRAINE_URL } from '../app/config';
-import { keepReading } from '../app/reading';
+import { DRONES_URL, RETRY_MS, UA_REFETCH_MS, UKRAINE_URL, VISIBLE_REFETCH_MS } from '../app/config';
+import { keepReading, readAnswered, readJson } from '../app/reading';
 import { dronesFreshness, hasLanded, isMissile, outsidePoland, type DroneFile } from '../model/drones';
 import type { UaFile } from '../model/ukraine';
 
@@ -12,12 +12,41 @@ export interface LiveFile<T> {
 }
 export type UkraineData = LiveFile<UaFile>;
 
+interface Answer<T> {
+  file: T;
+  /** How far the server's clock is ahead of the visitor's; null when it did not say. */
+  ahead: number | null;
+}
+type Read<T> = (signal: AbortSignal | undefined, failures: number) => Promise<Answer<T>>;
+
+async function readLive<T>(url: string, signal: AbortSignal | undefined, read: typeof readJson): Promise<Answer<T>> {
+  let ahead = NaN;
+  const file = (await read(url, { cache: 'no-store', signal }, (r) => (ahead = Date.parse(r.headers.get('date') ?? '') - Date.now()))) as T;
+  return { file, ahead: Number.isNaN(ahead) ? null : ahead };
+}
+
+/** Our server has the alarms at hand, so silence means a dead connection; the last try waits longer, for a slow one. */
+const readAlarms: Read<UaFile> = async (signal, failures) => {
+  const early = begun;
+  begun = null;
+  const first = early && Date.now() - early.at < VISIBLE_REFETCH_MS ? await early.answer : null;
+  return first ?? readLive(UKRAINE_URL, signal, failures < RETRY_MS.length ? readAnswered : readJson);
+};
+/** The source is asked only now and may think for long. */
+const readDrones: Read<DroneFile> = (signal) => readLive(DRONES_URL, signal, readJson);
+
+let begun: { at: number; answer: Promise<Answer<UaFile> | null> } | null = null;
+/** Asks for the alarms while the page still waits for its other files; the first read takes this answer. */
+export function beginUkraine() {
+  begun = { at: Date.now(), answer: readLive<UaFile>(UKRAINE_URL, undefined, readAnswered).catch(() => null) };
+}
+
 /**
- * A file read every `every` ms while the tab is visible and it can be shown.
+ * A file read at once, and every `every` ms while the tab is visible and it can be shown.
  * A failed read keeps the last file, which then goes out of date, and is
  * repeated a few times within seconds.
  */
-function useLiveFile<T>(url: string, on: boolean, every: number): LiveFile<T> {
+function useLiveFile<T>(read: Read<T>, on: boolean, every: number): LiveFile<T> {
   const [state, setState] = useState<LiveFile<T>>(() => ({ file: null, failed: false, now: new Date() }));
   const ahead = useRef(0);
   useEffect(() => {
@@ -26,29 +55,25 @@ function useLiveFile<T>(url: string, on: boolean, every: number): LiveFile<T> {
     // Turned on again, it still holds the file of the last time.
     tick();
     const { stop } = keepReading({
-      read: async (signal) => {
-        const r = await fetch(url, { cache: 'no-store', signal });
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        return { file: (await r.json()) as T, date: Date.parse(r.headers.get('date') ?? '') };
-      },
-      got: ({ file, date }) => {
-        if (!Number.isNaN(date)) ahead.current = date - Date.now();
+      read,
+      got: ({ file, ahead: by }) => {
+        if (by !== null) ahead.current = by;
         setState({ file, failed: false, now: new Date(Date.now() + ahead.current) });
       },
       lost: (err) => {
-        console.warn(`${url} failed`, err);
+        console.warn('Ukraine failed', err);
         setState((s) => ({ ...s, failed: true }));
       },
       tick,
       every,
     });
     return stop;
-  }, [url, on, every]);
+  }, [read, on, every]);
   return state;
 }
 
 /** The alarms in Ukraine. */
-export const useUkraine = (on: boolean, every: number) => useLiveFile<UaFile>(UKRAINE_URL, on, every);
+export const useUkraine = (on: boolean, every: number) => useLiveFile(readAlarms, on, every);
 
 export type SkyKey = 'drones' | 'missiles';
 
@@ -59,7 +84,7 @@ export type SkyKey = 'drones' | 'missiles';
  */
 export function useSky(on: boolean, shown: Record<SkyKey, boolean>, poland: GeoJSON.FeatureCollection | null) {
   const reads = on && (shown.drones || shown.missiles);
-  const data = useLiveFile<DroneFile>(DRONES_URL, reads, UA_REFETCH_MS);
+  const data = useLiveFile(readDrones, reads, UA_REFETCH_MS);
   const { file, now } = data;
   const state = dronesFreshness(file, now);
   const all = useMemo(() => (reads && file && state !== 'gone' ? outsidePoland([...file.drones, ...(file.missiles ?? [])], poland) : null), [reads, file, state, poland]);

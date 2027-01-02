@@ -11,6 +11,7 @@ import { DATA_URL, LIVE } from './app/config';
 import { keepCurrent, mount } from './app/mount';
 import { placeFromUrl } from './app/place';
 import { HttpError, pageLoaded, readPatiently, reloadOnReturn } from './app/reading';
+import { beginUkraine } from './hooks/useUkraine';
 import { loadErrorText } from './model/errors';
 import type { DemoData } from './types';
 
@@ -21,6 +22,7 @@ let failed: 'data' | 'map' = 'data';
 
 async function boot() {
   pageLoaded();
+  if (LIVE) beginUkraine();
   // Started together; the data is awaited first, so its error is the one shown.
   const geoFiles = Promise.all([readPatiently('/geo/powiaty.geojson'), readPatiently('/geo/wojewodztwa.geojson')]);
   geoFiles.catch(() => {});

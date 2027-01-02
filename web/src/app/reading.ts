@@ -13,9 +13,9 @@ export class HttpError extends Error {
 }
 
 /** `answered`: called when the answer begins, before the whole file is here. */
-export async function readJson(url: string, init?: RequestInit, answered?: () => void): Promise<unknown> {
+export async function readJson(url: string, init?: RequestInit, answered?: (r: Response) => void): Promise<unknown> {
   const r = await fetch(url, init);
-  answered?.();
+  answered?.(r);
   if (!r.ok) {
     const body = (await r.json().catch(() => null)) as { error?: unknown } | null;
     throw new HttpError(`${r.url}: HTTP ${r.status}`, typeof body?.error === 'string' ? body.error : null);
@@ -26,11 +26,14 @@ export async function readJson(url: string, init?: RequestInit, answered?: () =>
 const timed = (signal?: AbortSignal) => AbortSignal.any([...(signal ? [signal] : []), AbortSignal.timeout(FETCH_TIMEOUT_MS)]);
 
 /** Gives up early on a silent connection, but not on a file that comes slowly. */
-async function readAnswered(url: string, signal?: AbortSignal): Promise<unknown> {
+export async function readAnswered(url: string, init: RequestInit = {}, answered?: (r: Response) => void): Promise<unknown> {
   const silent = new AbortController();
   const id = setTimeout(() => silent.abort(), ANSWER_MS);
   try {
-    return await readJson(url, { signal: AbortSignal.any([timed(signal), silent.signal]) }, () => clearTimeout(id));
+    return await readJson(url, { ...init, signal: AbortSignal.any([timed(init.signal ?? undefined), silent.signal]) }, (r) => {
+      clearTimeout(id);
+      answered?.(r);
+    });
   } finally {
     clearTimeout(id);
   }
@@ -40,7 +43,7 @@ async function readAnswered(url: string, signal?: AbortSignal): Promise<unknown>
 export async function readPatiently(url: string, signal?: AbortSignal): Promise<unknown> {
   for (const wait of RETRY_MS) {
     try {
-      return await readAnswered(url, signal);
+      return await readAnswered(url, { signal });
     } catch (err) {
       if (err instanceof HttpError || signal?.aborted) throw err;
       await new Promise((go) => setTimeout(go, wait));
@@ -66,7 +69,8 @@ export function onReturn(back: () => void): () => void {
 }
 
 interface Reading<T> {
-  read: (signal: AbortSignal) => Promise<T>;
+  /** `failures`: how many in a row came before. */
+  read: (signal: AbortSignal, failures: number) => Promise<T>;
   got: (answer: T) => void;
   /** `failures`: how many in a row. */
   lost: (err: unknown, failures: number) => void;
@@ -97,7 +101,7 @@ export function keepReading<T>({ read, got, lost, tick, every, skipFirst, hidden
     const me = (mine = new AbortController());
     started = Date.now();
     try {
-      const answer = await read(timed(me.signal));
+      const answer = await read(timed(me.signal), failures);
       if (mine !== me) return;
       failures = 0;
       got(answer);
@@ -126,7 +130,8 @@ export function keepReading<T>({ read, got, lost, tick, every, skipFirst, hidden
     if (Date.now() - started >= VISIBLE_REFETCH_MS || (failures && !mine)) now();
     else tick?.();
   });
-  if (!skipFirst && seen()) void run();
+  // Also in a tab opened in the background: the file is there when somebody looks.
+  if (!skipFirst) void run();
   return {
     now,
     stop() {
