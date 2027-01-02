@@ -53,16 +53,17 @@ export function warningLabels(spots: Spot[]): WarningLabel[] {
 }
 
 /** What the colour of a county means, in the words of the warning. */
-function shortName(a: Alert, category: string | undefined): string {
+function shortName(a: Alert, category: string | undefined, weather: Set<string | null>): string {
   if (isAirThreat(a)) return 'Zagrożenie z powietrza';
-  // RCB writes whole sentences; the panel has them.
-  return category === 'rcb' ? 'Alert RCB' : (a.title ?? 'Ostrzeżenie');
+  // RCB writes whole sentences; the panel has them. Only a name IMGW uses now too is short and known.
+  return category === 'rcb' && !weather.has(a.title) ? 'Alert RCB' : (a.title ?? 'Ostrzeżenie');
 }
 
 /** Counties with an alert in force, each with its name or the number of them. */
 export function countySpots(snap: Snapshot, sources: Source[], categories: Set<string>, counties: Iterable<{ teryt: string; lx: number; ly: number }>): Spot[] {
   const byKey = new Map(snap.alerts.map((a) => [a.key, a]));
   const categoryOf = (a: Alert) => sources.find((s) => s.id === a.source)?.category;
+  const weather = new Set(snap.alerts.filter((a) => a.state === 'active' && a.title && categoryOf(a) === 'meteo').map((a) => a.title));
   const out: Spot[] = [];
   for (const c of counties) {
     if (!isCounty(c.teryt)) continue;
@@ -70,7 +71,7 @@ export function countySpots(snap: Snapshot, sources: Source[], categories: Set<s
       .filter((x) => x.covers_now)
       .map((x) => byKey.get(x.key)!)
       .filter((a) => !isRegionalAlert(a, sources) && !isStationAlert(a) && !isExercise(a) && categories.has(categoryOf(a) ?? ''));
-    const names = [...new Set(alerts.map((a) => shortName(a, categoryOf(a))))].sort((a, b) => a.localeCompare(b, 'pl'));
+    const names = [...new Set(alerts.map((a) => shortName(a, categoryOf(a), weather)))].sort((a, b) => a.localeCompare(b, 'pl'));
     if (names.length) out.push({ code: c.teryt, text: names.length > 2 ? `Ostrzeżenia: ${names.length}` : names.join(', '), lat: c.ly, lon: c.lx });
   }
   return out;

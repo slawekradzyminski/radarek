@@ -1,13 +1,17 @@
 import type { Link } from '../app/reading';
-import { sameMessage, type Answer } from '../model/answer';
+import type { Answer } from '../model/answer';
+import { isAirThreat, isAirWatch, type AreaCard } from '../model/alerts';
 import type { AreaInfo } from '../types';
 import { AlertCard, type CardContext } from './AlertCard';
+import { HazardCard } from './HazardCard';
 import { HealthLine } from './Health';
 import { SharedCard } from './SharedCard';
 import { CloseIcon, LinkIcon, StarIcon } from './Icons';
 
 interface Props {
   answer: Answer;
+  /** Its alerts, with the weather warnings of the same hazard. */
+  groups: AreaCard[][];
   area: AreaInfo | null;
   /** The alerts in numbers, for screen readers. */
   summary: string;
@@ -68,16 +72,18 @@ export function PlaceRow({ area, title, home, onToggleHome, onHome, onClear, onC
 }
 
 /** The answer before anything else: is there an alert here, and what to expect. */
-export function AnswerSection({ answer, summary, ctx, following, link, onShowUnplaced, unplaced, ...place }: Props) {
+export function AnswerSection({ answer, groups, summary, ctx, following, link, onShowUnplaced, unplaced, ...place }: Props) {
   return (
     <section className={`answer answer--${answer.tone}`} id="answer" aria-label="Najważniejsze teraz">
       <PlaceRow {...place} title="Teraz w Polsce" />
       <p className="panel__summary visually-hidden" role="status">
         {summary}
       </p>
-      {(ctx.countySelected ? answer.cards.map((c) => [c]) : sameMessage(answer.cards)).map((same) =>
-        same.length > 1 ? <SharedCard key={same[0].alert.key} cards={same} ctx={ctx} /> : <AlertCard key={same[0].alert.key} card={same[0]} ctx={ctx} />,
-      )}
+      {groups.map((of) => {
+        const [first] = of;
+        const Several = isAirThreat(first.alert) || isAirWatch(first.alert) ? SharedCard : HazardCard;
+        return of.length > 1 ? <Several key={first.alert.key} cards={of} ctx={ctx} /> : <AlertCard key={first.alert.key} card={first} ctx={ctx} />;
+      })}
       {answer.title && <h2 className="answer__title">{answer.title}</h2>}
       {answer.text && <p className="answer__text">{answer.text}</p>}
       {place.area && unplaced > 0 && (

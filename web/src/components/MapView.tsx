@@ -261,11 +261,11 @@ export function MapView({ ref, column, counties, voivodeships, coverage, planned
     const byCode = new Map(counties.features.map((f) => [f.properties.teryt, f.properties]));
     for (const [code, info] of coverage) {
       const a = byCode.get(code);
-      // The colour already says "one"; the number is for more.
-      if (!a || info.count < 2) continue;
+      // The colour already says "one"; the number is for more hazards, not more warnings of one.
+      if (!a || info.hazards < 2) continue;
       const icon = L.divIcon({
         className: '',
-        html: `<span class="count-pin${info.staleOnly ? ' count-pin--stale' : ''}" aria-hidden="true">${info.count}</span>`,
+        html: `<span class="count-pin${info.staleOnly ? ' count-pin--stale' : ''}" aria-hidden="true">${info.hazards}</span>`,
         iconSize: [26, 26],
         iconAnchor: [13, 13],
       });
@@ -515,7 +515,7 @@ export function MapView({ ref, column, counties, voivodeships, coverage, planned
       };
 
       const taken: Box[] = [];
-      for (const [code, info] of coverage) if (info.count > 1 && areas.has(code)) taken.push(around([areas.get(code)!.ly, areas.get(code)!.lx], 28, 28));
+      for (const [code, info] of coverage) if (info.hazards > 1 && areas.has(code)) taken.push(around([areas.get(code)!.ly, areas.get(code)!.lx], 28, 28));
       for (const code of regional.keys()) if (regions.current.has(code)) taken.push(around(regions.current.get(code)!.getCenter(), 32, 28));
       const frame = m.getContainer().getBoundingClientRect();
       for (const el of [m.getContainer().querySelector('.leaflet-control-zoom'), uaButton.current]) {

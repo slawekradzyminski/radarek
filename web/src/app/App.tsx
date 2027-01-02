@@ -37,6 +37,7 @@ import { fireNow, type FireFile } from '../model/fire';
 import { freshGauges, gaugeState, type GaugeFile } from '../model/gauges';
 import { areasOf, countyAt, hydroIndex, hydroShapes, reaches, type HydroGeo } from '../model/hydro';
 import { announcedStart, dayKey, endOfDay, historyEvents, snapshotAt, type HistoryEvent } from '../model/history';
+import { hazardGroups } from '../model/hazards';
 import { countySpots, hydroSpots, warningLabels } from '../model/mapLabels';
 import { panelModel, tooltipLines } from '../model/panel';
 import { regionStates, standingStates, uaBrief, uaFreshness } from '../model/ukraine';
@@ -167,6 +168,8 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
   const stations = useMemo(() => stationPins(shown, data.sources, kinds, only('air')), [shown, data, kinds, unfolded, historyOpen]);
   const model = useMemo(() => panelModel(snap, data.sources, selected), [snap, data, selected]);
   const answer = useMemo(() => answerFor(model, snap, data.sources, selected, healthNow, link), [model, snap, data, selected, healthNow, link]);
+
+  const groups = useMemo(() => hazardGroups(answer.cards, model.own, (c) => sourceOf(c.alert.source).category === 'rcb', !!selected), [answer, model, sourceOf, selected]);
 
   // Alarms in Ukraine: a layer of the present, apart from everything counted above.
   const [uaPicked, setUaPicked] = useState(false);
@@ -340,7 +343,7 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
               </section>
             ) : (
               <>
-                <AnswerSection {...placeProps} answer={answer} summary={model.summary} ctx={ctx} following={following} link={link} unplaced={unplacedRcb(snap, data.sources, selected).length} onShowUnplaced={() => select(null, false)} />
+                <AnswerSection {...placeProps} answer={answer} groups={groups.top} summary={model.summary} ctx={ctx} following={following} link={link} unplaced={unplacedRcb(snap, data.sources, selected).length} onShowUnplaced={() => select(null, false)} />
                 {push && <NotifySection push={push} area={area} nameOf={nameOf} onDone={showToast} />}
                 <Banner snap={snap} sourceOf={sourceOf} healthNow={healthNow} link={link} onRetry={retry} />
               </>
@@ -412,7 +415,7 @@ export function App({ initial, geo, place }: { initial: DemoData; geo: Geo; plac
                 }}
               />
             ) : (
-              <AlertList data={data} snap={snap} model={model} shown={answer.cards} area={area} ctx={ctx} open={unfolded} onOpen={onFold} onSelect={(code) => select(code, true)} sirensUrl={LIVE ? placePath(true, slug) : null} rivers={{ reach: (c) => (selected ? reaches(c.alert, selected, areaIndex) : areasOf(c.alert, areaIndex) ? true : null), loading: areasLoading, gauges: placeGauges, gaugesFailed: gaugeFile.failed || (!!gaugeFile.data && !gaugeFile.data.last_success) }} fire={LIVE ? { now: fire, loading: !fireFile.data && !fireFile.failed, geo: fireZones.data, noShapes: fireZones.failed && !fireZones.data } : null} />
+              <AlertList data={data} snap={snap} model={model} groups={groups.rest} area={area} ctx={ctx} open={unfolded} onOpen={onFold} onSelect={(code) => select(code, true)} sirensUrl={LIVE ? placePath(true, slug) : null} rivers={{ reach: (c) => (selected ? reaches(c.alert, selected, areaIndex) : areasOf(c.alert, areaIndex) ? true : null), loading: areasLoading, gauges: placeGauges, gaugesFailed: gaugeFile.failed || (!!gaugeFile.data && !gaugeFile.data.last_success) }} fire={LIVE ? { now: fire, loading: !fireFile.data && !fireFile.failed, geo: fireZones.data, noShapes: fireZones.failed && !fireZones.data } : null} />
             )}
           </div>
           {!phone && ukraineBox}

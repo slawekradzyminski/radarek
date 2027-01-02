@@ -7,11 +7,11 @@ import { hasProblem, sourceHealthText } from '../model/wording';
 import type { AreaInfo, DemoData, Snapshot } from '../types';
 import { countryFireText, countyFire, countyFireText, type FireAreas, type FireNow } from '../model/fire';
 import type { Gauge } from '../model/gauges';
-import { cancelledTogether } from '../model/answer';
 import { AlertCard, type CardContext } from './AlertCard';
 import { CancelledCard } from './CancelledCard';
 import { FireSection } from './FireSection';
 import { GaugeSection } from './GaugeSection';
+import { HazardCard } from './HazardCard';
 import { RegionalSection } from './RegionalSection';
 import { StationSection } from './StationSection';
 
@@ -22,8 +22,8 @@ interface Props {
   data: DemoData;
   snap: Snapshot;
   model: PanelModel;
-  /** Alerts the answer above already shows. */
-  shown: AreaCard[];
+  /** What the answer above does not show, by hazard. */
+  groups: AreaCard[][];
   area: AreaInfo | null;
   ctx: CardContext;
   open: ReadonlySet<Folded>;
@@ -62,7 +62,7 @@ function Fold({ kind, title, note, severe, open, onOpen, children }: { kind: Fol
 }
 
 /** Everything under the answer, by urgency: warnings, exercises, then rivers and air. */
-export function AlertList({ data, snap, model, shown, area, ctx, open, onOpen, onSelect, sirensUrl, rivers: layer, fire }: Props) {
+export function AlertList({ data, snap, model, groups, area, ctx, open, onOpen, onSelect, sirensUrl, rivers: layer, fire }: Props) {
   const source = (scope: string) => data.sources.find((s) => scopeOf(s) === scope);
   const isCurrent = (id: string) => snap.sources.find((s) => s.id === id)?.state === 'current';
   const voivodeship = area ? (data.areas[area.teryt.slice(0, 2)]?.label ?? null) : null;
@@ -158,9 +158,10 @@ export function AlertList({ data, snap, model, shown, area, ctx, open, onOpen, o
   return (
     <>
       <div id="cards" className="cards">
-        {cancelledTogether(model.own.filter((c) => !shown.includes(c)), (c) => !area && ctx.sourceOf(c.alert.source).category === 'rcb').map((of) =>
-          of.length > 1 ? <CancelledCard key={of[0].alert.key} cards={of} ctx={ctx} /> : <AlertCard key={of[0].alert.key} card={of[0]} ctx={ctx} />,
-        )}
+        {groups.map((of) => {
+          const Several = of[0].coversNow ? HazardCard : CancelledCard;
+          return of.length > 1 ? <Several key={of[0].alert.key} cards={of} ctx={ctx} /> : <AlertCard key={of[0].alert.key} card={of[0]} ctx={ctx} />;
+        })}
         {model.exercises.length > 0 && (
           <section id="exercises" aria-label="Treningi syren">
             {model.exercises.map((c) => (

@@ -505,6 +505,19 @@ details[open] > .card__head::after { transform: rotate(-135deg); margin-top: 10p
 .card--shared .card__group .card__head::after { margin-top: 6px; }
 .card--shared .card__group .card__title { font-family: inherit; font-size: 17px; font-weight: 600; line-height: 1.35; letter-spacing: 0; color: inherit; }
 .card--shared .card__group .card__head .card__line { font-size: 15px; }
+/* One hazard of several warnings: a line and a bar for each issuer, degree and end. */
+.hazard__from { display: block; margin-bottom: 4px; font-size: 14px; font-weight: 600; color: var(--rcb-line); }
+.hazard__times ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.hazard__times li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 5px 12px; font-size: 15px; line-height: 1.35; }
+.hazard__track { width: 100%; height: 8px; border-radius: 4px; background: var(--pressed); overflow: hidden; }
+.answer--alarm .hazard__track { background: #6d4bb0; }
+.hazard__bar { --bar: var(--meteo); display: block; height: 100%; border-radius: 4px; background: var(--bar); }
+.hazard__bar--rcb { --bar: #c4b5fd; }
+/* No end given: the bar breaks up instead of stopping. */
+.hazard__bar--open { border-radius: 0; background: repeating-linear-gradient(90deg, var(--bar) 0 9px, transparent 9px 13px); }
+.hazard__axis { display: flex; justify-content: space-between; margin: 5px 0 0; font-size: 13px; color: var(--quiet, var(--ink-3)); }
+.hazard__all .card__head { width: auto; font-weight: 400; }
+.card--hazard .card__group .card__text { padding: 0; background: none; color: inherit; font-size: 15px; font-weight: 400; }
 .card__text { margin: 0; font-size: 15px; line-height: 1.5; color: var(--ink); white-space: pre-line; }
 .facts { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 5px 12px; font-size: 14px; line-height: 1.45; margin: 10px 0; }
 .facts dt { color: var(--ink-3); }

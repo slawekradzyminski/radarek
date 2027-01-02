@@ -41,6 +41,13 @@ export const isAirThreat = (a: Pick<Alert, 'title'>) => a.title === 'Zagrożenie
 export const isAirWatch = (a: Pick<Alert, 'title'>) => a.title === 'Atak powietrzny na Ukrainę';
 
 /**
+ * Warnings in force with the same id are about one hazard: the very same title,
+ * whoever issued it. What comes from the air, and an alert without a title or a
+ * recognised area, stays alone so that it is noticed.
+ */
+export const hazardId = (a: Pick<Alert, 'key' | 'title' | 'areas'>) => (a.title && a.areas.length && !isAirThreat(a) && !isAirWatch(a) ? `title/${a.title}` : a.key);
+
+/**
  * Rivers and air wait folded under "Mniej pilne", except the highest level of
  * each: the third IMGW hydro level and the GIOŚ alert level.
  */
@@ -77,6 +84,8 @@ const VOIVODESHIP_NAMES: Record<string, string> = {
 
 export interface CoverageInfo {
   count: number;
+  /** Different hazards among them (`hazardId`): the number on the map. */
+  hazards: number;
   categories: string[];
   staleOnly: boolean;
   /** A threat from the air is among them: it wins over every other colour. */
@@ -179,7 +188,7 @@ export function coverage(
     const cats = [...new Set(now.map((a) => sources.find((s) => s.id === a.source)!.category))].sort(
       (a, b) => KNOWN_CATEGORIES.indexOf(a) - KNOWN_CATEGORIES.indexOf(b),
     );
-    out.set(teryt, { count: now.length, categories: cats, staleOnly: now.every((a) => stale.has(a.source)), threat: now.some(isAirThreat) });
+    out.set(teryt, { count: now.length, hazards: new Set(now.map(hazardId)).size, categories: cats, staleOnly: now.every((a) => stale.has(a.source)), threat: now.some(isAirThreat) });
   }
   return out;
 }
